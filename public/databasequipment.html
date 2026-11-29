@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mẫu thiết bị – LabMaster Enterprise</title>
     <script>
     (function() {
@@ -415,8 +415,9 @@
     }
     </style>
     <script src="/auth.js"></script>
+    <link rel="stylesheet" href="design.css">
 </head>
-<body class="anim-page-in">
+<body class="anim-page-in equipment-templates-page">
 
 <style>
 @media (max-width: 900px) {
@@ -496,6 +497,121 @@ body {
 @media (max-width: 900px) {
   .nav-container .navbar { display: none !important; }
   .header .nav-container { width: 100%; justify-content: flex-end; }
+}
+
+/* DESIGN.md tokens for the equipment-template page. */
+.equipment-templates-page {
+  --catalog-accent: var(--design-accent);
+  --catalog-strong: var(--design-strong);
+  --catalog-soft: var(--design-soft);
+  --catalog-surface: var(--design-stage);
+  --catalog-text: var(--design-text);
+  --catalog-border: var(--design-border);
+  --catalog-shadow: var(--design-shadow);
+  background: radial-gradient(ellipse at top left, var(--catalog-soft), transparent 38rem), var(--catalog-surface);
+}
+.equipment-templates-page .db-container {
+  --font: var(--design-font);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --primary: var(--catalog-text);
+  --accent: var(--catalog-border);
+  --accent-hover: var(--catalog-strong);
+  --accent-dark: var(--catalog-strong);
+  --accent-light: var(--catalog-soft);
+  --accent-glow: var(--catalog-soft);
+  --surface: #fff;
+  --text: var(--catalog-text);
+  --text-secondary: var(--catalog-strong);
+  --text-muted: #3d6258;
+  --text-hint: var(--text-muted);
+  --border: var(--catalog-soft);
+  --border-light: var(--catalog-surface);
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  color: var(--text);
+  font-family: var(--font);
+}
+.equipment-templates-page .db-container :is(button, input, select, textarea) { font-family: inherit; }
+.equipment-templates-page .db-container ::selection { background: var(--catalog-strong); color: var(--catalog-surface); }
+.equipment-templates-page .db-stats {
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.equipment-templates-page .db-stat {
+  padding: 24px;
+  border-left-width: 1px;
+  box-shadow: 0 4px 12px var(--catalog-shadow);
+}
+.equipment-templates-page .db-stat:first-child {
+  background: linear-gradient(115deg, var(--catalog-strong), var(--catalog-border));
+  border-color: var(--catalog-accent);
+  box-shadow: 0 8px 0 -3px var(--catalog-soft), 0 16px 24px var(--catalog-shadow);
+}
+.equipment-templates-page .db-stat:first-child :is(h4, p) { color: var(--catalog-surface); }
+.equipment-templates-page .db-stat::after { content: none; }
+.equipment-templates-page .db-stat:hover { transform: none; }
+.equipment-templates-page .db-stat .stat-icon { margin-bottom: 12px; }
+.equipment-templates-page .db-stat h4 {
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+  margin-bottom: 8px;
+}
+.equipment-templates-page .db-stat p { font-size: 32px; font-weight: 700; }
+.equipment-templates-page .db-section-header {
+  border-bottom: 0;
+  padding: 0;
+  margin-bottom: 16px;
+  gap: 12px;
+}
+.equipment-templates-page .db-section-header h2 { font-size: 1.5rem; font-weight: 700; }
+.equipment-templates-page .db-search {
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-md);
+}
+.equipment-templates-page .db-search input { min-width: 0; min-height: 24px; }
+.equipment-templates-page .db-search,
+.equipment-templates-page .db-table-wrap { box-shadow: 0 4px 16px var(--catalog-shadow); }
+.equipment-templates-page .db-container .btn-primary {
+  background: var(--catalog-border);
+  border-color: var(--catalog-border);
+  color: #fff;
+}
+.equipment-templates-page .db-container .btn-primary:hover { background: var(--catalog-strong); }
+.equipment-templates-page .db-container :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--catalog-border);
+  outline-offset: 2px;
+}
+.equipment-templates-page .db-search input:focus-visible { outline: none; }
+.equipment-templates-page .db-search:focus-within {
+  outline: 2px solid var(--catalog-border);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.equipment-templates-page .db-table thead th {
+  background: var(--catalog-soft);
+  padding: 12px 16px;
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.equipment-templates-page .db-table td { padding: 12px 16px; font-size: 14px; }
+.equipment-templates-page .db-table tbody tr:hover { background: var(--catalog-surface); }
+@media (max-width: 600px) {
+  .equipment-templates-page .db-stats { grid-template-columns: 1fr; gap: 12px; }
+  .equipment-templates-page .db-stat { padding: 16px; }
+  .equipment-templates-page .db-section-header h2 { font-size: 1.25rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .equipment-templates-page .db-container,
+  .equipment-templates-page .db-container * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .equipment-templates-page .db-container :is(.reveal, .db-table tbody tr) { opacity: 1; transform: none; }
 }
 </style>
 
@@ -639,7 +755,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <input type="text" id="template-search-input" placeholder="Tìm nhanh theo tên thiết bị, mã mẫu hoặc hãng sản xuất..." oninput="filterTemplates()">
         </div>
 
-        <div class="db-table-wrap">
+        <div class="db-table-wrap" tabindex="0" role="region" aria-label="Danh sách mẫu thiết bị">
         <table class="db-table">
             <thead>
                 <tr>

@@ -1,0 +1,181 @@
+@import url("https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700&display=swap");
+
+@media screen {
+  body {
+    --design-accent: #10b981;
+    --design-strong: #064e3b;
+    --design-soft: #a7f3d0;
+    --design-stage: #ecfdf5;
+    --design-text: #022c22;
+    --design-border: #065f46;
+    --design-muted: #3d6258;
+    --design-line: #c4e6d7;
+    --design-shadow: rgb(6 78 59 / 10%);
+    --design-depth: 0 4px 16px var(--design-shadow);
+    --design-font: "Nunito Sans", system-ui, sans-serif;
+    --design-fast: 120ms;
+    --design-motion: 180ms;
+
+    --font: var(--design-font);
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --primary: var(--design-strong);
+    --primary-light: var(--design-border);
+    --primary-mid: var(--design-border);
+    --accent: var(--design-border);
+    --accent-hover: var(--design-strong);
+    --accent-dark: var(--design-text);
+    --accent-light: var(--design-stage);
+    --accent-glow: var(--design-shadow);
+    --teal: var(--design-border);
+    --teal-dark: var(--design-strong);
+    --teal-mid: var(--design-border);
+    --teal-light: var(--design-stage);
+    --teal-glow: var(--design-shadow);
+    --surface: #fff;
+    --bg: var(--design-stage);
+    --border: var(--design-line);
+    --border-light: var(--design-stage);
+    --text: var(--design-text);
+    --text-secondary: var(--design-strong);
+    --text-muted: var(--design-muted);
+    --text-hint: var(--design-muted);
+    --success: #15803d;
+    --warning: #92400e;
+    --danger: #b91c1c;
+    --radius-sm: 4px;
+    --radius: 8px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 12px;
+    --shadow-sm: 0 2px 8px var(--design-shadow);
+    --shadow: var(--design-depth);
+    --shadow-md: var(--design-depth);
+    --shadow-lg: 0 8px 24px var(--design-shadow);
+    --shadow-xl: 0 16px 32px var(--design-shadow);
+    --transition: var(--design-motion) ease;
+
+    color: var(--design-text);
+    font-family: var(--design-font);
+    background: radial-gradient(ellipse at top left, var(--design-soft), transparent 38rem) no-repeat, var(--design-stage);
+  }
+
+  body ::selection {
+    background: var(--design-strong);
+    color: var(--design-stage);
+    text-shadow: none;
+  }
+
+  body :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--design-border);
+    outline-offset: 2px;
+  }
+
+  body :is(.header, .footer, .hero-card) {
+    background: linear-gradient(125deg, var(--design-text), var(--design-strong) 62%, var(--design-border));
+  }
+
+  body .header :is(a, button):focus-visible,
+  body .footer a:focus-visible,
+  body .hero-card :is(a, button):focus-visible {
+    outline-color: var(--design-soft);
+  }
+
+  body .hero-card {
+    border-radius: 12px;
+    box-shadow: 0 8px 0 -3px var(--design-soft), 0 16px 32px var(--design-shadow);
+  }
+
+  body :is(.panel, .info-card, .form-card, .stat-card, .card-table, .eq-table-wrap, .db-table-wrap) {
+    border-radius: 12px;
+    box-shadow: var(--design-depth);
+  }
+
+  body :is(.data-table, .eq-table, .card-table table, .db-table) thead th {
+    background: var(--design-stage);
+    color: var(--design-strong);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  body :is(.btn-primary, .btn-save) {
+    background: var(--design-border);
+    border-color: var(--design-border);
+    color: #fff;
+  }
+
+  body :is(.btn-primary, .btn-save):hover:not(:disabled) {
+    background: var(--design-strong);
+    border-color: var(--design-strong);
+  }
+
+  body .hero-card .btn-primary {
+    background: var(--design-stage);
+    border-color: var(--design-stage);
+    color: var(--design-strong);
+  }
+  body .hero-card .btn-primary:hover:not(:disabled) {
+    background: var(--design-soft);
+    border-color: var(--design-soft);
+  }
+
+  body:has(.card-table) {
+    --navy: var(--design-text);
+    --slate: var(--design-muted);
+    --slate-light: var(--design-muted);
+    --shadow-card: var(--design-depth);
+  }
+
+  body:has(.login-wrapper) {
+    overflow-y: auto;
+    background: radial-gradient(ellipse at top left, var(--design-soft), transparent 48rem), var(--design-stage);
+  }
+
+  body .login-card {
+    background: #fff;
+    border: 1px solid var(--design-line);
+    border-radius: 12px;
+    box-shadow: 0 8px 0 -3px var(--design-soft), 0 16px 32px var(--design-shadow);
+  }
+  body .login-card::before {
+    background: var(--design-accent);
+    animation: none;
+  }
+  body .login-wrapper { animation-duration: var(--design-motion); animation-delay: 0s; }
+  body .login-card .logo-icon { background: var(--design-border); border-radius: 12px; animation: none; }
+  body .login-card .logo-area h1 { color: var(--design-text); font-weight: 700; }
+  body .login-card .logo-area h1 span { color: var(--design-border); }
+  body .login-card :is(.logo-area p, .logo-area .subtitle, .form-group label, .input-wrap i, .login-footer p) {
+    color: var(--design-muted);
+  }
+  body .login-card .form-group label { text-transform: none; letter-spacing: 0; }
+  body .login-card .input-wrap input {
+    background: var(--design-stage);
+    color: var(--design-text);
+    border: 1px solid var(--design-line);
+    border-radius: 8px;
+    font-family: var(--design-font);
+  }
+  body .login-card .input-wrap input::placeholder { color: var(--design-muted); }
+  body .login-card .input-wrap input:focus { border-color: var(--design-border); box-shadow: none; }
+  body .login-card .btn-login {
+    background: var(--design-border);
+    border-color: var(--design-border);
+    border-radius: 8px;
+    font-family: var(--design-font);
+    transition-duration: var(--design-fast);
+  }
+  body .login-card .btn-login:hover { background: var(--design-strong); }
+  body .login-card .auth-toggle a { color: var(--design-border); text-decoration: underline; }
+  body .login-card .error-msg { color: #991b1b; }
+  body .login-card .success-msg { color: var(--design-strong); }
+  body .bg-orb { animation: none; }
+}
+
+@media screen and (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  body :is(.login-wrapper, .anim-page-in, .reveal, .stat-card, .hero-card, .btn, .db-table tbody tr) {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 1ms !important;
+  }
+}

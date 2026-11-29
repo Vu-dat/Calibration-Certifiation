@@ -132,7 +132,7 @@
         #cust-search-input {
             width: 100%; padding: 11px 44px 11px 42px;
             border: 1.5px solid var(--border); border-radius: var(--radius-md);
-            font-size: 0.95rem; font-family: 'Inter', sans-serif;
+            font-size: 0.95rem; font-family: var(--font);
             background: var(--card); color: var(--navy);
             transition: border-color var(--transition), box-shadow var(--transition);
         }
@@ -213,7 +213,7 @@
             padding: 10px 20px; border: none; border-radius: var(--radius-md);
             background: var(--teal); color: white; font-weight: 600; font-size: 0.9rem;
             cursor: pointer; display: inline-flex; align-items: center; gap: 8px;
-            transition: all var(--transition); font-family: 'Inter', sans-serif;
+            transition: all var(--transition); font-family: var(--font);
             white-space: nowrap;
         }
         .btn-primary:hover {
@@ -227,7 +227,7 @@
         .btn-secondary {
             padding: 10px 20px; border: 1.5px solid var(--border); border-radius: var(--radius-md);
             background: var(--card); color: var(--slate); font-weight: 600; font-size: 0.9rem;
-            cursor: pointer; font-family: 'Inter', sans-serif;
+            cursor: pointer; font-family: var(--font);
             display: inline-flex; align-items: center; gap: 8px;
             transition: all var(--transition); white-space: nowrap;
         }
@@ -236,7 +236,7 @@
         .btn-danger {
             padding: 10px 20px; border: none; border-radius: var(--radius-md);
             background: #ef4444; color: white; font-weight: 600; font-size: 0.9rem;
-            cursor: pointer; font-family: 'Inter', sans-serif;
+            cursor: pointer; font-family: var(--font);
             display: inline-flex; align-items: center; gap: 8px;
             transition: all var(--transition); white-space: nowrap;
         }
@@ -366,7 +366,7 @@
         .form-label .req { color: #ef4444; font-weight: 800; }
         .form-input {
             padding: 10px 14px; border: 1.5px solid var(--border); border-radius: 9px;
-            font-size: 0.93rem; color: var(--navy); font-family: 'Inter', sans-serif;
+            font-size: 0.93rem; color: var(--navy); font-family: var(--font);
             background: #f8fafc; transition: all var(--transition);
         }
         .form-input:focus {
@@ -586,6 +586,7 @@
         }
     </style>
     <script src="/auth.js"></script>
+    <link rel="stylesheet" href="design.css">
 </head>
 <body>
 
