@@ -30,7 +30,7 @@ async function dbAll(query, params) {
 const {
     Document, Packer, Paragraph, TextRun, Table, TableRow: DocxTableRow, TableCell,
     AlignmentType, WidthType, BorderStyle, PageBorders, PageNumber, PageBreak,
-    Header, Footer, ImageRun, VerticalMergeType, HeightRule, XmlComponent, XmlAttributeComponent, Run, Tab
+    Header, Footer, ImageRun, VerticalMergeType, HeightRule, XmlComponent, XmlAttributeComponent, Run
 } = require('docx');
 
 // Low-level XML components to support native MS Word field codes (e.g. PAGE, NUMPAGES)
@@ -1023,7 +1023,6 @@ async function main(opts) {
             points = toUpperKeys(points);
 
             standards = toUpperKeys(await dbAll(`SELECT * FROM CERTIFICATE_STANDARDS WHERE CERT_NO = ? ORDER BY ID ASC`, [cert.CERT_NO]));
-            standards = await resolveStoredStandards(cert, standards, () => dbAll('SELECT * FROM CLOCK', []), eqName, cNo);
         }
 
         let tpl = null;
@@ -1035,6 +1034,17 @@ async function main(opts) {
             tpl = await dbGet(`SELECT * FROM EQUIPMENT_TEMPLATES WHERE NAME = ? OR NAME_VI = ? OR NAME = ? OR REPLACE(NAME_VI, ' thử', '') = ? OR REPLACE(NAME, 'mater', 'meter') = ?`, [cert.INSTRUMENT_NAME, cert.INSTRUMENT_NAME, cert.INSTRUMENT_NAME_EN, cleanName, cleanName]);
         }
         if (tpl) tpl = toUpperKeys(tpl);
+
+        const jis = measurementReport.jis;
+        if ([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].includes(jis.name) || cert.EQUIPMENT_ID === 'EQ-000005') {
+            cert.INSTRUMENT_NAME = jis.nameVi;
+            cert.INSTRUMENT_NAME_EN = jis.name;
+            cert.SPEC_RANGE = measurementReport.jisSpecRange(cert.SPEC_RANGE || tpl?.SPEC_RANGE);
+            points = measurementReport.withJisHammer(points);
+            if (!standards.length) standards = await resolveStoredStandards(cert, standards, () => dbAll('SELECT * FROM CLOCK', []), eqName, cNo, jis.standardIds);
+        } else if (!opts?.data) {
+            standards = await resolveStoredStandards(cert, standards, () => dbAll('SELECT * FROM CLOCK', []), eqName, cNo, tpl?.STANDARDS_USED);
+        }
 
         // Dữ liệu thô của Cân (nếu có) — dùng cho 3 bảng đặc thù ở Mục 16
         const balanceData = parseBalanceRaw(cert, opts && opts.data);
@@ -1365,7 +1375,7 @@ async function main(opts) {
             ]
         }));
 
-        const hideResolutionColumn = /crock|rubbing|veslic/i.test(String(tpl?.NAME || cert.INSTRUMENT_NAME || ''));
+        const hideResolutionColumn = /crock|rubbing|veslic/i.test(String(tpl?.NAME || cert.INSTRUMENT_NAME_EN || cert.INSTRUMENT_NAME || ''));
         // Row 5: Specifications Headers
         t1Rows.push(new TableRow({
             height: { value: 510, rule: HeightRule.AT_LEAST },
@@ -1396,41 +1406,36 @@ async function main(opts) {
         }));
 
         // Row 6: Specifications Values
-        const rangeParas = [];
-        
-        specs.range.split('\n').forEach(line => {
+        const rangeWidth = hideResolutionColumn ? 4253 : 2835;
+        const labelWidth = hideResolutionColumn ? 2500 : 1900;
+        const rangeRows = specs.range.split('\n').filter(line => line.trim()).map(line => {
             const lineStr = line.trim();
-            if (!lineStr) return;
-            
-            if (lineStr.includes(':')) {
-                const colonIdx = lineStr.indexOf(':');
-                const labelPart = lineStr.substring(0, colonIdx).trim();
-                const valuePart = lineStr.substring(colonIdx + 1).trim();
-                const rangeRuns = [];
-                
-                if (labelPart.includes('/')) {
-                    const parts = labelPart.split('/');
-                    rangeRuns.push(
-                        { text: parts[0] + '/', fontSize: 10 },
-                        { text: parts[1], fontSize: 10, italics: true },
-                        { text: ': ', fontSize: 10 }
-                    );
-                } else {
-                    rangeRuns.push({ text: labelPart + ': ', fontSize: 10 });
-                }
-                rangeRuns.push(new Tab());
-                rangeRuns.push(txtRun(valuePart.replace(/\s+/g, ' '), { fontSize: 10 }));
-                rangeParas.push(new Paragraph({
-                    children: rangeRuns.map(run => run.text !== undefined ? txtRun(run.text, run) : run),
-                    alignment: AlignmentType.LEFT,
-                    tabStops: [{ type: 'left', position: hideResolutionColumn ? 2500 : 1450 }],
-                    spacing: { before: 0, after: 0, line: 276, lineRule: 'auto' }
-                }));
-            } else {
-                const isEn = /^[A-Za-z\s\(\)]+$/.test(lineStr);
-                rangeParas.push(para(lineStr, { fontSize: 10, italics: isEn, alignment: AlignmentType.LEFT }));
-            }
+            const colon = lineStr.indexOf(':');
+            const label = colon > 0 ? lineStr.slice(0, colon).trim() : lineStr;
+            const value = colon > 0 ? lineStr.slice(colon + 1).trim() : '';
+            const slash = label.indexOf('/');
+            const suffix = colon > 0 ? ':' : '';
+            const runs = slash > 0 ? [
+                { text: label.slice(0, slash + 1) },
+                { text: label.slice(slash + 1), italics: true },
+                { text: suffix }
+            ] : [{ text: label + suffix, italics: /^[A-Za-z\s()]+$/.test(label) }];
+            return new TableRow({ cantSplit: true, children: [
+                t1Cell(para(runs, { fontSize: 10 }), labelWidth, 1, {
+                    vAlign: 'top', margins: { top: 0, bottom: 0, left: 108, right: 40 }
+                }),
+                t1Cell(para(value, { fontSize: 10 }), rangeWidth - labelWidth, 1, {
+                    vAlign: 'top', margins: { top: 0, bottom: 0, left: 0, right: 60 }
+                })
+            ] });
         });
+        const rangeTable = rangeRows.length ? new Table({
+            rows: rangeRows,
+            width: { size: rangeWidth, type: WidthType.DXA },
+            columnWidths: [labelWidth, rangeWidth - labelWidth],
+            layout: 'fixed',
+            borders: TABLE_BORDER_NONE
+        }) : null;
         
         let procParas;
         if (accMethods && accMethods.length) {
@@ -1468,9 +1473,9 @@ async function main(opts) {
             height: { value: 1448, rule: HeightRule.AT_LEAST },
             children: [
                 t1Cell([], 2132, 2), // spacer
-                // Keep each range label and its value in the same paragraph/cell so units
-                // such as "(37~250) °C" do not wrap into an awkward second line.
-                t1Cell(rangeParas, hideResolutionColumn ? 4253 : 2835, hideResolutionColumn ? 5 : 3, { vAlign: 'top', margins: { top: 0, bottom: 0, left: 108, right: 60 } }),
+                t1Cell(rangeTable, rangeWidth, hideResolutionColumn ? 5 : 3, {
+                    vAlign: 'top', margins: { top: 0, bottom: 0, left: 0, right: 0 }
+                }),
                 ...(hideResolutionColumn ? [] : [t1Cell(resolutionParas, 1418, 2, { margins: { top: 0, bottom: 0, left: 60, right: 60 } })]),
                 t1Cell(procParas, 2268, 4, { vAlign: 'top' }),
                 t1Cell(refParas, 2551, 4, { vAlign: 'top' }),

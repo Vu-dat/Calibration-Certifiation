@@ -2160,7 +2160,8 @@ function applyEquipmentCache(templates) {
     } catch (e) {
       stds = String(t.STANDARDS_USED || '').split(/[\s,;]+/).filter(Boolean);
     }
-    const englishName = t.NAME === 'JIS Rubbing Tester' ? t.NAME : (t.NAME_EN || t.name_en || '').trim() || (function() {
+    const isJis = t.NAME === measurementReport.jis.name;
+    const englishName = isJis ? t.NAME : (t.NAME_EN || t.name_en || '').trim() || (function() {
       const name = t.NAME.replace(/^\d+\.\d*\s*/, '').trim();
       if (name === 'Auto Crocking Meter') return 'Auto Crocking Meter';
       if (name === 'Manual Crocking Meter' || name === 'ref_crocking' || name === 'Crocking meter') return 'Crocking meter';
@@ -2201,21 +2202,21 @@ function applyEquipmentCache(templates) {
       model: t.MODEL || '',
       instEn: englishName,
       nameEn: englishName,
-      nameVi: t.NAME === 'Auto Crocking Meter'
+      nameVi: isJis ? measurementReport.jis.nameVi : t.NAME === 'Auto Crocking Meter'
         ? (/tự động|tu dong/i.test(t.NAME_VI || '') ? t.NAME_VI : `${t.NAME_VI || 'Máy thử bền màu ma sát'} – Tự động`)
         : (t.NAME_VI || ''),
       equipmentId: t.EQUIPMENT_ID || '',
       serialNumber: t.SERIAL_NUMBER || '',
       modelSerial: t.MODEL_SERIAL || '',
       manufacturerId: t.MANUFACTURER_ID || '',
-      standardsUsed: Array.isArray(stds) ? stds : [],
+      standardsUsed: isJis ? measurementReport.jis.standardIds : Array.isArray(stds) ? stds : [],
       reportProfile: measurementReport.profile(t.REPORT_PROFILE ?? t.report_profile),
       procedure: t.PROCEDURE || t.procedure || '',
       refStandard: t.REF_STANDARD || t.ref_standard || '',
-      specRange: t.SPEC_RANGE || t.spec_range || '',
+      specRange: isJis ? measurementReport.jisSpecRange(t.SPEC_RANGE || t.spec_range) : t.SPEC_RANGE || t.spec_range || '',
       specResolution: t.SPEC_RESOLUTION || t.spec_resolution || '',
       nextDue: t.NEXT_DUE || t.next_due || '',
-      formPoints: groupTemplatePointsToFormPoints(t.formPoints || [])
+      formPoints: groupTemplatePointsToFormPoints(isJis ? measurementReport.withJisHammer(t.formPoints || []) : t.formPoints || [])
     };
     liveDbEquipmentKeys.add(t.NAME);
     if (t.EQUIPMENT_ID) freshIdMap[t.EQUIPMENT_ID] = t.NAME;
@@ -7630,17 +7631,18 @@ function populateCalibrationForm(result) {
 
     // Tìm cấu hình mẫu từ Database Equipment
     const currentEq = window._currentWorkingEquipment || '';
-    const resolvedName = resolveEquipmentName(currentEq) || resolveEquipmentName(c.INSTRUMENT_NAME_EN) || resolveEquipmentName(c.INSTRUMENT_NAME) || currentEq;
+    const resolvedName = resolveEquipmentName(c.EQUIPMENT_ID) || resolveEquipmentName(currentEq) || resolveEquipmentName(c.INSTRUMENT_NAME_EN) || resolveEquipmentName(c.INSTRUMENT_NAME) || currentEq;
     const eq = resolvedName ? MockDatabaseEquipment[resolvedName] : null;
 
-    setVal('f-inst-vi',   c.INSTRUMENT_NAME || (eq ? eq.nameVi : ''));
+    const isJis = resolvedName === measurementReport.jis.name || c.EQUIPMENT_ID === 'EQ-000005';
+    setVal('f-inst-vi',   isJis ? measurementReport.jis.nameVi : c.INSTRUMENT_NAME || (eq ? eq.nameVi : ''));
     
     // Đảm bảo Tên tiếng Anh chuẩn xác theo Database Equipment nếu chưa có hoặc đang bị lưu tiếng Việt
     let instEnVal = c.INSTRUMENT_NAME_EN;
     if (!instEnVal || instEnVal.trim() === '' || instEnVal === c.INSTRUMENT_NAME) {
         instEnVal = eq ? (eq.instEn || eq.nameEn) : '';
     }
-    setVal('f-inst-en',   instEnVal);
+    setVal('f-inst-en',   isJis ? measurementReport.jis.name : instEnVal);
 
     setVal('f-mfr',       c.MANUFACTURER || (eq ? eq.manufacturer : ''));
     setVal('f-model',     c.MODEL || (eq ? eq.model : ''));
@@ -7654,6 +7656,7 @@ function populateCalibrationForm(result) {
     setVal('f-recaldate', c.RE_CAL_DATE || (eq ? eq.nextDue : ''));
     
     let specRange = c.SPEC_RANGE || '';
+    if (isJis) specRange = measurementReport.jisSpecRange(specRange);
     let specResolution = c.SPEC_RESOLUTION || '';
     if (!specRange.trim() && eq) {
         specRange = eq.specRange || '';
@@ -7688,7 +7691,7 @@ function populateCalibrationForm(result) {
     if (renderMeasurementEditor(eq?.reportProfile, rangePoints)) {
         updateRowCount();
     } else if (result.points && result.points.length > 0) {
-        fillCalibrationTableRows(result.points);
+        fillCalibrationTableRows(isJis ? measurementReport.withJisHammer(savedPoints) : savedPoints);
     } else if (eq && Array.isArray(eq.formPoints) && eq.formPoints.length > 0) {
         // TRUY XUẤT BẢNG KẾT QUẢ TỪ DATABASE EQUIPMENT
         console.log("Truy xuất bảng kết quả từ Database Equipment cho:", resolvedName);

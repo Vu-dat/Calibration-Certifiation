@@ -1,6 +1,30 @@
 'use strict';
 
 const measurementReport = (() => {
+  const jis = {
+    name: 'JIS Rubbing Tester',
+    nameVi: 'Thiết bị thử nghiệm bền màu ma sát - JIS L08011',
+    standardIds: ['LAB-BALANCE.01', 'LAB-CALIPER.01', 'LAB-TACHO.01'],
+    hammer: {
+      PARAMETER_NAME: 'Kích thước của búa chà sát (Dài × Rộng × Bán kính) / Dimension of Friction hammer (L × W × R) (mm)',
+      CAL_POINT: '1',
+      REFERENCE_VALUE: '20x20x45',
+      UNCERTAINTY: '0,02',
+      TOLERANCE: '--',
+      CONFORMITY: 'D',
+      STANDARD_EQUIPMENT: 'LAB-CALIPER.01'
+    }
+  };
+
+  function withJisHammer(points) {
+    return points.some(point => /kích thước.*búa|dimension.*hammer/i.test(read(point).param))
+      ? points : [...points, jis.hammer];
+  }
+
+  function jisSpecRange(range) {
+    return String(range || '').replace(/Kích thước đầu ma sát\s+Finger Dimension/g, 'Kích thước đầu ma sát/Finger Dimension');
+  }
+
   const fields = ['param', 'point', 'found', 'refValue', 'unc', 'tol', 'conf'];
   const number = value => {
     const input = String(value ?? '').trim().replace(',', '.');
@@ -284,7 +308,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange };
+  return { jis, withJisHammer, jisSpecRange, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

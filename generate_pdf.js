@@ -477,7 +477,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   var is5Col = true;
   var normalizedEqName = String((tpl && tpl.NAME) || (cert && cert.INSTRUMENT_NAME) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   var isLightbox = normalizedEqName.indexOf('lightbox') >= 0 || normalizedEqName.indexOf('tu den so mau') >= 0;
-  var nameLower = (tpl && tpl.NAME || '').toLowerCase();
+  var nameLower = (tpl?.NAME || cert?.INSTRUMENT_NAME_EN || '').toLowerCase();
   if (nameLower.includes('rubbing') || nameLower.includes('veslic') || nameLower.includes('crocking') || nameLower.includes('crock')) {
     is5Col = false;
   }
@@ -595,22 +595,13 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
       labelPart = rl.substring(0, colon).trim();
       valPart = rl.substring(colon + 1).trim();
     }
-    var rangeColumnW = SPEC_X[2] - SPEC_X[1] - 5;
-    var compactRange = colon > 0 ? labelPart + ': ' + valPart : '';
-    sf(doc, false); doc.fontSize(10);
-    // Keep range values in a fixed second column even when the full line could fit inline.
-    var compactRangeFits = false;
-
     // Calculate dynamic height for this row (AFTER labelPart is defined)
     sf(doc, false); doc.fontSize(10);
     var hRange = Y1.specRowSp;
-    var rangeValW = is5Col ? SPEC_X[2] - valX - 5 : SPEC_X[2] - valX - 5;
+    var rangeValW = SPEC_X[2] - valX - 5;
     // Calculate label text height within the label column width
     var lblW = valX - SPEC_X[1] - 5;
-    if (compactRangeFits) {
-      sf(doc, false); doc.fontSize(10);
-      hRange = Math.max(hRange, doc.heightOfString(compactRange, { width: rangeColumnW, lineGap: 0 }));
-    } else if (colon > 0) {
+    if (colon > 0) {
       sf(doc, false); doc.fontSize(10);
       var hLbl = doc.heightOfString(labelPart + ':', { width: lblW, lineGap: 0 });
       hRange = Math.max(hRange, hLbl);
@@ -632,14 +623,10 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
 
     var rowHeight = Math.max(Y1.specRowSp, hRange, hProc, hRef, hRes);
 
-    // Keep short bilingual labels and their values together on one line when they fit.
     if (isLightbox) {
       sf(doc, false); doc.fontSize(10).fillColor('#000000');
       drawTextWithDegree(doc, rl, SPEC_X[0], y, { width: SPEC_X[1] - SPEC_X[0] - 5, lineGap: 0 });
       drawTextWithDegree(doc, resVal, SPEC_X[1], y, { width: SPEC_X[2] - SPEC_X[1] - 5, lineGap: 0 });
-    } else if (compactRangeFits) {
-      sf(doc, false); doc.fontSize(10).fillColor('#000000');
-      drawTextWithDegree(doc, compactRange, SPEC_X[1], y, { width: rangeColumnW, lineGap: 0 });
     } else if (colon > 0) {
       var slash = labelPart.indexOf('/');
       sf(doc, false); doc.fontSize(10).fillColor('#000000');
@@ -652,6 +639,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
         sf(doc, false); doc.fontSize(10);
         doc.text(':', { lineGap: 0 });
       } else {
+        sf(doc, false, /^[A-Za-z\s()]+$/.test(labelPart));
         doc.text(labelPart + ':', SPEC_X[1], y, { width: lblW, lineGap: 0 });
       }
       sf(doc, false); doc.fontSize(10);
@@ -1929,7 +1917,17 @@ async function main(opts) {
       if (stds.length === 0 && compositeCNo !== cNo) {
         stds = toUpperKeys(await a('SELECT * FROM CERTIFICATE_STANDARDS WHERE CERT_NO = ? ORDER BY ID ASC', [cNo]));
       }
-      stds = await resolveStoredStandards(cert, stds, () => a('SELECT * FROM CLOCK', []), eqName, cNo);
+    }
+
+    const jis = measurementReport.jis;
+    if ([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].includes(jis.name) || cert.EQUIPMENT_ID === 'EQ-000005') {
+      cert.INSTRUMENT_NAME = jis.nameVi;
+      cert.INSTRUMENT_NAME_EN = jis.name;
+      cert.SPEC_RANGE = measurementReport.jisSpecRange(cert.SPEC_RANGE || tpl?.SPEC_RANGE);
+      pts = measurementReport.withJisHammer(pts);
+      if (!stds.length) stds = await resolveStoredStandards(cert, stds, () => a('SELECT * FROM CLOCK', []), eqName, cNo, jis.standardIds);
+    } else if (!opts?.data) {
+      stds = await resolveStoredStandards(cert, stds, () => a('SELECT * FROM CLOCK', []), eqName, cNo, tpl?.STANDARDS_USED);
     }
 
     // Points are already in insertion order (ORDER BY ID ASC) matching the preview DOM order.

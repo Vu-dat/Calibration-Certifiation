@@ -13,6 +13,7 @@
 require('dotenv').config({ override: true, quiet: true });
 const sql = require('./db');
 const reportProfiles = require('./equipment_report_profiles.json');
+const { jis } = require('./public/measurement_report');
 const { profile: validateReportProfile } = require('./public/measurement_report');
 
 const templates = [
@@ -213,10 +214,10 @@ const templates = [
     "serial_number": "TM092026",
     "model_serial": "TM092026",
     "manufacturer_id": "EQ-000005",
-    "spec_range": "Tải trọng/weight: 500 g\nHành trình/Stroke: 120 mm\nKích thước đầu ma sát Finger Dimension: 20 mm\nTốc độ/Speed: 30 cpm",
+    "spec_range": "Tải trọng/Weight: 500 g\nHành trình/Stroke: 120 mm\nKích thước đầu ma sát/Finger Dimension: 20 mm\nTốc độ/Speed: 30 cpm",
     "spec_resolution": "--------\n--------\n--------\n--------",
-    "standards_used": "[\"LAB-BALANCE.01\", \"LAB-CALIPER.01\", \"LAB-F-01:2023\", \"LAB-M-01:2023\", \"LAB-TACHO.01\"]",
-    "name_vi": "Máy thử bền màu ma sát",
+    "standards_used": JSON.stringify(jis.standardIds),
+    "name_vi": jis.nameVi,
     "name_en": "JIS Rubbing Tester",
     "points": [
       {
@@ -248,6 +249,16 @@ const templates = [
         "tol": "--",
         "conf": "D",
         "std": "LAB-BALANCE.01"
+      },
+      {
+        "parameter": jis.hammer.PARAMETER_NAME,
+        "value": jis.hammer.CAL_POINT,
+        "asFound": "",
+        "ref": jis.hammer.REFERENCE_VALUE,
+        "unc": jis.hammer.UNCERTAINTY,
+        "tol": jis.hammer.TOLERANCE,
+        "conf": jis.hammer.CONFORMITY,
+        "std": jis.hammer.STANDARD_EQUIPMENT
       },
       {
         "parameter": "Tải trọng của búa chà sát(C) Friction hammer load (g)",

@@ -59,7 +59,7 @@ const standardReportFields = (() => {
       };
     });
 
-    const ids = crockingStandardIds(names);
+    const ids = templateIds.length ? [] : crockingStandardIds(names);
     if (ids.length) {
       return ids.map(id => {
         const alternate = id === ids[0] ? id : id.replace(/01$/, '02');
@@ -83,11 +83,18 @@ const standardReportFields = (() => {
     return instrumentIds.some(id => String(id || '').trim().toLowerCase() === number.toLowerCase()) ? '' : number;
   }
 
-  async function resolveStoredStandards(cert, saved, loadClock, equipmentName = '', certificateNumber = '') {
+  async function resolveStoredStandards(cert, saved, loadClock, equipmentName = '', certificateNumber = '', configured = '') {
     const names = [equipmentName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME];
-    if (!crockingStandardIds(names).length) return saved;
+    let templateIds;
+    try {
+      templateIds = Array.isArray(configured) ? configured : JSON.parse(configured || '[]');
+    } catch {
+      templateIds = String(configured).split(/[\s,;]+/).filter(Boolean);
+    }
+    if (!Array.isArray(templateIds)) templateIds = [];
+    if (!templateIds.length && !crockingStandardIds(names).length) return saved;
     return resolveStandards({
-      names, saved, catalog: await loadClock(),
+      names, saved, templateIds, catalog: await loadClock(),
       instrumentIds: [cert.CERT_NO, cert.EQUIPMENT_ID, certificateNumber]
     }).map(row => ({
       CERT_NO: cert.CERT_NO,
