@@ -368,6 +368,8 @@ function drawPage1Body(doc, cert, pts, stds, accM, tpl, signatureNameExtraLines)
   if (!instEn && tpl) {
     instEn = tpl.NAME_EN || tpl.name_en || (tpl.NAME ? tpl.NAME.replace(/^\d+\.\d*\s*/, '').trim() : '');
   }
+  const martindaleName = [tpl?.NAME, instEn, inst].find(name => /^Martindale - [369]$/i.test(name || ''));
+  if (martindaleName) inst = instEn = martindaleName;
   var manuf = (cert.MANUFACTURER && cert.MANUFACTURER !== 'null') ? cert.MANUFACTURER : '';
   var model = (cert.MODEL && cert.MODEL !== 'null' && cert.MODEL !== '') ? cert.MODEL : '';
   var eid = (cert.EQUIPMENT_ID && cert.EQUIPMENT_ID !== 'null') ? cert.EQUIPMENT_ID : '';
@@ -474,14 +476,10 @@ function splitLines(doc, text, width, size) {
 }
 
 function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
-  var is5Col = true;
   var normalizedEqName = String((tpl && tpl.NAME) || (cert && cert.INSTRUMENT_NAME) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   var isLightbox = normalizedEqName.indexOf('lightbox') >= 0 || normalizedEqName.indexOf('tu den so mau') >= 0;
-  var nameLower = (tpl?.NAME || cert?.INSTRUMENT_NAME_EN || '').toLowerCase();
-  if (nameLower.includes('rubbing') || nameLower.includes('veslic') || nameLower.includes('crocking') || nameLower.includes('crock')) {
-    is5Col = false;
-  }
-  if (isLightbox) is5Col = false;
+  const resolution = cert?.SPEC_RANGE ? cert.SPEC_RESOLUTION : cert?.SPEC_RESOLUTION || tpl?.SPEC_RESOLUTION;
+  const is5Col = !isLightbox && measurementReport.hasSpecResolution(resolution);
 
   var SPEC_X, H1, H2, sizes;
   if (is5Col) {
@@ -491,14 +489,14 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     if (isLightbox) { H1[1] = 'Nguồn sáng:'; H2[1] = 'Light sources'; H1[2] = 'Thông số đo:'; H2[2] = 'Measurement parameters'; }
     sizes = [10, 9, 9, 10, 10];
   } else {
-    SPEC_X = [27.0, 133.6, 290.0, 410.0];
+    SPEC_X = isLightbox ? [27.0, 133.6, 290.0, 410.0] : [27.0, 133.6, 330.0, 450.0];
     H1 = [VN.sec7, VN.sec7Range, VN.sec8, VN.sec9];
     H2 = [VN.sec7En, VN.sec7RangeEn, VN.sec8En, VN.sec9En];
     if (isLightbox) { H1[0] = '7. Nguồn sáng:'; H2[0] = 'Light sources'; H1[1] = 'Thông số đo:'; H2[1] = 'Measurement parameters'; }
     sizes = [10, 9, 10, 10];
   }
 
-  var valX = is5Col ? 236.0 : 246.0;
+  var valX = is5Col ? 236.0 : 258.0;
 
   for (var i = 0; i < H1.length; i++) {
     sf(doc, false); doc.fontSize(sizes[i]).fillColor('#000000');
@@ -573,6 +571,10 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     procLines = splitMulti(proc);
     resLines = splitResolution(cert && cert.SPEC_RESOLUTION || tpl && tpl.SPEC_RESOLUTION);
   }
+  if (!is5Col && !isLightbox) resLines = [];
+  const procX = SPEC_X[is5Col ? 3 : 2];
+  const refX = SPEC_X[is5Col ? 4 : 3];
+  const procWidth = refX - procX - 5;
   var refLines = splitRef(refStd);
   var rows = Math.max(rangeLines.length, procLines.length, refLines.length, resLines.length);
   if (rows === 0) rows = 1;
@@ -585,7 +587,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     var resVal = '';
     if (is5Col || isLightbox) {
       resVal = resLines[r] || '';
-      if (!resVal && r === 0 && !isLightbox) resVal = '--------';
+      if (is5Col && !measurementReport.hasSpecResolution([resVal])) resVal = '';
     }
 
     // Draw Range column (col 2)
@@ -611,7 +613,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     }
     
     sf(doc, false); doc.fontSize(procSize);
-    var hProc = pl ? doc.heightOfString(pl, { width: (is5Col ? SPEC_X[3] : SPEC_X[2]) - SPEC_X[1] - 5, lineGap: 0 }) : 0;
+    var hProc = pl ? doc.heightOfString(pl, { width: procWidth, lineGap: 0 }) : 0;
     
     sf(doc, false); doc.fontSize(10);
     var hRef = rfl ? doc.heightOfString(rfl, { width: CONTENT_R - (is5Col ? SPEC_X[4] : SPEC_X[3]) - 5, lineGap: 0 }) : 0;
@@ -667,7 +669,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     }
 
     sf(doc, false); doc.fontSize(procSize);
-    doc.text(pl, is5Col ? SPEC_X[3] : SPEC_X[2], y, { width: (is5Col ? SPEC_X[4] : SPEC_X[3]) - (is5Col ? SPEC_X[3] : SPEC_X[2]) - 5, lineGap: 0 });
+    doc.text(pl, procX, y, { width: procWidth, lineGap: 0 });
     sf(doc, false); doc.fontSize(10);
     doc.text(rfl, is5Col ? SPEC_X[4] : SPEC_X[3], y, { width: CONTENT_R - (is5Col ? SPEC_X[4] : SPEC_X[3]) - 5, lineGap: 0 });
     y += rowHeight;
@@ -716,7 +718,7 @@ function drawSignature(doc, cert, dy, extraLines = 0) {
   doc.text(VN.sigLEn, leftC - 95, Y1.sigEn + dy, {width: 190, align: 'center', lineGap: 0});
   doc.text(VN.sigR, rightC - 55, Y1.sig + dy, {width: 110, align: 'center', lineGap: 0});
   doc.text(VN.sigREn, rightC - 55, Y1.sigEn + dy, {width: 110, align: 'center', lineGap: 0});
-  const nameY = Y1.sigName + dy;
+  const nameY = Math.min(Y1.sigName + dy, 796);
   const extraSpace = Math.min(extraLines * (Y1.sigEn - Y1.sig), Math.max(0, 796 - nameY));
   if (headLab) { doc.text(headLab, leftC - 95, nameY + extraSpace, {width: 190, align: 'center', lineGap: 0}); }
   if (director) { doc.text(director, rightC - 55, nameY + extraSpace, {width: 110, align: 'center', lineGap: 0}); }
@@ -899,35 +901,57 @@ function getGroupRowHeights(doc, grp, tpl) {
 
 function drawConfiguredResultsPage(doc, page) {
   if (!page.tables.length) return;
-  sf(doc, true); doc.fontSize(11).fillColor('#000000');
-  doc.text(VN.sec16, 36, 146.1);
-  sf(doc, true, true);
-  doc.text(VN.sec16En, 100.9, 146.1);
+  if (page.showResultsTitle !== false) {
+    sf(doc, true); doc.fontSize(11).fillColor('#000000');
+    doc.text(VN.sec16, 36, 146.1);
+    sf(doc, true, true);
+    doc.text(VN.sec16En, 100.9, 146.1);
+  }
   for (const table of page.tables) {
+    let imageY = table.imageY;
+    for (const line of table.images || []) {
+      let imageX = (doc.page.width - line.reduce((sum, image) => sum + image[1] / 20, 0)) / 2;
+      for (const [file, width, height] of line) {
+        doc.image(path.join(__dirname, 'public', 'img', file), imageX, imageY, { width: width / 20, height: height / 20 });
+        imageX += width / 20;
+      }
+      imageY += Math.max(...line.map(image => image[2] / 20)) + 4;
+    }
+    if (!table.headers) continue;
     if (table.heading) {
       sf(doc, true); doc.fontSize(9).text(table.heading, 28.7, table.headingY + 2, { width: 545.6 });
     }
+    const { headerHeight, rowHeight } = table;
+    const tableWidth = table.widths ? table.widths.reduce((sum, width) => sum + width, 0) / 20 : 545.6;
+    const lineHeight = headerHeight / 3;
+    const fontSize = table.widths ? 10 : 9;
     let x = 28.7;
     table.headers.forEach(([vi, en, unit], col) => {
-      const width = table.weights[col] * 5.456;
+      const width = table.weights[col] * tableWidth / 100;
       const y = table.headerY;
-      doc.lineWidth(0.4).strokeColor('#000000').rect(x, y, width, 43).stroke();
-      sf(doc, true); doc.fontSize(9);
-      drawCell(doc, vi, x + 3, y + 3, width - 6, 13);
-      sf(doc, false, true);
-      drawCell(doc, en, x + 3, y + 15, width - 6, 13);
-      if (unit) {
-        sf(doc, false);
-        drawCell(doc, unit, x + 3, y + 27, width - 6, 13);
+      doc.lineWidth(0.4).strokeColor('#000000');
+      if (headerHeight) {
+        doc.rect(x, y, width, headerHeight).stroke();
+        const lines = unit ? [vi, en, unit] : [vi, en];
+        const offset = (headerHeight - lines.length * lineHeight) / 2;
+        lines.forEach((label, index) => {
+          sf(doc, table.widths ? true : index === 0, index === 1 || !!table.widths && index === 2);
+          doc.fontSize(fontSize);
+          drawCell(doc, label, x + 3, y + offset + index * lineHeight, width - 6, lineHeight);
+        });
       }
       sf(doc, false);
+      doc.fontSize(fontSize);
+      let top = y + headerHeight;
       table.rows.forEach((row, index) => {
         const span = measurementReport.cellSpan(table, index, col);
-        if (!span) return;
-        const top = y + 43 + index * 32;
-        const height = 32 * span;
-        doc.rect(x, top, width, height).stroke();
-        drawCell(doc, String(row[col] ?? ''), x + 3, top, width - 6, height);
+        const currentHeight = table.rowHeights?.[index] ?? rowHeight;
+        if (span) {
+          const height = currentHeight * span;
+          doc.rect(x, top, width, height).stroke();
+          drawCell(doc, String(row[col] ?? ''), x + 3, top, width - 6, height);
+        }
+        top += currentHeight;
       });
       x += width;
     });
@@ -1756,6 +1780,14 @@ async function getCachedQR(dUrl) {
 }
 
 async function getCachedTemplate(eqName, cert) {
+  const names = [eqName, cert?.INSTRUMENT_NAME_EN, cert?.INSTRUMENT_NAME];
+  const isMartindale = names.some(name => /\bmartindale\b/i.test(name || ''));
+  if (isMartindale) {
+    const byId = cert?.EQUIPMENT_ID && await g('SELECT * FROM EQUIPMENT_TEMPLATES WHERE EQUIPMENT_ID = ?', [cert.EQUIPMENT_ID]);
+    if (byId) return toUpperKeys(byId);
+    eqName = names.find(name => /^Martindale - [369]$/i.test(name || ''));
+    if (!eqName) return null;
+  }
   const key = eqName || (cert && (cert.INSTRUMENT_NAME || cert.INSTRUMENT_NAME_EN)) || '';
   if (!key) return null;
   if (templateCache.has(key)) return templateCache.get(key);
@@ -1772,7 +1804,7 @@ async function getCachedTemplate(eqName, cert) {
     if (eqName) {
       tpl = await g("SELECT * FROM EQUIPMENT_TEMPLATES WHERE NAME = ? OR NAME_VI = ? OR EQUIPMENT_ID = ?", [eqName, eqName, eqName]);
     }
-    if (!tpl && cert) {
+    if (!tpl && cert && !isMartindale) {
       var cleanName = (cert.INSTRUMENT_NAME || '').replace(/[\s_]+/g, ' ').replace(/ thử/gi, '').replace(/mater/gi, 'meter').trim();
       tpl = await g("SELECT * FROM EQUIPMENT_TEMPLATES WHERE NAME = ? OR NAME_VI = ? OR NAME = ? OR REPLACE(NAME_VI, ' thử', '') = ? OR REPLACE(NAME, 'mater', 'meter') = ?", [cert.INSTRUMENT_NAME, cert.INSTRUMENT_NAME, cert.INSTRUMENT_NAME_EN, cleanName, cleanName]);
     }
@@ -1937,11 +1969,12 @@ async function main(opts) {
 
     // Pre-process and expand slash values in calibration points (matching generate_docx.js)
     const reportProfile = measurementReport.profile(tpl?.REPORT_PROFILE);
+    const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);
     if (reportProfile && cert.SPEC_RANGE) cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
     var expandedPoints = [];
     pts.forEach(function(p) {
       var asFound = String(p.AS_FOUND_VALUE || '');
-      if (!reportProfile && asFound.indexOf('/') >= 0) {
+      if (!reportProfile && !martindaleTables && asFound.indexOf('/') >= 0) {
         var valParts = asFound.split('/');
         var count = valParts.length;
         var unc = String(p.UNCERTAINTY || '');
@@ -1996,7 +2029,9 @@ async function main(opts) {
     // Estimate heights to determine total pages dynamically
     var sec17EstH = estimateSection17Height(doc, pts);
     var totalPages;
-    const measurementPages = reportProfile ? measurementReport.pages(
+    const martindaleName = [tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME]
+      .find(name => /^Martindale - [369]$/i.test(name || ''));
+    const measurementPages = martindaleTables ? measurementReport.martindalePages(martindaleTables, sec17EstH, martindaleName) : reportProfile ? measurementReport.pages(
       reportProfile, measurementReport.filterBySpecRange(reportProfile, pts, cert.SPEC_RANGE || tpl?.SPEC_RANGE), sec17EstH
     ) : null;
     const ovenPages = ovenData ? measurementReport.pagesFromTables([measurementReport.ovenTable(ovenData, pts)], 0) : null;

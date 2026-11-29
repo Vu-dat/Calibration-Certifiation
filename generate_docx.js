@@ -327,30 +327,44 @@ async function createOvenDocx(pdfOptions, title) {
     }
 }
 
-function createConfiguredResultTables(profile, points) {
-    return measurementReport.tables(profile, points).flatMap((table, index) => {
-        const widths = table.weights.map(weight => Math.round(weight * 110));
+function createResultTables(tables) {
+    return tables.flatMap((table, index) => {
+        const widths = table.widths || table.weights.map(weight => Math.round(weight * 110));
+        const tableWidth = table.widths ? widths.reduce((sum, width) => sum + width, 0) : 11000;
+        const height = value => value ? { value, rule: HeightRule.AT_LEAST } : undefined;
+        const fontSize = table.widths ? 10 : 9;
         const rows = [
             new TableRow({
+                height: height(table.heights?.[0]),
                 tableHeader: true,
                 children: table.headers.map(([vi, en, unit], col) => t2Cell([
-                    para(vi, { fontSize: 9, bold: true, alignment: AlignmentType.CENTER }),
-                    para(en, { fontSize: 9, italics: true, alignment: AlignmentType.CENTER }),
-                    ...(unit ? [para(unit, { fontSize: 9, alignment: AlignmentType.CENTER })] : [])
+                    para(vi, { fontSize, bold: true, alignment: AlignmentType.CENTER, keepNext: !!table.widths }),
+                    para(en, { fontSize, bold: !!table.widths, italics: true, alignment: AlignmentType.CENTER, keepNext: !!table.widths }),
+                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths, alignment: AlignmentType.CENTER, keepNext: !!table.widths })] : [])
                 ], widths[col], 1, { keepNext: true }))
             }),
             ...(table.rows.length ? table.rows : [Array(table.headers.length).fill('')]).map((row, index) => new TableRow({
+                height: height(table.heights?.[index + 1] || table.heights?.[1]),
                 children: row.map((value, col) => {
                     const span = measurementReport.cellSpan(table, index, col);
                     const verticalMerge = span > 1 ? VerticalMergeType.RESTART : span === 0 ? VerticalMergeType.CONTINUE : undefined;
-                    return t2Cell(span ? para(String(value ?? ''), { fontSize: 9, alignment: AlignmentType.CENTER }) : [], widths[col], 1, { verticalMerge });
+                    const paragraphs = String(value ?? '').split('\n').map(line => para(line, { fontSize, alignment: AlignmentType.CENTER }));
+                    return t2Cell(span ? paragraphs : [], widths[col], 1, { verticalMerge });
                 })
             }))
         ];
         return [
-            ...(table.heading ? [para(table.heading, { fontSize: 10, bold: true, keepNext: true })] :
+            ...(table.heading ? table.heading.split('\n').map(line => para(line, { fontSize: 10, bold: true, keepNext: true })) :
                 index ? [para('', { keepNext: true, spacing: { before: 0, after: 0, line: 150 } })] : []),
-            new Table({ rows, columnWidths: widths, width: { size: 11000, type: WidthType.DXA }, borders: TABLE_BORDER_GRID })
+            new Table({ rows, columnWidths: widths, width: { size: tableWidth, type: WidthType.DXA }, borders: TABLE_BORDER_GRID }),
+            ...(table.images || []).map(line => new Paragraph({
+                alignment: AlignmentType.CENTER,
+                children: line.map(([file, width, height]) => new ImageRun({
+                    data: fs.readFileSync(path.join(BASE_DIR, 'public', 'img', file)),
+                    type: file.endsWith('.png') ? 'png' : 'jpg',
+                    transformation: { width: width / 15, height: height / 15 }
+                }))
+            }))
         ];
     });
 }
@@ -1026,10 +1040,17 @@ async function main(opts) {
         }
 
         let tpl = null;
-        if (eqName) {
-            tpl = await dbGet(`SELECT * FROM EQUIPMENT_TEMPLATES WHERE NAME = ? OR EQUIPMENT_ID = ?`, [eqName, eqName]);
+        const names = [eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME];
+        const isMartindale = names.some(name => /\bmartindale\b/i.test(name || ''));
+        const numberedName = names.find(name => /^Martindale - [369]$/i.test(name || ''));
+        if (isMartindale && cert.EQUIPMENT_ID) {
+            tpl = await dbGet('SELECT * FROM EQUIPMENT_TEMPLATES WHERE EQUIPMENT_ID = ?', [cert.EQUIPMENT_ID]);
         }
-        if (!tpl) {
+        const templateName = isMartindale ? numberedName : eqName;
+        if (!tpl && templateName) {
+            tpl = await dbGet(`SELECT * FROM EQUIPMENT_TEMPLATES WHERE NAME = ? OR EQUIPMENT_ID = ?`, [templateName, templateName]);
+        }
+        if (!tpl && !isMartindale) {
             let cleanName = (cert.INSTRUMENT_NAME || '').replace(/[\s_]+/g, ' ').replace(/ thử/gi, '').replace(/mater/gi, 'meter').trim();
             tpl = await dbGet(`SELECT * FROM EQUIPMENT_TEMPLATES WHERE NAME = ? OR NAME_VI = ? OR NAME = ? OR REPLACE(NAME_VI, ' thử', '') = ? OR REPLACE(NAME, 'mater', 'meter') = ?`, [cert.INSTRUMENT_NAME, cert.INSTRUMENT_NAME, cert.INSTRUMENT_NAME_EN, cleanName, cleanName]);
         }
@@ -1074,6 +1095,7 @@ async function main(opts) {
             specRange = specsDefault.range;
             specResolution = specsDefault.resolution;
         }
+        specResolution = cert.SPEC_RESOLUTION || specResolution;
         const specs = {
             range: measurementReport.normalizeSpecRange(reportProfile, specRange),
             resolution: specResolution
@@ -1253,9 +1275,10 @@ async function main(opts) {
                 const children = [];
 
         // Determine instDisplay early for dynamic line estimation
-        let instVi = cert.INSTRUMENT_NAME || (tpl && tpl.NAME_VI) || '–';
+        const martindaleName = /^Martindale - [369]$/i.test(tpl?.NAME || '') ? tpl.NAME : numberedName;
+        let instVi = martindaleName || cert.INSTRUMENT_NAME || (tpl && tpl.NAME_VI) || '–';
         if (tpl && tpl.NAME === 'Auto Crocking Meter' && !/tự động|tu dong/i.test(instVi)) instVi += ' – Tự động';
-        let instEn = cert.INSTRUMENT_NAME_EN || '';
+        let instEn = martindaleName || cert.INSTRUMENT_NAME_EN || '';
         if (!instEn && tpl) {
             instEn = tpl.NAME_EN || tpl.name_en || (tpl.NAME ? tpl.NAME.replace(/^\d+\.\d*\s*/, '').trim() : '');
         }
@@ -1374,7 +1397,7 @@ async function main(opts) {
             ]
         }));
 
-        const hideResolutionColumn = /crock|rubbing|veslic/i.test(String(tpl?.NAME || cert.INSTRUMENT_NAME_EN || cert.INSTRUMENT_NAME || ''));
+        const hideResolutionColumn = !measurementReport.hasSpecResolution(specs.resolution);
         // Row 5: Specifications Headers
         t1Rows.push(new TableRow({
             height: { value: 510, rule: HeightRule.AT_LEAST },
@@ -1464,12 +1487,12 @@ async function main(opts) {
             // Resolution values often contain long unit/range strings. Add Word
             // break opportunities around separators so they wrap inside their cell.
             const breakableLine = trimLine.replace(/\s*([/;])\s*/g, '$1\u200B ');
-            return para((trimLine === '--------' || !trimLine) ? '' : breakableLine, { fontSize: 10, alignment: AlignmentType.LEFT });
+            return para(measurementReport.hasSpecResolution([trimLine]) ? breakableLine : '', { fontSize: 10, alignment: AlignmentType.LEFT });
         });
 
         t1Rows.push(new TableRow({
             // AT_LEAST: hàng tự nở để chứa danh sách máy/phép thử được công nhận (tối đa 4)
-            height: { value: 1448, rule: HeightRule.AT_LEAST },
+            height: { value: hideResolutionColumn ? 1000 : 1448, rule: HeightRule.AT_LEAST },
             children: [
                 t1Cell([], 2132, 2), // spacer
                 t1Cell(rangeTable, rangeWidth, hideResolutionColumn ? 5 : 3, {
@@ -1684,8 +1707,11 @@ async function main(opts) {
         );
 
         // ─── TABLE 2: Calibration Results Table ───
-        if (reportProfile) {
-            children.push(...createConfiguredResultTables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range)));
+        const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, ...names], points);
+        if (martindaleTables) {
+            children.push(...createResultTables(martindaleTables));
+        } else if (reportProfile) {
+            children.push(...createResultTables(measurementReport.tables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range))));
         } else if (balanceData) {
             // Cân điện tử: 3 bảng Sai lệch chỉ thị / Độ lặp lại / Độ lệch góc
             children.push(...createBalanceResultTables(balanceData));

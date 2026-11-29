@@ -551,6 +551,65 @@
       border-color: #cbd5e1 !important;
       background: #f8fafc !important;
     }
+
+    #measurement-results-editor .martindale-results {
+      max-width: 100%;
+      color: #000;
+      font: 10pt/1.2 Arial, sans-serif;
+    }
+
+    .martindale-results h4 {
+      margin: 0 0 4px;
+      font: bold 10pt/1.25 Arial, sans-serif;
+      overflow-wrap: anywhere;
+    }
+
+    .martindale-results-grid {
+      max-width: 100%;
+      overflow-x: auto;
+    }
+
+    .martindale-results-grid table {
+      width: 100%;
+      min-width: 480px;
+      table-layout: fixed;
+      border-collapse: collapse;
+      background: #fff;
+    }
+
+    .martindale-results-grid th,
+    .martindale-results-grid td {
+      box-sizing: border-box;
+      padding: 2px 4px;
+      border: 1px solid #000;
+      text-align: center;
+      vertical-align: middle;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .martindale-results-grid .martindale-value {
+      display: block;
+      box-sizing: border-box;
+      width: 100%;
+      min-width: 0;
+      min-height: 1.4em;
+      padding: 2px;
+      border: 0;
+      border-radius: 0;
+      resize: none;
+      field-sizing: content;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+
+    .martindale-results-grid .martindale-value:focus {
+      outline: 1px solid var(--primary);
+      outline-offset: -1px;
+    }
     
     /* Row style upgrades */
     #calibration-table-body tr {
@@ -956,7 +1015,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js"></script>
-    <script src="./measurement_report.js?v=2"></script>
+    <script src="./measurement_report.js?v=5"></script>
 </head>
 <body>
 
@@ -2166,7 +2225,8 @@ function applyEquipmentCache(templates) {
     const jis = measurementReport.jis;
     const isJis = t.NAME === 'JIS Rubbing Tester';
     const points = Array.isArray(t.formPoints) ? t.formPoints : [];
-    const englishName = isJis ? t.NAME : (t.NAME_EN || t.name_en || '').trim() || (function() {
+    const martindaleName = /^Martindale - [369]$/i.test(t.NAME) ? t.NAME : '';
+    const englishName = isJis ? t.NAME : martindaleName || (t.NAME_EN || t.name_en || '').trim() || (function() {
       const name = t.NAME.replace(/^\d+\.\d*\s*/, '').trim();
       if (name === 'Auto Crocking Meter') return 'Auto Crocking Meter';
       if (name === 'Manual Crocking Meter' || name === 'ref_crocking' || name === 'Crocking meter') return 'Crocking meter';
@@ -2198,7 +2258,6 @@ function applyEquipmentCache(templates) {
       if (name === 'Scorch and Submilation Tester') return 'Scorch and Sublimation Tester';
       if (name === 'Heat press') return 'Heat press machine';
       if (name === 'Fusion machine') return 'Fusion machine';
-      if (name.startsWith('Martindale')) return 'Martindale';
       return name;
     })();
 
@@ -2207,9 +2266,9 @@ function applyEquipmentCache(templates) {
       model: t.MODEL || '',
       instEn: englishName,
       nameEn: englishName,
-      nameVi: isJis && jis ? jis.nameVi : t.NAME === 'Auto Crocking Meter'
+      nameVi: martindaleName || (isJis && jis ? jis.nameVi : t.NAME === 'Auto Crocking Meter'
         ? (/tự động|tu dong/i.test(t.NAME_VI || '') ? t.NAME_VI : `${t.NAME_VI || 'Máy thử bền màu ma sát'} – Tự động`)
-        : (t.NAME_VI || ''),
+        : (t.NAME_VI || '')),
       equipmentId: t.EQUIPMENT_ID || '',
       serialNumber: t.SERIAL_NUMBER || '',
       modelSerial: t.MODEL_SERIAL || '',
@@ -2278,6 +2337,12 @@ function resolveEquipmentName(idOrName) {
   const queryNorm = norm(str);
   if (!queryNorm) return null;
 
+  if (/\bmartindale\b/.test(queryNorm)) {
+    const match = queryNorm.match(/\bmartindale\s*([369])\b/);
+    const name = match ? `Martindale - ${match[1]}` : '';
+    return MockDatabaseEquipment[name] ? name : null;
+  }
+
   // 3. Quy tắc ưu tiên từ khóa đặc trưng (Alias đặc thù cho các máy thực tế trong data)
   if (/\bjis\b/.test(queryNorm) && MockDatabaseEquipment['JIS Rubbing Tester']) return 'JIS Rubbing Tester';
   if (queryNorm.includes('8479') || queryNorm.includes('xuoc moc') || queryNorm.includes('snagpod')) {
@@ -2303,11 +2368,6 @@ function resolveEquipmentName(idOrName) {
   }
   if (queryNorm.includes('tensile') || queryNorm.includes('keo dut')) {
     if (MockDatabaseEquipment['Tensile Strength Tester']) return 'Tensile Strength Tester';
-  }
-  if (queryNorm.includes('martindale')) {
-    if (queryNorm.includes('9') && MockDatabaseEquipment['Martindale - 9']) return 'Martindale - 9';
-    if (queryNorm.includes('6') && MockDatabaseEquipment['Martindale - 6']) return 'Martindale - 6';
-    if (MockDatabaseEquipment['Martindale - 3']) return 'Martindale - 3';
   }
   if (queryNorm.includes('random tumble') || queryNorm.includes('d3512') || (queryNorm.includes('thiet bi') && queryNorm.includes('xu long astm'))) {
     if (queryNorm.includes('4') && MockDatabaseEquipment['Random Tumble Pilling Tester - 4']) return 'Random Tumble Pilling Tester - 4';
@@ -3931,6 +3991,15 @@ function templateMeasurementPoints(points) {
     unc: point.uncertainty, tol: point.tolerance
   }));
 }
+function martindaleEditorProfile(name, points, templatePoints) {
+  const source = points.length ? points : (templatePoints || []).map(point => ({
+    param: point.paramName, point: point.point, found: point.v1,
+    refValue: point.refValue, unc: point.uncertainty, tol: point.tolerance,
+    conf: point.conformity, refEq: point.standardEquipment
+  }));
+  const tables = measurementReport.martindaleTables([name], source, true);
+  return tables ? { martindale: true, tables } : null;
+}
 function selectEquipmentTemplate(key) {
   const eq = MockDatabaseEquipment[key];
   if (!eq) return;
@@ -3982,7 +4051,14 @@ function selectEquipmentTemplate(key) {
         return { ...pt, rowspan: count };
       })
     : eq.formPoints;
-  renderMeasurementEditor(eq.reportProfile, eq.reportProfile ? templateMeasurementPoints(resultPoints) : []);
+  const martindale = martindaleEditorProfile(key, [], resultPoints);
+  renderMeasurementEditor(martindale || eq.reportProfile, eq.reportProfile ? templateMeasurementPoints(resultPoints) : []);
+  if (martindale) {
+    updateRowCount();
+    checkAndToggleOvenWorkspace();
+    checkAndToggleBalanceWorkspace();
+    return;
+  }
   resultPoints.forEach(pt => {
     const row = document.createElement('tr');
     row.dataset.parameterName = pt.paramName.replace('\n', ' ');
@@ -5860,7 +5936,7 @@ function renderMeasurementEditor(config, points = []) {
     return false;
   }
 
-  const tables = measurementReport.readTables(config, points);
+  const tables = config.martindale ? config.tables : measurementReport.readTables(config, points);
   const catalog = config.catalog;
   const savedSources = catalog ? [...new Set(tables.flatMap(table => table.rows
     .map(row => row.point && (catalog.aliases?.[row.point] || row.point)).filter(Boolean)))] : [];
@@ -5869,7 +5945,13 @@ function renderMeasurementEditor(config, points = []) {
     return renderMeasurementEditor(config, measurementReport.catalogRows(config, selectedSources, []));
   }
   const sourceOptions = catalog ? [...new Set([...Object.keys(catalog.entries), ...selectedSources])] : [];
-  const input = (column, value) => `<input class="lab-input-cell" data-measurement-field="${column.field}"
+  const conformityClasses = config.martindale ? {
+    found: 'as-found-1', unc: 'uncertainty', refValue: 'ref-value', tol: 'tolerance', conf: 'conformity'
+  } : {};
+  const input = (column, value) => config.martindale
+    ? `<textarea class="martindale-value ${conformityClasses[column.field] || ''}" data-measurement-field="${column.field}"
+      aria-label="${escHtml(column.label[0])}" rows="1">${escHtml(value ?? '')}</textarea>`
+    : `<input class="lab-input-cell" data-measurement-field="${column.field}"
     aria-label="${escHtml(column.label[0])}" ${column.format?.startsWith('decimal') ? 'inputmode="decimal"' : ''}
     value="${escHtml(value || '')}">`;
   const sourceControls = catalog ? `<div class="field-row">
@@ -5909,8 +5991,12 @@ function renderMeasurementEditor(config, points = []) {
       </select>
     </div>`;
     const scaleMax = scale && scale.options.includes(Number(rows.at(-1)?.found)) ? Number(rows.at(-1).found) : '';
-    return `<div data-measurement-table="${index}" style="margin-bottom:16px;">
-      ${table.heading ? `<h4>${escHtml(table.heading)}</h4>` : ''}
+    const sourceWidth = table.widths?.reduce((sum, width) => sum + width, 0);
+    const colgroup = config.martindale ? `<colgroup>${table.weights.map(weight => `<col style="width:${weight}%">`).join('')}</colgroup>` : '';
+    const headerHeight = table.heights ? ` style="height:${table.heights[0] / 20}pt"` : '';
+    return `<div data-measurement-table="${index}"${config.martindale ? ' class="martindale-results"' : ''}
+      style="margin-bottom:16px;${sourceWidth ? `width:${sourceWidth / 20}pt;` : ''}">
+      ${table.heading ? `<h4>${escHtml(table.heading).replace(/\n/g, '<br>')}</h4>` : ''}
       ${choice ? select('choice', choice.label, choice.options, rows[0]?.[choice.field]) : ''}
       ${scale ? select('scale', scale.label, scale.options, scaleMax) : ''}
       ${annotations ? `<div class="field-row">${annotations.labels.map((label, i) => `<div class="field">
@@ -5922,10 +6008,10 @@ function renderMeasurementEditor(config, points = []) {
         <label for="measurement-unit-${index}">${escHtml(table.unit.label)}</label>
         <input id="measurement-unit-${index}" data-measurement-unit value="${escHtml(table.unitValue)}" maxlength="12">
       </div>` : ''}
-      <div class="cal-table-wrapper"><table>
-        <thead><tr>${headers.map(([vi, en, unit], col) => `<th>${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
+      <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}"><table>
+        ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
           ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}</tr></thead>
-        ${Array.from(groups.values(), group => `<tbody>${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}">
+        ${Array.from(groups.values(), group => `<tbody>${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
             const value = measurementReport.columnValue(column, row);
             if (table.groupBy && column.field === table.groupBy) {
@@ -5935,6 +6021,7 @@ function renderMeasurementEditor(config, points = []) {
             }
             if (column.formula) return `<td data-measurement-formula="${col}">${escHtml(value)}</td>`;
             if (column.field === 'param') return `<td>${escHtml(value)}</td>`;
+            if (config.martindale && ['point', 'label'].includes(column.field)) return `<td>${escHtml(value).replace(/\n/g, '<br>')}</td>`;
             if (table.catalogColumn !== undefined && column.field === 'point') {
               return `<td>${input(column, value).replace('<input ', '<input readonly ')}</td>`;
             }
@@ -5975,6 +6062,10 @@ function renderMeasurementEditor(config, points = []) {
     }
     if (row) {
       const values = readMeasurementRow(row, table, section);
+      if (config.martindale && ['found', 'refValue', 'unc', 'tol'].includes(event.target.dataset.measurementField) &&
+          values.tol && [values.found, values.refValue].every(value => /^[-+]?\d+(?:[.,]\d+)?$/.test(value))) {
+        calculateConformity(row);
+      }
       row.querySelectorAll('[data-measurement-formula]').forEach(cell => {
         cell.textContent = measurementReport.columnValue(table.columns[Number(cell.dataset.measurementFormula)], values);
       });
@@ -6039,7 +6130,7 @@ function renderMeasurementEditor(config, points = []) {
 }
 
 function readMeasurementRow(row, table, section) {
-  const result = { param: row.dataset.param, point: row.dataset.point, found: '', refValue: '', unc: '', tol: '', conf: '', refEq: table.standard || '' };
+  const result = { param: row.dataset.param, point: row.dataset.point, found: '', refValue: '', unc: '', tol: '', conf: '', refEq: row.dataset.refEq || table.standard || '' };
   row.querySelectorAll('[data-measurement-field]').forEach(input => {
     result[input.dataset.measurementField] = input.value.trim();
   });
@@ -6179,8 +6270,8 @@ function specRangeHtml(line) {
 
 // Bảng mục 7-9: Đặc trưng kỹ thuật (5 cột hoặc 4 cột tùy dòng máy, có colgroup tự chỉnh độ rộng)
 function buildSpecTableHtml() {
-  const eqName = (window._currentWorkingEquipment || '').toLowerCase();
-  const is5Col = !(eqName.includes('rubbing') || eqName.includes('veslic') || eqName.includes('crocking') || eqName.includes('crock'));
+  const hasResolution = measurementReport.hasSpecResolution ??
+    (values => values.some(value => /[^\s\-‐‑‒–—−]/.test(value)));
 
   const tbody = document.getElementById('spec-range-table-body');
   const rows = tbody ? tbody.querySelectorAll('tr') : [];
@@ -6206,6 +6297,7 @@ function buildSpecTableHtml() {
     refLines = ['--'];
   }
 
+  const is5Col = hasResolution(resLines);
   let h = '<table class="cert-spec-table">';
   
   if (is5Col) {
@@ -6245,7 +6337,7 @@ function buildSpecTableHtml() {
       + '<td>' + escHtml(rangeValues[r] || '') + '</td>';
     
     if (is5Col) {
-      h += '<td>' + escHtml(resLines[r] || '') + '</td>';
+      h += '<td>' + escHtml(hasResolution([resLines[r] || '']) ? resLines[r] : '') + '</td>';
     }
     
     h += '<td>' + escHtml(procLines[r] || '') + '</td>'
@@ -6613,13 +6705,19 @@ function buildSection17Html(hasMCMark) {
 }
 
 function renderMeasurementPrintTable(table) {
-  return `${table.heading ? `<b>${escHtml(table.heading)}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;">
-        <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
-        <tbody>${table.rows.map((row, rowIndex) => `<tr>${row.map((value, col) => {
+  const figures = (table.images || []).map(line => `<div style="display:flex;justify-content:center;break-inside:avoid;margin-bottom:4pt">${line.map(([file, width, height]) =>
+    `<img src="img/${file}" alt="Hình Lissajous" style="width:${width / 20}pt;height:${height / 20}pt">`).join('')}</div>`).join('');
+  if (!table.headers) return figures;
+  const width = table.widths ? table.widths.reduce((sum, value) => sum + value, 0) / 20 + 'pt' : '100%';
+  const cellStyle = table.heights ? 'padding:0 3pt;font-size:9pt;line-height:1.15;' : '';
+  const headingStyle = table.heights ? `display:block;min-height:${table.headingHeight}pt;font-size:9pt;` : '';
+  return `${table.heading ? `<b style="${headingStyle}">${escHtml(table.heading).replace(/\n/g, '<br>')}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
+        <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
+        <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeight}pt"` : ''}>${row.map((value, col) => {
           const span = measurementReport.cellSpan(table, rowIndex, col);
-          return span ? `<td${span > 1 ? ` rowspan="${span}"` : ''}>${escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
+          return span ? `<td style="${cellStyle}"${span > 1 ? ` rowspan="${span}"` : ''}>${escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
         }).join('')}</tr>`).join('')}</tbody>
-      </table>`;
+      </table>${figures}`;
 }
 
 function buildPrintTemplateHtml() {
@@ -6654,7 +6752,8 @@ function buildPrintTemplateHtml() {
   
   // 2. Run pagination simulation
   const oven = currentOvenRawData();
-  const measurementPages = activeMeasurementProfile
+  const martindaleTables = measurementReport.martindaleTables([window._currentWorkingEquipment, instVi, instEn], allRes);
+  const measurementPages = martindaleTables ? measurementReport.pagesFromTables(martindaleTables, sec17EstH) : activeMeasurementProfile
     ? measurementReport.pages(activeMeasurementProfile, allRes, sec17EstH)
     : oven ? measurementReport.pagesFromTables([measurementReport.ovenTable(oven, allRes)], 0) : null;
   if (oven && !activeMeasurementProfile) {
@@ -6965,6 +7064,7 @@ function switchToPreview(fromPopState = false) {
     btnPdf.style.color = 'white';
   }
   if (btnHtml) {
+    btnHtml.hidden = isMartindalePrintPreview();
     btnHtml.style.background = 'transparent';
     btnHtml.style.color = 'var(--text-muted)';
   }
@@ -7648,14 +7748,15 @@ function populateCalibrationForm(result) {
     const eq = resolvedName ? MockDatabaseEquipment[resolvedName] : null;
 
     const isJis = resolvedName === 'JIS Rubbing Tester' || c.EQUIPMENT_ID === 'EQ-000005';
-    setVal('f-inst-vi',   (isJis ? measurementReport.jis?.nameVi : '') || c.INSTRUMENT_NAME || eq?.nameVi || '');
+    const martindaleName = /^Martindale - [369]$/i.test(resolvedName) ? resolvedName : '';
+    setVal('f-inst-vi',   martindaleName || (isJis ? measurementReport.jis?.nameVi : '') || c.INSTRUMENT_NAME || eq?.nameVi || '');
     
     // Đảm bảo Tên tiếng Anh chuẩn xác theo Database Equipment nếu chưa có hoặc đang bị lưu tiếng Việt
     let instEnVal = c.INSTRUMENT_NAME_EN;
     if (!instEnVal || instEnVal.trim() === '' || instEnVal === c.INSTRUMENT_NAME) {
         instEnVal = eq ? (eq.instEn || eq.nameEn) : '';
     }
-    setVal('f-inst-en',   isJis ? 'JIS Rubbing Tester' : instEnVal);
+    setVal('f-inst-en',   isJis ? 'JIS Rubbing Tester' : martindaleName || instEnVal);
 
     setVal('f-mfr',       c.MANUFACTURER || (eq ? eq.manufacturer : ''));
     setVal('f-model',     c.MODEL || (eq ? eq.model : ''));
@@ -7700,7 +7801,8 @@ function populateCalibrationForm(result) {
             eq.reportProfile, savedPoints.filter(point => !visible.has(point))
         ).flatMap(table => table.rows);
     }
-    if (renderMeasurementEditor(eq?.reportProfile, rangePoints)) {
+    const martindale = martindaleEditorProfile(resolvedName || c.INSTRUMENT_NAME_EN || c.INSTRUMENT_NAME, rangePoints, eq?.formPoints);
+    if (renderMeasurementEditor(martindale || eq?.reportProfile, rangePoints)) {
         updateRowCount();
     } else if (result.points && result.points.length > 0) {
         fillCalibrationTableRows(isJis ? measurementReport.withJisHammer?.(savedPoints) ?? savedPoints : savedPoints);
@@ -8534,7 +8636,13 @@ function renderPdfIframe(blobUrl) {
   }
 }
 
+function isMartindalePrintPreview() {
+  return [window._currentWorkingEquipment, txt('f-inst-en'), txt('f-inst-vi')]
+    .some(name => /\bmartindale\b/i.test(name || ''));
+}
+
 function showPreviewTab(tab) {
+  if (isMartindalePrintPreview()) tab = 'pdf';
   currentPreviewTab = tab;
   
   const btnPdf = document.getElementById('btn-preview-pdf');
@@ -8603,7 +8711,7 @@ async function loadPdfPreview() {
     container.innerHTML = `
       <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding: 100px 40px; color:var(--text-muted);">
         <div style="border: 4px solid rgba(13,148,136,0.1); border-left-color: var(--accent); border-radius:50%; width:40px; height:40px; animation: spin 1s linear infinite; margin-bottom:15px;"></div>
-        <div style="font-weight: 500; font-size: 14px;">Đang tải bản xem trước PDF (Giống 100% khi in)...</div>
+        <div style="font-weight: 500; font-size: 14px;">Đang tải bản PDF để xem trước và in…</div>
       </div>
     `;
   } else {

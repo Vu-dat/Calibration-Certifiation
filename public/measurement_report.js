@@ -34,6 +34,28 @@ const measurementReport = (() => {
     return [label.slice(0, slash).trim() + ' / ', label.slice(slash + 1).trim()];
   }
 
+  function hasSpecResolution(values) {
+    const lines = Array.isArray(values) ? values : String(values ?? '').split(/[\r\n;]+/);
+    return lines.some(line => /[^\s\-‐‑‒–—−]/.test(String(line ?? '')));
+  }
+
+  // Table headings, grids, minimum heights and figure extents from the three Martindale DOCX forms.
+  const martindaleLayout = [
+    {"heading": ["Tốc độ quay của trục/ Rotational speed of drive units:"], "widths": [1885, 1849, 1628, 2004, 1315, 1557], "heights": [890, 432]},
+    {"heading": ["Kích thước Lissajous 60.5mm/ Dimension of 60.5mm lissajous figure:"], "widths": [1885, 1849, 1648, 1984, 1315, 1557], "heights": [890, 432], "images": [[["martindale_1.jpeg", 5406, 5014], ["martindale_2.jpeg", 5250, 5230]], [["martindale_3.jpeg", 5280, 5460], ["martindale_4.jpeg", 5140, 5365]]]},
+    {"heading": ["Kích thước Lissajous 24mm/ Dimension of 24mm lissajous figure:"], "widths": [1885, 1849, 1506, 1985, 1315, 1557], "heights": [890, 432], "images": [[["martindale_5.png", 4473, 5230]]]},
+    {"heading": ["Khối lượng và đường kính quả nặng hỗ trợ lắp mẫu lên bàn ma sát/ Mass and diameter of pressing weight:"], "widths": [1885, 1849, 1506, 2021, 1315, 1557], "heights": [728, 638, 432]},
+    {"heading": ["Khối lượng tổng tải đặt lên mẫu – loại 12 kPa/ Mass of total load apply on specimen – Type 12 kPa:", "(* Tổng tải đặt lên mẫu bao gồm quả nặng và cụm chen giữ mẫu/ total load apply on specimen sample holder assembly and loading piece)"], "widths": [1555, 1842, 1701, 2163, 1315, 1557], "heights": [890, 432]},
+    {"heading": ["Khối lượng tổng tải đặt lên mẫu – loại 9 kPa/ Mass of total load apply on specimen – Type 9 kPa:", "(* Tổng tải đặt lên mẫu bao gồm quả nặng và cụm chen giữ mẫu/ total load apply on specimen sample holder assembly and loading piece)"], "widths": [1555, 1842, 1701, 2163, 1315, 1557], "heights": [890, 432]},
+    {"heading": ["Khối lượng chén giữ mẫu đặt lên mẫu thử xù lông / Mass of sample holder apply on Pilling specimen:"], "widths": [1555, 1843, 1701, 2126, 1315, 1557], "heights": [890, 432]},
+    {"heading": ["Khối lượng quả nặng đặt lên mẫu thử xù lông / Mass of loading weight apply on Pilling specimen:"], "widths": [1555, 1843, 1701, 2021, 1315, 1557], "heights": [890, 432]},
+    {"heading": ["Đường kính bàn ma sát/ Diameter of abrasion table:"], "widths": [1555, 1843, 1701, 1985, 1315, 1661], "heights": [890, 432]},
+    {"heading": ["Đường kính vòng kẹp/ Diameter of clamping ring:"], "widths": [1555, 1843, 1701, 1985, 1315, 1661], "heights": [890, 432]},
+    {"heading": ["Kích thước lồi chén giữ mẫu / Sample Holder Insert Protrusion:"], "widths": [1696, 1849, 1695, 2021, 1315, 1625], "heights": [890, 432]},
+    {"heading": ["Độ song song giữa bề mặt bàn đặt mẫu và bề mặt chén giữ mẫu:", "Parallelism between abrading table and specimen holder insert surface"], "widths": [1696, 1843, 1701, 1985, 1661], "heights": [890, 432]},
+    {"heading": ["Độ song song giữa bề mặt bàn đặt mẫu và tấm dẫn động:", "Parallelism between abrading table and top plate"], "widths": [1696, 1843, 1701, 1985, 1661], "heights": [890, 432]},
+  ];
+
   const fields = ['param', 'point', 'found', 'refValue', 'unc', 'tol', 'conf'];
   const number = value => {
     const input = String(value ?? '').trim().replace(',', '.');
@@ -89,8 +111,73 @@ const measurementReport = (() => {
       refValue: row.refValue ?? row.REFERENCE_VALUE ?? row.referenceValue ?? '',
       unc: row.unc ?? row.UNCERTAINTY ?? row.uncertainty ?? '',
       tol: row.tol ?? row.TOLERANCE ?? row.tolerance ?? '',
-      conf: row.conf ?? row.CONFORMITY ?? row.conformity ?? ''
+      conf: row.conf ?? row.CONFORMITY ?? row.conformity ?? '',
+      refEq: row.refEq ?? row.STANDARD_EQUIPMENT ?? row.REF_EQUIPMENT ?? ''
     };
+  }
+
+  function martindaleTables(names, points, editor = false) {
+    if (!names.some(name => /\bmartindale\b/i.test(name || ''))) return null;
+    const readings = martindaleLayout.map(() => []);
+    const strokeReferences = ['60.5x60.5', '24x24', '121', '127', '1.05'];
+    const strokeTables = [1, 2, 8, 9, 10];
+    const loadReferences = ['795', '595', '155', '260'];
+    const unclassified = [];
+    let previousParallelPoint = 0;
+    let parallelTable = 11;
+    for (const point of points) {
+      const row = read(point);
+      const reference = String(row.refValue).replace(/\s+/g, '').replace(/,/g, '.').replace(/×/g, 'x').toLowerCase();
+      // The editor saves the section name so a changed reference cannot move a reading.
+      let index = martindaleLayout.findIndex(table => table.heading.join(' ').normalize('NFC') === row.param.normalize('NFC'));
+      if (index < 0) {
+        if (/rotation speed/i.test(row.param)) index = 0;
+        else if (/\/\s*(mass|diameter)\s*\(/i.test(row.param)) index = 3;
+        else if (/\/\s*load\s*\(/i.test(row.param) && loadReferences.includes(reference)) index = 4 + loadReferences.indexOf(reference);
+        else if (/stroke length|lissajous/i.test(row.param) && strokeReferences.includes(reference)) index = strokeTables[strokeReferences.indexOf(reference)];
+        else if (/stroke length|parallelism/i.test(row.param) && reference === '≤0.05') {
+          // Older records use station numbering to distinguish the two parallelism checks.
+          const station = Number(row.point);
+          if (/top plate/i.test(row.param) || (previousParallelPoint && station === 1)) parallelTable = 12;
+          index = parallelTable;
+          previousParallelPoint = station;
+        }
+      }
+      const found = index === 1 || index === 2 ? (point.found || point.AS_FOUND_VALUE || point.asFoundValue || row.found) : row.found;
+      const values = [String(row.point), found, row.unc, row.refValue, row.tol, row.conf];
+      if (index < 0) {
+        unclassified.push(editor ? row : [row.param, ...values]);
+        continue;
+      }
+      if (index === 3) values[0] = /diameter/i.test(row.param) ? 'Đường kính/ Diameter\n(mm)' : 'Khối lượng/ Mass\n(g)';
+      if (index >= 11) values.splice(4, 1);
+      readings[index].push(editor ? {
+        ...row, found, label: values[0], param: index === 3 ? row.param : martindaleLayout[index].heading.join(' ')
+      } : values);
+    }
+    const tables = martindaleLayout.map(({ heading, widths, heights, images }, index) => {
+      const unit = index === 0 ? '(rpm)' : index === 3 ? '' : index >= 4 && index <= 7 ? '(g)' : '(mm)';
+      const pointHeader = index === 0 ? ['Vị trí trục quay', 'Drive unit position'] : index === 3 ? ['Thông số', 'Parameters'] : ['Số TT', 'No.'];
+      const headers = [pointHeader, ['Giá trị đo được', 'As Found Value', unit], ['Độ KĐBĐ', 'Uncertainty', unit], ['Giá trị tham chiếu', 'Referance Value', unit]];
+      if (index < 11) headers.push(['Dung sai', 'Tolerance', unit]);
+      headers.push(['Sự phù hợp', 'Conformity']);
+      const width = widths.reduce((sum, value) => sum + value, 0);
+      return { heading: heading.join('\n'), headers, widths, weights: widths.map(value => value * 100 / width),
+        heights, images, rows: readings[index], groupColumn: -1 };
+    });
+    if (unclassified.length) tables.push({
+      headers: [['Thông số', 'Parameter'], ['Điểm đo', 'Point'], ...tables[3].headers.slice(1)],
+      weights: [28, 8, 13, 13, 14, 12, 12], rows: unclassified, groupColumn: -1
+    });
+    if (!editor) return tables;
+    const columns = ['point', 'found', 'unc', 'refValue', 'tol', 'conf'];
+    return tables.map((table, index) => {
+      const fields = index === 3 ? ['label', ...columns.slice(1)] : index === 11 || index === 12
+        ? columns.filter(field => field !== 'tol') : index === 13 ? ['param', ...columns] : columns;
+      return { ...table, columns: table.headers.map(([vi, en, unit], col) => ({
+        field: fields[col], label: [vi, en], unit, width: table.weights[col]
+      })) };
+    });
   }
 
   function parameter(table, unit) {
@@ -252,17 +339,52 @@ const measurementReport = (() => {
     return pagesFromTables(tables(config, points), notesHeight);
   }
 
+  function martindalePages(tables, notesHeight, equipmentName) {
+    // Keep complete tables together at the page breaks nearest the Word samples.
+    const pageStarts = equipmentName === 'Martindale - 9' ? [2, 3, 5, 7, 9, 11] : equipmentName === 'Martindale - 6' ? [4, 6, 11] : [];
+    const pages = [{ tables: [], end: 160.3, showResultsTitle: true }];
+    const nextPage = () => pages.push({ tables: [], end: 146.1, showResultsTitle: false });
+    for (const [index, table] of tables.entries()) {
+      const rows = table.rows.length ? table.rows : [Array(table.headers.length).fill('')];
+      const headingHeight = table.heading ? (table.heading.includes('\n') ? 40 : 17) : 0;
+      const headerHeight = (table.heights?.[0] || 890) / 20;
+      const rowHeights = rows.map((_, index) => (table.heights?.[index + 1] || table.heights?.[1] || 432) / 20);
+      const rowsHeight = rowHeights.reduce((sum, height) => sum + height, 0);
+      if (headingHeight + headerHeight + rowsHeight > 635) return pagesFromTables(tables, notesHeight);
+      if (pageStarts.includes(index) || pages.at(-1).end + headingHeight + headerHeight + rowsHeight + 5 > 800) nextPage();
+      const page = pages.at(-1);
+      const headingY = page.end + (page.tables.length ? 5 : 0);
+      const headerY = headingY + headingHeight;
+      page.tables.push({ ...table, headingY, headerY, headerHeight, rowHeights, rows, images: undefined });
+      page.end = headerY + headerHeight + rowsHeight;
+      for (const line of table.images || []) {
+        const figureHeight = Math.max(...line.map(image => image[2] / 20)) + 3;
+        if (pages.at(-1).end + figureHeight > 800) nextPage();
+        const figurePage = pages.at(-1);
+        figurePage.tables.push({ images: [line], imageY: figurePage.end });
+        figurePage.end += figureHeight;
+      }
+    }
+    if (equipmentName === 'Martindale - 6' || pages.at(-1).end + 8 + notesHeight > 805) nextPage();
+    return pages;
+  }
+
   function pagesFromTables(resultTables, notesHeight) {
     const result = [{ tables: [], end: 160.3 }];
     for (const table of resultTables) {
       const rows = table.rows.length ? table.rows : [Array(table.headers.length).fill('')];
+      const headerHeight = table.heights ? table.heights[0] / 20 : 43;
+      const rowHeight = table.heights ? table.heights[1] / 20 : 32;
+      const headingLines = table.heading?.split('\n') || [];
+      const headingHeight = headingLines.reduce((height, line) => height + (table.heights && line.startsWith('(*') ? 22 : 16), 0);
       let index = 0;
       while (index < rows.length) {
         const page = result.at(-1);
         const headingY = page.end + (page.tables.length ? 12 : 0);
-        const headerY = headingY + (table.heading ? 16 : 0);
-        const capacity = Math.floor((790 - headerY - 43) / 32);
-        if (capacity < 1) {
+        const headerY = headingY + headingHeight;
+        const capacity = Math.floor((790 - headerY - headerHeight) / rowHeight);
+        const fitsOnFreshPage = rows.length * rowHeight <= 790 - 160.3 - headingHeight - headerHeight;
+        if (capacity < 1 || (table.heights && page.tables.length && fitsOnFreshPage && rows.length > capacity)) {
           result.push({ tables: [], end: 160.3 });
           continue;
         }
@@ -273,9 +395,16 @@ const measurementReport = (() => {
           continue;
         }
         const chunk = rows.slice(index, end > index ? end : index + capacity);
-        page.tables.push({ ...table, rows: chunk, headerY, headingY });
-        page.end = headerY + 43 + chunk.length * 32;
+        page.end = headerY + headerHeight + chunk.length * rowHeight;
+        page.tables.push({ ...table, rows: chunk, headerY, headingY, headingHeight, headerHeight, rowHeight, images: undefined });
         index += chunk.length;
+      }
+      for (const line of table.images || []) {
+        const imageHeight = Math.max(...line.map(image => image[2] / 20)) + 4;
+        if (result.at(-1).end + imageHeight > 790) result.push({ tables: [], end: 160.3 });
+        const page = result.at(-1);
+        page.tables.push({ images: [line], imageY: page.end });
+        page.end += imageHeight;
       }
     }
     if (result.at(-1).end + 8 + notesHeight > 810) result.push({ tables: [], end: 152.3 });
@@ -317,7 +446,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { jis, withJisHammer, normalizeBilingualRange, splitRangeLabel, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange };
+  return { jis, withJisHammer, normalizeBilingualRange, splitRangeLabel, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;
