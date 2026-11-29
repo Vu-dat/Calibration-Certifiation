@@ -1,6 +1,7 @@
 'use strict';
 
 const measurementReport = (() => {
+  const tableHeadingGap = 3; // Points between a result-table heading and its grid.
   const jis = {
     name: 'JIS Rubbing Tester',
     nameVi: 'Thiết bị thử nghiệm bền màu ma sát - JIS L08011',
@@ -346,7 +347,7 @@ const measurementReport = (() => {
     const nextPage = () => pages.push({ tables: [], end: 146.1, showResultsTitle: false });
     for (const [index, table] of tables.entries()) {
       const rows = table.rows.length ? table.rows : [Array(table.headers.length).fill('')];
-      const headingHeight = table.heading ? (table.heading.includes('\n') ? 40 : 17) : 0;
+      const headingHeight = table.heading ? (table.heading.includes('\n') ? 40 : 17) + tableHeadingGap : 0;
       const headerHeight = (table.heights?.[0] || 890) / 20;
       const rowHeights = rows.map((_, index) => (table.heights?.[index + 1] || table.heights?.[1] || 432) / 20);
       const rowsHeight = rowHeights.reduce((sum, height) => sum + height, 0);
@@ -376,7 +377,8 @@ const measurementReport = (() => {
       const headerHeight = table.heights ? table.heights[0] / 20 : 43;
       const rowHeight = table.heights ? table.heights[1] / 20 : 32;
       const headingLines = table.heading?.split('\n') || [];
-      const headingHeight = headingLines.reduce((height, line) => height + (table.heights && line.startsWith('(*') ? 22 : 16), 0);
+      const headingHeight = headingLines.reduce((height, line) => height + (table.heights && line.startsWith('(*') ? 22 : 16), 0) +
+        (headingLines.length ? tableHeadingGap : 0);
       let index = 0;
       while (index < rows.length) {
         const page = result.at(-1);
@@ -446,7 +448,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { jis, withJisHammer, normalizeBilingualRange, splitRangeLabel, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange };
+  return { jis, withJisHammer, normalizeBilingualRange, splitRangeLabel, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

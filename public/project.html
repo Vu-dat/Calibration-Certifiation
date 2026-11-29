@@ -1015,7 +1015,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js"></script>
-    <script src="./measurement_report.js?v=5"></script>
+    <script src="./measurement_report.js?v=6"></script>
 </head>
 <body>
 
@@ -6710,7 +6710,8 @@ function renderMeasurementPrintTable(table) {
   if (!table.headers) return figures;
   const width = table.widths ? table.widths.reduce((sum, value) => sum + value, 0) / 20 + 'pt' : '100%';
   const cellStyle = table.heights ? 'padding:0 3pt;font-size:9pt;line-height:1.15;' : '';
-  const headingStyle = table.heights ? `display:block;min-height:${table.headingHeight}pt;font-size:9pt;` : '';
+  const headingStyle = table.heights ? `display:block;min-height:${table.headingHeight}pt;font-size:9pt;`
+    : `display:block;margin-bottom:${measurementReport.tableHeadingGap}pt;`;
   return `${table.heading ? `<b style="${headingStyle}">${escHtml(table.heading).replace(/\n/g, '<br>')}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
         <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
         <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeight}pt"` : ''}>${row.map((value, col) => {

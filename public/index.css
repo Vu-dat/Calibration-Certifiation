@@ -1179,7 +1179,7 @@ textarea {
   display: flex;
   justify-content: space-around;
   text-align: center;
-  margin-top: 10mm;
+  margin-top: 14mm;
   page-break-inside: avoid;
 }
 .cert-sign-title { font-size: 11pt; font-weight: 700; }

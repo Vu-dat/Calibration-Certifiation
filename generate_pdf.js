@@ -7,6 +7,7 @@ const { Writable } = require('stream');
 
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
+const { signatureWidths, signatureClearance, signatureTopGap } = require('./signature_layout');
 const { displayStandardDueDate, standardCertificateNumber, resolveStoredStandards } = require('./public/standard_report_fields');
 
 async function g(query, params) {
@@ -359,7 +360,7 @@ function wrapText(doc, text, x, y, width, size, bold, ital, gap) {
   return lines.length;
 }
 
-function drawPage1Body(doc, cert, pts, stds, accM, tpl, signatureNameExtraLines) {
+function drawPage1Body(doc, cert, pts, stds, accM, tpl) {
   var name = (cert.CUSTOMER_NAME && cert.CUSTOMER_NAME !== 'null') ? cert.CUSTOMER_NAME : '';
   var addr = (cert.CUSTOMER_ADDRESS && cert.CUSTOMER_ADDRESS !== 'null') ? cert.CUSTOMER_ADDRESS : '';
   var inst = (cert.INSTRUMENT_NAME && cert.INSTRUMENT_NAME !== 'null') ? cert.INSTRUMENT_NAME : ((tpl && tpl.NAME_VI) ? tpl.NAME_VI : '');
@@ -450,10 +451,8 @@ function drawPage1Body(doc, cert, pts, stds, accM, tpl, signatureNameExtraLines)
   sf(doc, false, true); doc.text(VN.sec14En, LBL_X, Y1.s14Env + dy, {lineGap: 0});
 
   // ---- Section 15: Standards ----
-  drawStandardsTable(doc, stds, dy, cert);
-
-  // ---- Signature ----
-  drawSignature(doc, cert, dy, signatureNameExtraLines);
+  const standardsBottom = drawStandardsTable(doc, stds, dy, cert);
+  return Math.max(Y1.sig + dy, standardsBottom + signatureTopGap);
 }
 
 // Spec table (sections 7-9). Reference: single header line at y=303.9
@@ -695,33 +694,47 @@ function drawStandardsTable(doc, stds, dy, cert) {
   }
   doc.fillColor('#000000');
   var y = Y1.stdRow1 + dy;
+  const widths = STD_X.map((x, index) => (STD_X[index + 1] ?? CONTENT_R) - x - 5);
   if (stds && stds.length) {
     for (var si = 0; si < stds.length; si++) {
       var s = stds[si];
       var vs = [s.EQ_NAME || '', s.EQ_CODE || '', standardCertificateNumber(s.STD_CERT_NO, cert.CERT_NO, cert.EQUIPMENT_ID), s.LINK || '', displayStandardDueDate(s.VALIDITY)];
       sf(doc, false); doc.fontSize(10).fillColor('#000000');
-      for (var ci = 0; ci < 5; ci++) doc.text(vs[ci], STD_X[ci], y, {lineGap: 0});
-      y += Y1.stdRowSp;
+      const rowHeight = Math.max(Y1.stdRowSp, ...vs.map((value, index) =>
+        doc.heightOfString(String(value), {width: widths[index], lineGap: 0}) + 2));
+      for (var ci = 0; ci < 5; ci++) doc.text(String(vs[ci]), STD_X[ci], y, {width: widths[ci], lineGap: 0});
+      y += rowHeight;
     }
   }
-  // If no standards, reference shows 5 blank rows (580.3, 593.5, ...) - nothing to draw
+  return y;
 }
 
 // Signature - NO lines (per user: match reference, no signature lines)
-function drawSignature(doc, cert, dy, extraLines = 0) {
-  dy = dy || 0;
+function signatureBlock(doc, cert, tpl, extraLines = 0) {
   var headLab = (cert.HEAD_OF_LAB && cert.HEAD_OF_LAB !== 'null') ? cert.HEAD_OF_LAB : '';
   var director = (cert.DIRECTOR && cert.DIRECTOR !== 'null') ? cert.DIRECTOR : '';
-  var leftC = 166.5, rightC = 428.0;
-  sf(doc, true); doc.fontSize(11).fillColor('#000000');
-  doc.text(VN.sigL, leftC - 95, Y1.sig + dy, {width: 190, align: 'center', lineGap: 0});
-  doc.text(VN.sigLEn, leftC - 95, Y1.sigEn + dy, {width: 190, align: 'center', lineGap: 0});
-  doc.text(VN.sigR, rightC - 55, Y1.sig + dy, {width: 110, align: 'center', lineGap: 0});
-  doc.text(VN.sigREn, rightC - 55, Y1.sigEn + dy, {width: 110, align: 'center', lineGap: 0});
-  const nameY = Math.min(Y1.sigName + dy, 796);
-  const extraSpace = Math.min(extraLines * (Y1.sigEn - Y1.sig), Math.max(0, 796 - nameY));
-  if (headLab) { doc.text(headLab, leftC - 95, nameY + extraSpace, {width: 190, align: 'center', lineGap: 0}); }
-  if (director) { doc.text(director, rightC - 55, nameY + extraSpace, {width: 110, align: 'center', lineGap: 0}); }
+  const [leftWidth, rightWidth] = signatureWidths(tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME)
+    .map(width => width / 20);
+  const leftX = (doc.page.width - leftWidth - rightWidth) / 2;
+  const rightX = leftX + leftWidth;
+  sf(doc, true); doc.fontSize(11);
+  const leftOptions = {width: leftWidth, align: 'center', lineGap: 0};
+  const rightOptions = {width: rightWidth, align: 'center', lineGap: 0};
+  const englishOffset = Y1.sigEn - Y1.sig;
+  const nameOffset = Math.max(Y1.sigName - Y1.sig, englishOffset + signatureClearance / 20) + extraLines * englishOffset;
+  const nameHeight = Math.max(doc.heightOfString(headLab, leftOptions), doc.heightOfString(director, rightOptions));
+  return {
+    height: nameOffset + nameHeight,
+    draw(top) {
+      sf(doc, true); doc.fontSize(11).fillColor('#000000');
+      doc.text(VN.sigL, leftX, top, leftOptions);
+      doc.text(VN.sigLEn, leftX, top + englishOffset, leftOptions);
+      doc.text(VN.sigR, rightX, top, rightOptions);
+      doc.text(VN.sigREn, rightX, top + englishOffset, rightOptions);
+      if (headLab) doc.text(headLab, leftX, top + nameOffset, leftOptions);
+      if (director) doc.text(director, rightX, top + nameOffset, rightOptions);
+    }
+  };
 }
 
 // ── PAGE 2: RESULTS TABLE ────────────────────────────────────────────
@@ -2059,8 +2072,19 @@ async function main(opts) {
     // ═══ PAGE 1 ═══
     doc.addPage();
     drawH(doc, logo, cNo, pd(cert.CAL_DATE), qr);
-    drawPage1Body(doc, cert, pts, stds, accM, tpl, opts?.signatureNameExtraLines);
+    const signatureTop = drawPage1Body(doc, cert, pts, stds, accM, tpl);
+    const signature = signatureBlock(doc, cert, tpl, opts?.signatureNameExtraLines);
+    const signatureOnNextPage = signatureTop + signature.height > 805;
+    const firstResultsPage = signatureOnNextPage ? 3 : 2;
+    if (signatureOnNextPage) totalPages++;
+    else signature.draw(signatureTop);
     drawFooter(doc, 1, totalPages);
+    if (signatureOnNextPage) {
+      doc.addPage();
+      const headerBottom = drawH(doc, logo, cNo, pd(cert.CAL_DATE), qr);
+      signature.draw(headerBottom + signatureTopGap);
+      drawFooter(doc, 2, totalPages);
+    }
 
     if (measurementPages) {
       measurementPages.forEach((page, index) => {
@@ -2068,7 +2092,7 @@ async function main(opts) {
         drawH(doc, logo, cNo, pd(cert.CAL_DATE), qr);
         drawConfiguredResultsPage(doc, page);
         if (index === measurementPages.length - 1) drawSection17(doc, page.end + 8, cNo, pts);
-        drawFooter(doc, index + 2, totalPages);
+        drawFooter(doc, index + firstResultsPage, totalPages);
       });
     } else {
     // ═══ RESULTS PAGE ═══
@@ -2080,7 +2104,7 @@ async function main(opts) {
       cNo: cNo,
       calDate: pd(cert.CAL_DATE),
       qr: qr,
-      currentPage: 2,
+      currentPage: firstResultsPage,
       totalPages: totalPages,
       tpl: tpl
     };

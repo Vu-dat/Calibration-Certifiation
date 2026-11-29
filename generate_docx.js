@@ -12,6 +12,7 @@ const QRCode = require('qrcode');
 // Database connection (centralized) — Postgres via db.js
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
+const { signatureWidths, signatureClearance, signatureTopGap } = require('./signature_layout');
 const { displayStandardDueDate, standardCertificateNumber, resolveStoredStandards } = require('./public/standard_report_fields');
 
 // Adapter: SQLite ? → PostgreSQL $1, $2 for backward-compatible queries
@@ -29,7 +30,7 @@ async function dbAll(query, params) {
 
 const {
     Document, Packer, Paragraph, TextRun, Table, TableRow: DocxTableRow, TableCell,
-    AlignmentType, WidthType, BorderStyle, PageBorders, PageNumber, PageBreak,
+    AlignmentType, WidthType, TableLayoutType, BorderStyle, PageBorders, PageNumber, PageBreak,
     Header, Footer, ImageRun, VerticalMergeType, HeightRule, XmlComponent, XmlAttributeComponent, Run
 } = require('docx');
 
@@ -290,7 +291,7 @@ function parseOvenRaw(cert, optsData) {
 async function createOvenDocx(pdfOptions, title) {
     const { generatePDF } = require('./generate_pdf');
     const { PDFParse } = require('pdf-parse');
-    const pdf = await generatePDF({ ...pdfOptions, signatureNameExtraLines: 2, saveToFile: false });
+    const pdf = await generatePDF({ ...pdfOptions, saveToFile: false });
     const parser = new PDFParse({ data: pdf });
     try {
         const { pages } = await parser.getScreenshot({ scale: 3, imageDataUrl: false });
@@ -327,45 +328,90 @@ async function createOvenDocx(pdfOptions, title) {
     }
 }
 
-function createResultTables(tables) {
+function createResultFigures(images, fixedLayout) {
+    return (images || []).map(line => {
+        const imageWidth = line.reduce((sum, image) => sum + image[1], 0);
+        const scale = fixedLayout ? Math.min(1, 10440 / imageWidth) : 1;
+        return new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { before: 0, after: 0, line: 240, lineRule: 'auto' },
+            children: line.map(([file, width, height]) => new ImageRun({
+                data: fs.readFileSync(path.join(BASE_DIR, 'public', 'img', file)),
+                type: file.endsWith('.png') ? 'png' : 'jpg',
+                transformation: { width: width * scale / 15, height: height * scale / 15 }
+            }))
+        });
+    });
+}
+
+function createResultTables(tables, fixedLayout = false) {
     return tables.flatMap((table, index) => {
+        if (!table.headers) return createResultFigures(table.images, fixedLayout);
         const widths = table.widths || table.weights.map(weight => Math.round(weight * 110));
         const tableWidth = table.widths ? widths.reduce((sum, width) => sum + width, 0) : 11000;
         const height = value => value ? { value, rule: HeightRule.AT_LEAST } : undefined;
         const fontSize = table.widths ? 10 : 9;
+        const cellSpacing = fixedLayout ? { before: 0, after: 0, line: 240, lineRule: 'auto' } : undefined;
+        const cellMargins = fixedLayout ? { top: 0, bottom: 0, left: 65, right: 65 } : undefined;
         const rows = [
             new TableRow({
                 height: height(table.heights?.[0]),
                 tableHeader: true,
                 children: table.headers.map(([vi, en, unit], col) => t2Cell([
-                    para(vi, { fontSize, bold: true, alignment: AlignmentType.CENTER, keepNext: !!table.widths }),
-                    para(en, { fontSize, bold: !!table.widths, italics: true, alignment: AlignmentType.CENTER, keepNext: !!table.widths }),
-                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths, alignment: AlignmentType.CENTER, keepNext: !!table.widths })] : [])
-                ], widths[col], 1, { keepNext: true }))
+                    para(vi, { fontSize, bold: true, alignment: AlignmentType.CENTER, keepNext: !!table.widths, spacing: cellSpacing }),
+                    para(en, { fontSize, bold: !!table.widths, italics: true, alignment: AlignmentType.CENTER, keepNext: !!table.widths, spacing: cellSpacing }),
+                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths, alignment: AlignmentType.CENTER, keepNext: !!table.widths, spacing: cellSpacing })] : [])
+                ], widths[col], 1, { keepNext: true, margins: cellMargins }))
             }),
             ...(table.rows.length ? table.rows : [Array(table.headers.length).fill('')]).map((row, index) => new TableRow({
+                cantSplit: fixedLayout,
                 height: height(table.heights?.[index + 1] || table.heights?.[1]),
                 children: row.map((value, col) => {
                     const span = measurementReport.cellSpan(table, index, col);
                     const verticalMerge = span > 1 ? VerticalMergeType.RESTART : span === 0 ? VerticalMergeType.CONTINUE : undefined;
-                    const paragraphs = String(value ?? '').split('\n').map(line => para(line, { fontSize, alignment: AlignmentType.CENTER }));
-                    return t2Cell(span ? paragraphs : [], widths[col], 1, { verticalMerge });
+                    const paragraphs = String(value ?? '').split('\n').map(line => para(line, {
+                        fontSize, alignment: AlignmentType.CENTER, spacing: cellSpacing,
+                        keepNext: Boolean(table.widths) && index < table.rows.length - 1
+                    }));
+                    return t2Cell(span ? paragraphs : [], widths[col], 1, { verticalMerge, margins: cellMargins });
                 })
             }))
         ];
+        const headingLines = table.heading?.split('\n') || [];
         return [
-            ...(table.heading ? table.heading.split('\n').map(line => para(line, { fontSize: 10, bold: true, keepNext: true })) :
+            ...(headingLines.length ? headingLines.map((line, index) => para(line, {
+                fontSize: 10, bold: true, keepNext: true,
+                spacing: { ...cellSpacing, after: index === headingLines.length - 1 ? measurementReport.tableHeadingGap * 20 : 0 }
+            })) :
                 index ? [para('', { keepNext: true, spacing: { before: 0, after: 0, line: 150 } })] : []),
-            new Table({ rows, columnWidths: widths, width: { size: tableWidth, type: WidthType.DXA }, borders: TABLE_BORDER_GRID }),
-            ...(table.images || []).map(line => new Paragraph({
-                alignment: AlignmentType.CENTER,
-                children: line.map(([file, width, height]) => new ImageRun({
-                    data: fs.readFileSync(path.join(BASE_DIR, 'public', 'img', file)),
-                    type: file.endsWith('.png') ? 'png' : 'jpg',
-                    transformation: { width: width / 15, height: height / 15 }
-                }))
-            }))
+            new Table({ rows, columnWidths: widths, width: { size: tableWidth, type: WidthType.DXA },
+                layout: fixedLayout ? TableLayoutType.FIXED : undefined, borders: TABLE_BORDER_GRID }),
+            ...createResultFigures(table.images, fixedLayout)
         ];
+    });
+}
+
+function createSignatureTable(cert, widths) {
+    const spacing = { before: 0, after: 0, line: 240, lineRule: 'auto' };
+    const labels = [
+        ['PHỤ TRÁCH PHÒNG HIỆU CHUẨN', 'HEAD OF CALIBRATION LAB.'],
+        ['GIÁM ĐỐC', 'DIRECTOR']
+    ];
+    const row = (texts, height, keepNext) => new TableRow({
+        cantSplit: true,
+        height: height ? { value: height, rule: HeightRule.AT_LEAST } : undefined,
+        children: texts.map((lines, index) => t1Cell(lines.map((text, line) => para(text, {
+            fontSize: 11, bold: true, italics: line === 1, alignment: AlignmentType.CENTER, spacing, keepNext
+        })), widths[index]))
+    });
+    return new Table({
+        rows: [row(labels, 0, true), row([[''], ['']], signatureClearance, true),
+            row([[cert.HEAD_OF_LAB || ''], [cert.DIRECTOR || '']], 278, false)],
+        width: { size: widths[0] + widths[1], type: WidthType.DXA },
+        columnWidths: widths,
+        layout: TableLayoutType.FIXED,
+        alignment: AlignmentType.CENTER,
+        borders: TABLE_BORDER_NONE
     });
 }
 
@@ -1308,9 +1354,6 @@ async function main(opts) {
             }
         }
 
-        // Vì dữ liệu đã được hard cap (truncate), dùng fixed safe spacerHeight
-        // và 10pt font mặc định cho Table 1 — không cần heuristic tính toán không đáng tin
-        let spacerHeight = 500; // compact spacer after signee headers
         let currentFontSize = 10;
 
         // Also apply the truncation to actual display data used in Table 1 cells
@@ -1620,63 +1663,6 @@ async function main(opts) {
             }));
         }
 
-        // Spacing spacer between standards used table and signature block
-        t1Rows.push(new TableRow({
-            height: { value: 101, rule: HeightRule.AT_LEAST },
-            children: [
-                t1Cell([], 11483, 15)
-            ]
-        }));
-
-        // Row 18: Signatures Header
-        t1Rows.push(new TableRow({
-            cantSplit: true,
-            children: [
-                t1Cell([], 289, 1, { keepNext: true }),
-                t1Cell([
-                    para('PHỤ TRÁCH PHÒNG HIỆU CHUẨN', { fontSize: 11, bold: true, alignment: AlignmentType.CENTER, keepNext: true }),
-                    para('HEAD OF CALIBRATION LAB.', { fontSize: 11, bold: true, alignment: AlignmentType.CENTER, keepNext: true }),
-                ], 5228, 5, { vAlign: 'center' }),
-                t1Cell([
-                    para('GIÁM ĐỐC', { fontSize: 11, bold: true, alignment: AlignmentType.CENTER, keepNext: true }),
-                    para('DIRECTOR', { fontSize: 11, bold: true, alignment: AlignmentType.CENTER, keepNext: true }),
-                ], 5229, 8, { vAlign: 'center' }),
-                t1Cell([], 458, 1, { keepNext: true }),
-            ]
-        }));
-
-        // Row 19: Signature Spacing (Compact)
-        t1Rows.push(new TableRow({
-            cantSplit: true,
-            height: { value: 1050, rule: HeightRule.AT_LEAST },
-            children: [
-                t1Cell([], 289, 1, { keepNext: true }),
-                t1Cell([
-                    para('', { spacing: { before: 0, after: 0, line: 276, lineRule: 'auto' }, keepNext: true }),
-                ], 5228, 5),
-                t1Cell([
-                    para('', { spacing: { before: 0, after: 0, line: 276, lineRule: 'auto' }, keepNext: true }),
-                ], 5229, 8),
-                t1Cell([], 458, 1, { keepNext: true }),
-            ]
-        }));
-
-        // Row 20: Signee Names
-        t1Rows.push(new TableRow({
-            cantSplit: true,
-            height: { value: 278, rule: HeightRule.AT_LEAST },
-            children: [
-                t1Cell([], 289, 1),
-                t1Cell([
-                    para(cert.HEAD_OF_LAB || '', { fontSize: 11, bold: true, alignment: AlignmentType.CENTER }),
-                ], 5228, 5),
-                t1Cell([
-                    para(cert.DIRECTOR || '', { fontSize: 11, bold: true, alignment: AlignmentType.CENTER }),
-                ], 5229, 8),
-                t1Cell([], 458, 1),
-            ]
-        }));
-
         // Assemble Table 1
         children.push(
             new Table({
@@ -1688,6 +1674,9 @@ async function main(opts) {
                 borders: TABLE_BORDER_NONE
             })
         );
+
+        children.push(new Paragraph({ spacing: { before: 0, after: 0, line: signatureTopGap * 20, lineRule: 'exact' }, keepNext: true }),
+            createSignatureTable(cert, signatureWidths(tpl?.NAME, ...names)));
 
         // Reset global font size to default 10pt for Table 2 and subsequent tables
         globalT1FontSize = 10;
@@ -1709,9 +1698,17 @@ async function main(opts) {
         // ─── TABLE 2: Calibration Results Table ───
         const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, ...names], points);
         if (martindaleTables) {
-            children.push(...createResultTables(martindaleTables));
+            const pages = measurementReport.martindalePages(martindaleTables, 300, martindaleName);
+            pages.forEach((page, index) => {
+                if (index > 0) children.push(new Paragraph({
+                    pageBreakBefore: true,
+                    keepNext: true,
+                    spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }
+                }));
+                children.push(...createResultTables(page.tables, true));
+            });
         } else if (reportProfile) {
-            children.push(...createResultTables(measurementReport.tables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range))));
+            children.push(...createResultTables(measurementReport.tables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range)), true));
         } else if (balanceData) {
             // Cân điện tử: 3 bảng Sai lệch chỉ thị / Độ lặp lại / Độ lệch góc
             children.push(...createBalanceResultTables(balanceData));
@@ -1960,6 +1957,7 @@ async function main(opts) {
                 rows: t2Rows,
                 width: { size: 10918, type: WidthType.DXA },
                 columnWidths: [2557, 1200, 8, 1455, 1312, 1918, 1199, 8, 1253, 8],
+                layout: TableLayoutType.FIXED,
                 indent: { size: -147, type: WidthType.DXA },
                 alignment: AlignmentType.CENTER,
                 borders: TABLE_BORDER_GRID
