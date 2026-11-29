@@ -628,14 +628,12 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
       drawTextWithDegree(doc, rl, SPEC_X[0], y, { width: SPEC_X[1] - SPEC_X[0] - 5, lineGap: 0 });
       drawTextWithDegree(doc, resVal, SPEC_X[1], y, { width: SPEC_X[2] - SPEC_X[1] - 5, lineGap: 0 });
     } else if (colon > 0) {
-      var slash = labelPart.indexOf('/');
+      const [firstLabel, englishLabel] = measurementReport.splitRangeLabel(labelPart);
       sf(doc, false); doc.fontSize(10).fillColor('#000000');
-      if (slash > 0) {
-        var vnPart = labelPart.substring(0, slash + 1);
-        var enPart = labelPart.substring(slash + 1);
-        doc.text(vnPart, SPEC_X[1], y, { width: lblW, continued: true, lineGap: 0 });
+      if (englishLabel) {
+        doc.text(firstLabel, SPEC_X[1], y, { width: lblW, continued: true, lineGap: 0 });
         sf(doc, false, true); doc.fontSize(10);
-        doc.text(enPart, { width: lblW, continued: true, lineGap: 0 });
+        doc.text(englishLabel, { width: lblW, continued: true, lineGap: 0 });
         sf(doc, false); doc.fontSize(10);
         doc.text(':', { lineGap: 0 });
       } else {
@@ -647,7 +645,12 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     } else {
       sf(doc, false); doc.fontSize(10).fillColor('#000000');
       var isEnOnly = /^[A-Za-z\s\(\)]+$/.test(rl);
-      if (isEnOnly) {
+      const [firstLabel, englishLabel] = measurementReport.splitRangeLabel(rl);
+      if (englishLabel) {
+        doc.text(firstLabel, SPEC_X[1], y, { width: SPEC_X[2] - SPEC_X[1] - 5, continued: true, lineGap: 0 });
+        sf(doc, false, true);
+        doc.text(englishLabel, { lineGap: 0 });
+      } else if (isEnOnly) {
         sf(doc, false, true); doc.fontSize(10);
         doc.text(rl, SPEC_X[1], y, { lineGap: 0 });
       } else {

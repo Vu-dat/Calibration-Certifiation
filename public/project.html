@@ -2122,19 +2122,22 @@ function groupTemplatePointsToFormPoints(points) {
 // Tải danh sách mẫu thiết bị từ Database SQL (EQUIPMENT_TEMPLATES + TEMPLATE_POINTS) và hợp nhất vào MockDatabaseEquipment
 // để có thể tìm kiếm/chọn ngay trong Project, sau đó in/xuất PDF như Washing Machine
 // S? d?ng localStorage cache v?i TTL 30s ?? tr?nh fetch l?i khi ?i?u h??ng
+let equipmentRefreshInFlight;
 async function syncEquipmentDBFromAPI(force) {
   if (force) {
-    // Force refresh: b? qua cache
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
+    equipmentRefreshInFlight ||= (async () => {
+      const response = await fetch(`${API_BASE_URL}/api/equipment-templates?fresh=1`);
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
+      if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
       cacheSet('lm_equipment_templates_v2', templates, 30000);
       applyEquipmentCache(templates);
-    } catch (error) {
-      console.error('L?i khi ??ng b? Database Equipment:', error);
-    }
-    return;
+      return true;
+    })().catch(error => {
+      console.error('Lỗi đồng bộ mẫu thiết bị:', error);
+      return false;
+    }).finally(() => { equipmentRefreshInFlight = null; });
+    return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
   const data = await swrFetch('lm_equipment_templates_v2', async () => {
@@ -3040,42 +3043,44 @@ function handleEquipmentBlur(val) {
     checkAndToggleOvenWorkspace();
 }
 
-function handleDeviceSearch(input) {
+function findProjectEquipment(query) {
+    const normalize = value => normalizeVietnameseKeyword(value || '').replace(/[^a-z0-9]+/g, ' ').trim();
+    const keyword = normalize(query);
+    if (!keyword) return [];
+    const words = keyword.split(' ');
+    const compact = keyword.replace(/ /g, '');
+    return Object.entries(MockDatabaseEquipment).map(([key, eq]) => {
+        const names = [key, eq.nameVi, eq.instEn, eq.nameEn].map(normalize);
+        const id = normalize(eq.equipmentId).replace(/ /g, '');
+        const fields = [...names, normalize(eq.equipmentId), normalize(eq.manufacturer), normalize(eq.model)];
+        const score = id === compact || names.includes(keyword) ? 3
+            : names.some(name => name.startsWith(keyword)) ? 2
+            : (id && id.includes(compact)) || words.every(word => fields.some(field => field.includes(word))) ? 1 : 0;
+        return { key, eq, score };
+    }).filter(item => item.score)
+      .sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
+}
+
+async function handleDeviceSearch(input) {
     const wrapper = input.closest('.autocomplete-wrapper');
     const box = wrapper.querySelector('.autocomplete-suggestions');
-    const keyword = input.value.trim().toLowerCase();
+    const keyword = input.value.trim();
     box.innerHTML = '';
     if (!keyword) { box.style.display = 'none'; return; }
 
-    const allKeys = Object.keys(MockDatabaseEquipment);
-    const matched = [];
-
-    allKeys.forEach(key => {
-        const eq = MockDatabaseEquipment[key] || {};
-        const nameLower = key.toLowerCase();
-        const idLower = (eq.equipmentId || '').toLowerCase();
-        const manuLower = (eq.manufacturer || '').toLowerCase();
-        const modelLower = (eq.model || '').toLowerCase();
-        const viLower = (eq.nameVi || '').toLowerCase();
-
-        if (nameLower.includes(keyword) || 
-            idLower.includes(keyword) || 
-            manuLower.includes(keyword) || 
-            modelLower.includes(keyword) || 
-            viLower.includes(keyword)) {
-            matched.push({ key, eq });
+    let matched = findProjectEquipment(keyword);
+    if (!matched.length) {
+        box.textContent = 'Đang tải danh sách mẫu thiết bị…';
+        box.style.display = 'block';
+        const refreshed = await syncEquipmentDBFromAPI(true);
+        if (!input.isConnected || input.value.trim() !== keyword) return;
+        if (!refreshed) {
+            box.textContent = 'Không tải được danh sách mẫu thiết bị. Hãy thử tìm lại.';
+            return;
         }
-    });
-
-    matched.sort((a, b) => {
-        const aName = a.key.toLowerCase();
-        const bName = b.key.toLowerCase();
-        const aStarts = aName.startsWith(keyword);
-        const bStarts = bName.startsWith(keyword);
-        if (aStarts && !bStarts) return -1;
-        if (!aStarts && bStarts) return 1;
-        return aName.localeCompare(bName);
-    });
+        box.innerHTML = '';
+        matched = findProjectEquipment(keyword);
+    }
 
     if (matched.length === 0) {
         box.innerHTML = `<div class="suggestion-item" style="color:var(--text-muted);cursor:default;padding:8px 12px;">❌ Không tìm thấy mẫu thiết bị</div>`;
@@ -6156,11 +6161,11 @@ function paramCellHtml(name) {
 // 'Lực tỳ/Downward force: 9 N' -> VN + /EN nghiêng + : value (mirror drawSpecTable trong generate_pdf.js)
 function specRangeHtml(line) {
   const s = escHtml(measurementReport.normalizeBilingualRange(line));
-  const slash = s.indexOf('/');
   const colon = s.indexOf(':');
   const labelEnd = colon < 0 ? s.length : colon;
-  if (slash > 0 && slash < labelEnd) {
-    return s.substring(0, slash + 1) + '<i>' + s.substring(slash + 1, labelEnd) + '</i>' + s.substring(labelEnd);
+  const [firstLabel, englishLabel] = measurementReport.splitRangeLabel(s.slice(0, labelEnd));
+  if (englishLabel) {
+    return firstLabel + '<i>' + englishLabel + '</i>' + s.substring(labelEnd);
   }
   if (/^[A-Za-z\s()]+$/.test(s.slice(0, labelEnd))) return '<i>' + s.slice(0, labelEnd) + '</i>' + s.slice(labelEnd);
   return s;

@@ -1412,11 +1412,11 @@ async function main(opts) {
             const colon = lineStr.indexOf(':');
             const label = colon > 0 ? lineStr.slice(0, colon).trim() : lineStr;
             const value = colon > 0 ? lineStr.slice(colon + 1).trim() : '';
-            const slash = label.indexOf('/');
+            const [firstLabel, englishLabel] = measurementReport.splitRangeLabel(label);
             const suffix = colon > 0 ? ':' : '';
-            const runs = slash > 0 ? [
-                { text: label.slice(0, slash + 1) },
-                { text: label.slice(slash + 1), italics: true },
+            const runs = englishLabel ? [
+                { text: firstLabel },
+                { text: englishLabel, italics: true },
                 { text: suffix }
             ] : [{ text: label + suffix, italics: /^[A-Za-z\s()]+$/.test(label) }];
             return new TableRow({ cantSplit: true, children: [

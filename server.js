@@ -1489,12 +1489,14 @@ async function getEquipmentTemplatesHelper(req, res) {
         res.setHeader('Cache-Control', 'private, no-store');
         const searchTerm = req.query.q ? `%${req.query.q.toLowerCase()}%` : null;
         const cacheKey = searchTerm || 'all';
-        if (serverCache.equipmentTemplates[cacheKey]) {
+        if (req.query.fresh !== '1' && serverCache.equipmentTemplates[cacheKey]) {
             return res.json(serverCache.equipmentTemplates[cacheKey]);
         }
 
         const whereClause = searchTerm 
-            ? sql`WHERE LOWER(name) LIKE ${searchTerm} OR LOWER(equipment_id) LIKE ${searchTerm} OR LOWER(manufacturer) LIKE ${searchTerm}`
+            ? sql`WHERE LOWER(name) LIKE ${searchTerm} OR LOWER(name_vi) LIKE ${searchTerm}
+                OR LOWER(name_en) LIKE ${searchTerm} OR LOWER(equipment_id) LIKE ${searchTerm}
+                OR LOWER(manufacturer) LIKE ${searchTerm} OR LOWER(model) LIKE ${searchTerm}`
             : sql``;
 
         const templates = await sql`SELECT * FROM EQUIPMENT_TEMPLATES ${whereClause} ORDER BY equipment_id ASC`;
@@ -1620,6 +1622,7 @@ app.post('/api/equipment', async (req, res) => {
             `;
         }
 
+        invalidateServerCache();
         logActivity("Hệ thống / KTV", "UPDATE", "EQUIPMENT_TEMPLATES", equipment_id, `Lưu mẫu thiết bị: ${standard_name}`).catch(e => console.warn('Lỗi log:', e.message));
         return res.json({ success: true, message: `Thiết bị chuẩn "${standard_name}" đã được lưu thành công!` });
     } catch (err) {

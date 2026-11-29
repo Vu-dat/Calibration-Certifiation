@@ -23,9 +23,15 @@ const measurementReport = (() => {
 
   function normalizeBilingualRange(range) {
     return String(range || '').replace(
-      /(Kích thước đầu ma sát|Độ cao phồng|Tốc độ tăng áp|Mực nước|Tốc độ gia nhiệt)(?:\s*:\s*|\s+)(Finger Dimension|Distension|Pressure Gradient|Water Level|Heating rate)(?=\s*:|\s*$)/gim,
-      '$1/$2'
+      /(Kích thước đầu ma sát|Độ cao phồng|Tốc độ tăng áp|Mực nước|Tốc độ gia nhiệt)(?:[^\S\r\n]*:[^\S\r\n]*|[^\S\r\n]+)(Finger Dimension|Distension|Pressure Gradient|Water Level|Heating rate)(?=[^\S\r\n]*(?::|$))/gim,
+      '$1 / $2'
     );
+  }
+
+  function splitRangeLabel(label) {
+    const slash = label.indexOf('/');
+    if (slash <= 0) return [label];
+    return [label.slice(0, slash).trim() + ' / ', label.slice(slash + 1).trim()];
   }
 
   const fields = ['param', 'point', 'found', 'refValue', 'unc', 'tol', 'conf'];
@@ -311,7 +317,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { jis, withJisHammer, normalizeBilingualRange, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange };
+  return { jis, withJisHammer, normalizeBilingualRange, splitRangeLabel, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;
