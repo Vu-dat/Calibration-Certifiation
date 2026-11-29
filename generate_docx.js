@@ -344,11 +344,18 @@ function createResultFigures(images, fixedLayout) {
     });
 }
 
+const certificatePageWidth = 11907;
+const certificateSideMargin = 720;
+
 function createResultTables(tables, fixedLayout = false) {
     return tables.flatMap((table, index) => {
         if (!table.headers) return createResultFigures(table.images, fixedLayout);
-        const widths = table.widths || table.weights.map(weight => Math.round(weight * 110));
-        const tableWidth = table.widths ? widths.reduce((sum, width) => sum + width, 0) : 11000;
+        const contentWidth = certificatePageWidth - 2 * certificateSideMargin;
+        const widths = table.widths || table.weights.map(weight => Math.round(weight * contentWidth / 100));
+        if (!table.widths) {
+            widths[widths.length - 1] += contentWidth - widths.reduce((sum, width) => sum + width, 0);
+        }
+        const tableWidth = widths.reduce((sum, width) => sum + width, 0);
         const height = value => value ? { value, rule: HeightRule.AT_LEAST } : undefined;
         const fontSize = table.widths ? 10 : 9;
         const cellSpacing = fixedLayout ? { before: 0, after: 0, line: 240, lineRule: 'auto' } : undefined;
@@ -1681,11 +1688,9 @@ async function main(opts) {
         // Reset global font size to default 10pt for Table 2 and subsequent tables
         globalT1FontSize = 10;
 
-        // Explicit PageBreak after Table 1 (signatures) to match reference document
-        children.push(new Paragraph({ children: [new PageBreak()] }));
-
         children.push(
             new Paragraph({
+                pageBreakBefore: true,
                 alignment: AlignmentType.LEFT,
                 children: [
                     new TextRun({ text: '16. Kết quả/ ', font: 'Arial', size: 20, bold: true }),
@@ -2263,8 +2268,8 @@ async function main(opts) {
             sections: [{
                 properties: {
                     page: {
-                        size: { width: 11907, height: 16840 },
-                        margin: { top: 669, bottom: 426, left: 720, right: 720, header: 742, footer: 0 },
+                        size: { width: certificatePageWidth, height: 16840 },
+                        margin: { top: 669, bottom: 426, left: certificateSideMargin, right: certificateSideMargin, header: 742, footer: 0 },
                         borders: {
                             pageBorders: { offsetFrom: 'page' },
                             pageBorderTop:    { style: BorderStyle.SINGLE, size: 4, color: 'auto', space: 10 },
