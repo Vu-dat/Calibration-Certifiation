@@ -1015,7 +1015,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js"></script>
-    <script src="./measurement_report.js?v=6"></script>
+    <script src="./measurement_report.js?v=7"></script>
 </head>
 <body>
 
@@ -6252,7 +6252,14 @@ function fmtDateSlash(d) { if (!d || /^(1900|0000)/.test(String(d).trim())) retu
 
 // Param name cho bảng kết quả: xuống dòng theo \n, marker (M)/(C)/(*) -> superscript nhỏ (giống PDF)
 function paramCellHtml(name) {
-  return formatParamNameHtml(name);
+  return printLabelHtml(String(name ?? '').replace(/\(x\)/gi, '')).replace(/\s*(\([MC*]\))/g,
+    '<sup class="cert-sup">$1</sup>');
+}
+
+function printLabelHtml(text) {
+  return String(text ?? '').split('\n').map(line => measurementReport.labelRuns(line).map(run =>
+    run.italics ? '<i>' + escHtml(run.text) + '</i>' : escHtml(run.text)
+  ).join('')).join('<br>');
 }
 
 // 'Lực tỳ/Downward force: 9 N' -> VN + /EN nghiêng + : value (mirror drawSpecTable trong generate_pdf.js)
@@ -6264,7 +6271,7 @@ function specRangeHtml(line) {
   if (slash > 0 && slash < labelEnd) {
     return s.slice(0, slash).trimEnd() + ' / <i>' + s.slice(slash + 1, labelEnd).trim() + '</i>' + s.slice(labelEnd);
   }
-  if (/^[A-Za-z\s()]+$/.test(s.slice(0, labelEnd))) return '<i>' + s.slice(0, labelEnd) + '</i>' + s.slice(labelEnd);
+  if (measurementReport.isEnglishLabel(s.slice(0, labelEnd))) return '<i>' + s.slice(0, labelEnd) + '</i>' + s.slice(labelEnd);
   return s;
 }
 
@@ -6364,7 +6371,7 @@ function buildOvenRawHtml(tables, includeDiagram) {
   `;
 
   // Các bảng số liệu thô (DATA TABLE)
-  h += `<div style="text-align:center; font-weight:800; font-size:11.5pt; margin:16px 0 10px 0; color:#0f172a; letter-spacing:0.5px;">BẢNG SỐ LIỆU/ DATA TABLE</div>`;
+  h += `<div style="text-align:center; font-weight:800; font-size:11.5pt; margin:16px 0 10px 0; color:#0f172a; letter-spacing:0.5px;">BẢNG SỐ LIỆU/ <i>DATA TABLE</i></div>`;
 
   tables.forEach(tbl => {
     h += `
@@ -6372,8 +6379,8 @@ function buildOvenRawHtml(tables, includeDiagram) {
         <thead>
           <tr>
             <th style="width:26%; text-align:left; padding-left:10px;">
-              <div>Vị trí đo/ Sensor Pos.</div>
-              <div style="color:#008000; font-weight:bold;">Set point: ${escHtml(tbl.setPoint)} (⁰C)</div>
+              <div>Vị trí đo/ <i>Sensor Pos.</i></div>
+              <div style="color:#008000; font-weight:bold;"><i>Set point:</i> ${escHtml(tbl.setPoint)} (⁰C)</div>
             </th>
             <th style="width:8.2%;">1</th>
             <th style="width:8.2%;">2</th>
@@ -6494,8 +6501,8 @@ function buildCertHeaderHtml(certNo, calDate) {
       </div>
       <div class="cert-company-block">
         <div class="cert-company-name">${escHtml(txt('f-co'))}</div>
-        <div class="cert-company-addr">${escHtml(txt('f-co-addr'))}</div>
-        <div class="cert-company-contact">Email: ${escHtml(txt('f-co-email'))} / Phone: ${escHtml(txt('f-co-phone'))}</div>
+        <div class="cert-company-addr">${printLabelHtml(txt('f-co-addr'))}</div>
+        <div class="cert-company-contact"><i>Email:</i> ${escHtml(txt('f-co-email'))} / <i>Phone:</i> ${escHtml(txt('f-co-phone'))}</div>
       </div>
       <div class="cert-qr-box">
         <img src="${qrUrl}" alt="QR" class="cert-qr-img" onerror="this.onerror=null;this.src='${QR_FALLBACK}'">
@@ -6503,9 +6510,9 @@ function buildCertHeaderHtml(certNo, calDate) {
     </div>
     <div class="cert-title-block">
       <div class="cert-title-vi">GIẤY CHỨNG NHẬN HIỆU CHUẨN – ĐO LƯỜNG</div>
-      <div class="cert-title-en">CERTIFICATE OF CALIBRATION – MEASUREMENT</div>
+      <div class="cert-title-en"><i>CERTIFICATE OF CALIBRATION – MEASUREMENT</i></div>
     </div>
-    <div class="cert-num-line">Số GCN/Certificate No: ${escHtml(certNo) || '...........'}&nbsp;&nbsp;&nbsp;&nbsp;Ngày cấp/Date of issue: ${calDate || '............'}</div>
+    <div class="cert-num-line">Số GCN/<i>Certificate No:</i> ${escHtml(certNo) || '...........'}&nbsp;&nbsp;&nbsp;&nbsp;Ngày cấp/<i>Date of issue:</i> ${calDate || '............'}</div>
   `;
 }
 
@@ -6712,11 +6719,11 @@ function renderMeasurementPrintTable(table) {
   const cellStyle = table.heights ? 'padding:0 3pt;font-size:9pt;line-height:1.15;' : '';
   const headingStyle = table.heights ? `display:block;min-height:${table.headingHeight}pt;font-size:9pt;`
     : `display:block;margin-bottom:${measurementReport.tableHeadingGap}pt;`;
-  return `${table.heading ? `<b style="${headingStyle}">${escHtml(table.heading).replace(/\n/g, '<br>')}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
+  return `${table.heading ? `<b style="${headingStyle}">${printLabelHtml(table.heading)}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
         <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
         <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeight}pt"` : ''}>${row.map((value, col) => {
           const span = measurementReport.cellSpan(table, rowIndex, col);
-          return span ? `<td style="${cellStyle}"${span > 1 ? ` rowspan="${span}"` : ''}>${escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
+          return span ? `<td style="${cellStyle}"${span > 1 ? ` rowspan="${span}"` : ''}>${table.labelColumns?.includes(col) ? printLabelHtml(value) : escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
         }).join('')}</tr>`).join('')}</tbody>
       </table>${figures}`;
 }
@@ -6782,7 +6789,7 @@ function buildPrintTemplateHtml() {
         </tr>
         <tr>
           <td class="lbl">2. Tên thiết bị:<br><span class="lbl-en">Instrument</span></td>
-          <td class="val" colspan="3"><span class="val-b">${escHtml(txt('f-inst-vi'))}</span><br><span class="val-ital">${escHtml(txt('f-inst-en'))}</span></td>
+          <td class="val" colspan="3"><span class="val-b">${escHtml(txt('f-inst-vi'))}</span><br><span class="val-b">${escHtml(txt('f-inst-en'))}</span></td>
         </tr>
         <tr>
           <td class="lbl">3. Nhà sản xuất:<br><span class="lbl-en">Manufacturer</span></td>

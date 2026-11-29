@@ -35,6 +35,33 @@ const measurementReport = (() => {
     return [label.slice(0, slash).trim() + ' / ', label.slice(slash + 1).trim()];
   }
 
+  function isEnglishLabel(text) {
+    const label = String(text ?? '').trim().normalize('NFC').replace(/°[CF]\b/g, '');
+    if (/^\(?(?:mm|cm|kg|rpm|cpm|kPa|m\/s|mm\/s)\)?$/i.test(label)) return false;
+    return /[A-Za-z]{2}/.test(label) && !/[\p{L}\p{M}]/u.test(label.replace(/[\x00-\x7f]/g, ''));
+  }
+
+  function splitLabelTranslation(line) {
+    for (const match of line.matchAll(/\/\s*(?=[A-Za-z]{2})/g)) {
+      const first = line.slice(0, match.index).trim();
+      const second = line.slice(match.index + match[0].length).trim();
+      if (first && !isEnglishLabel(first) && isEnglishLabel(second)) return [first, second];
+    }
+    const marked = line.match(/^(.+\([MC*]\))\s+(.+)$/);
+    if (marked && !isEnglishLabel(marked[1]) && isEnglishLabel(marked[2])) return marked.slice(1);
+    return [line];
+  }
+
+  function labelRuns(line) {
+    line = line.trim();
+    const [first, translation] = splitLabelTranslation(line);
+    if (translation) {
+      const separator = line.slice(first.length, line.lastIndexOf(translation));
+      return [{ text: first + separator }, { text: translation, italics: true }];
+    }
+    return [{ text: first, italics: isEnglishLabel(first) }];
+  }
+
   function hasSpecResolution(values) {
     const lines = Array.isArray(values) ? values : String(values ?? '').split(/[\r\n;]+/);
     return lines.some(line => /[^\s\-‐‑‒–—−]/.test(String(line ?? '')));
@@ -301,7 +328,7 @@ const measurementReport = (() => {
     if (column.formula) return formulas.get(column.formula)?.(row) || '';
     const value = String(row[column.field] ?? '');
     if (formatted && column.format === 'decimal') return /^[-+]?\d+$/.test(value) ? value + ',0' : value.replace('.', ',');
-    if (formatted && column.format === 'bilingual') return value.replace('/', '\n');
+    if (formatted && column.format === 'bilingual') return splitLabelTranslation(value).join('\n');
     return value;
   }
 
@@ -315,6 +342,7 @@ const measurementReport = (() => {
       return {
         heading: table.heading,
         headers: headers(table),
+        labelColumns: table.columns.flatMap((column, index) => column.field === 'param' ? [index] : []),
         weights: table.columns.map(column => column.width * 100 / width),
         groupColumn: table.columns.findIndex(column => table.groupBy && column.field === table.groupBy),
         rows: table.rows.map(row => table.columns.map(column => {
@@ -448,7 +476,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { jis, withJisHammer, normalizeBilingualRange, splitRangeLabel, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { jis, withJisHammer, normalizeBilingualRange, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

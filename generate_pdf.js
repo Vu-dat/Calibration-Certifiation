@@ -277,7 +277,7 @@ function drawH(doc, logo, cno, cdate, qr, pg) {
   sf(doc, true); doc.fontSize(16).fillColor(BCLR);
   doc.text('LabMaster ST Co., Ltd', ML, isoY, {align:'center',width:CW});
   // Address: 9pt (matching reference sz=18 half-points)
-  sf(doc, false); doc.fontSize(9).fillColor(BCLR);
+  sf(doc, false, true); doc.fontSize(9).fillColor(BCLR);
   doc.text('No.17 street 179, Tang Nhon Phu ward, HCMC', ML, isoY+20, {align:'center',width:CW});
   // Email/Phone: 9pt
   doc.text('Email: sale@labmaster.vn / Phone: (+84) 938 088 239', ML, isoY+32, {align:'center',width:CW});
@@ -285,12 +285,25 @@ function drawH(doc, logo, cno, cdate, qr, pg) {
   // Title block - centered
   var ty = isoY + 48;
   sf(doc, true); doc.fontSize(14).fillColor(TC); doc.text(VN.title1, ML, ty, {align:'center',width:CW});
-  sf(doc, false); doc.fontSize(12).fillColor(TC); doc.text(VN.title2, ML, ty+17, {align:'center',width:CW});
+  sf(doc, false, true); doc.fontSize(12).fillColor(TC); doc.text(VN.title2, ML, ty+17, {align:'center',width:CW});
   // Cert No & Date - single line, centered
   var ciy = ty + 40;
-  sf(doc, false); doc.fontSize(8).fillColor(BCLR);
-  var certLine = (VN.certNo || '') + (VN.certNoEn || '') + (cno||'...........') + '    ' + (VN.date || '') + (VN.dateEn || '') + (cdate||'............');
-  doc.text(certLine, ML, ciy, {align:'center',width:CW});
+  doc.fontSize(8).fillColor(BCLR);
+  const certLine = [
+    { text: VN.certNo }, { text: VN.certNoEn, italics: true },
+    { text: (cno || '...........') + '    ' + VN.date },
+    { text: VN.dateEn, italics: true }, { text: cdate || '............' }
+  ];
+  const certLineWidth = certLine.reduce((width, { text, italics }) => {
+    sf(doc, false, italics);
+    return width + doc.widthOfString(text);
+  }, 0);
+  let labelX = (PW - certLineWidth) / 2;
+  for (const { text, italics } of certLine) {
+    sf(doc, false, italics);
+    doc.text(text, labelX, ciy, { lineBreak: false });
+    labelX += doc.widthOfString(text);
+  }
   return 146.0;
 }
 
@@ -395,7 +408,7 @@ function drawPage1Body(doc, cert, pts, stds, accM, tpl) {
   sf(doc, false); doc.fontSize(10); doc.text(VN.sec2, LBL_X, Y1.s2, {lineGap: 0});
   sf(doc, true); doc.fontSize(11); doc.text(inst, VAL_X, Y1.s2, {lineGap: 0});
   sf(doc, false, true); doc.fontSize(10); doc.text(VN.sec2En, LBL_X, Y1.s2En, {lineGap: 0});
-  sf(doc, true, true); doc.fontSize(11); doc.text(instEn, VAL_X, Y1.s2ValEn, {lineGap: 0});
+  sf(doc, true); doc.fontSize(11); doc.text(instEn, VAL_X, Y1.s2ValEn, {lineGap: 0});
 
   // ---- Row 3 & 5: Manufacturer / Model ----
   sf(doc, false); doc.fontSize(10); doc.text(VN.sec3, LBL_X, Y1.row35, {lineGap: 0});
@@ -728,9 +741,11 @@ function signatureBlock(doc, cert, tpl, extraLines = 0) {
     draw(top) {
       sf(doc, true); doc.fontSize(11).fillColor('#000000');
       doc.text(VN.sigL, leftX, top, leftOptions);
-      doc.text(VN.sigLEn, leftX, top + englishOffset, leftOptions);
       doc.text(VN.sigR, rightX, top, rightOptions);
+      sf(doc, true, true);
+      doc.text(VN.sigLEn, leftX, top + englishOffset, leftOptions);
       doc.text(VN.sigREn, rightX, top + englishOffset, rightOptions);
+      sf(doc, true);
       if (headLab) doc.text(headLab, leftX, top + nameOffset, leftOptions);
       if (director) doc.text(director, rightX, top + nameOffset, rightOptions);
     }
@@ -798,7 +813,7 @@ function cleanParamName(name) {
   return String(name)
     .replace(/\(x\)/gi, '')
     .replace(/\(X\)/gi, '')
-    .trim();
+    .trim().split(/\r?\n/).flatMap(measurementReport.splitLabelTranslation).join('\n');
 }
 
 function getParamNameHeight(doc, paramTxt, textWidth) {
@@ -824,17 +839,12 @@ function getParamNameHeight(doc, paramTxt, textWidth) {
     return Math.max(1, wrappedCount) * (10 * 1.15);
   };
   
-  var totalH = 0;
-  if (lines.length >= 3) {
-    totalH += getLineH(lines[0]);
-    totalH += doc.heightOfString(lines[1], { width: textWidth, lineGap: 0 });
-    totalH += doc.heightOfString(lines[2], { width: textWidth, lineGap: 0 });
-  } else if (lines.length === 2) {
-    totalH += getLineH(lines[0]);
-    totalH += doc.heightOfString(lines[1], { width: textWidth, lineGap: 0 });
-  } else {
-    totalH += getLineH(paramTxt);
-  }
+  const totalH = lines.reduce((height, line, index) => {
+    sf(doc, false, measurementReport.isEnglishLabel(line));
+    doc.fontSize(10);
+    return height + (index === 0 ? getLineH(line) : doc.heightOfString(line, { width: textWidth, lineGap: 0 }));
+  }, 0);
+  sf(doc, false);
   return totalH;
 }
 
@@ -853,6 +863,7 @@ function getGroupRowHeights(doc, grp, tpl) {
     var mLH = 10 * 1.15;
     sf(doc, false); doc.fontSize(10);
     mTestLines.forEach(function(ml, idx) {
+      sf(doc, false, measurementReport.isEnglishLabel(ml));
       if (idx === 0) {
         var mm = String(ml).match(/\(([MC*])\)\s*$/);
         var mclean = mm ? ml.substring(0, ml.length - mm[0].length) : ml;
@@ -868,6 +879,7 @@ function getGroupRowHeights(doc, grp, tpl) {
         mCalcH += doc.heightOfString(ml, { width: mRH_textW, lineGap: 0 });
       }
     });
+    sf(doc, false);
     mCalcH += 8;
     
     var eachRowH = Math.max(20.0, Math.ceil(mCalcH / grp.rows.length));
@@ -889,6 +901,7 @@ function getGroupRowHeights(doc, grp, tpl) {
     var calcH = 0;
     sf(doc, false); doc.fontSize(10);
     testLines.forEach(function(line, idx) {
+      sf(doc, false, measurementReport.isEnglishLabel(line));
       if (idx === 0) {
         var m = String(line).match(/\(([MC*])\)\s*$/);
         var clean = m ? line.substring(0, line.length - m[0].length) : line;
@@ -905,11 +918,21 @@ function getGroupRowHeights(doc, grp, tpl) {
         calcH += doc.heightOfString(line, { width: 216.6 - 34.2, lineGap: 0 });
       }
     });
+    sf(doc, false);
     calcH += 8;
     if (calcH > rowH) rowH = calcH;
     heights.push(rowH);
   }
   return heights;
+}
+
+function drawLabelRuns(doc, runs, x, y, width, bold) {
+  runs.forEach(({ text, italics }, index) => {
+    sf(doc, bold, italics);
+    const options = { width, lineGap: 0, continued: index < runs.length - 1 };
+    if (index === 0) doc.text(text, x, y, options);
+    else doc.text(text, options);
+  });
 }
 
 function drawConfiguredResultsPage(doc, page) {
@@ -932,7 +955,12 @@ function drawConfiguredResultsPage(doc, page) {
     }
     if (!table.headers) continue;
     if (table.heading) {
-      sf(doc, true); doc.fontSize(9).text(table.heading, 28.7, table.headingY + 2, { width: 545.6 });
+      let headingY = table.headingY + 2;
+      for (const line of table.heading.split('\n')) {
+        doc.fontSize(9).fillColor('#000000');
+        drawLabelRuns(doc, measurementReport.labelRuns(line), 28.7, headingY, 545.6, true);
+        headingY = doc.y;
+      }
     }
     const { headerHeight, rowHeight } = table;
     const tableWidth = table.widths ? table.widths.reduce((sum, width) => sum + width, 0) / 20 : 545.6;
@@ -962,7 +990,14 @@ function drawConfiguredResultsPage(doc, page) {
         if (span) {
           const height = currentHeight * span;
           doc.rect(x, top, width, height).stroke();
-          drawCell(doc, String(row[col] ?? ''), x + 3, top, width - 6, height);
+          const value = String(row[col] ?? '');
+          const labelLines = table.labelColumns?.includes(col)
+            ? value.split('\n').flatMap(measurementReport.splitLabelTranslation) : [value];
+          labelLines.forEach((line, lineIndex) => {
+            sf(doc, false, table.labelColumns?.includes(col) && measurementReport.isEnglishLabel(line));
+            const lineHeight = height / labelLines.length;
+            drawCell(doc, line, x + 3, top + lineIndex * lineHeight, width - 6, lineHeight);
+          });
         }
         top += currentHeight;
       });
@@ -1117,19 +1152,17 @@ function drawResultsTable(doc, pts, pageContext) {
         var paramH = getParamNameHeight(doc, paramTxt, textWidth);
         var startY = y + (cellH - paramH) / 2;
         
-        var lines = paramTxt.split('\n');
-        if (lines.length >= 3) {
-          var viH3 = drawParamFirstLine(doc, lines[0], 34.2, startY, 10, textWidth);
-          var l1y3 = startY + viH3;
-          doc.text(lines[1], 34.2, l1y3, { width: textWidth, lineGap: 0 });
-          var l1h3 = doc.heightOfString(lines[1], { width: textWidth, lineGap: 0 });
-          doc.text(lines[2], 34.2, l1y3 + l1h3, { width: textWidth, lineGap: 0 });
-        } else if (lines.length === 2) {
-          var viH2 = drawParamFirstLine(doc, lines[0], 34.2, startY, 10, textWidth);
-          doc.text(lines[1], 34.2, startY + viH2, { width: textWidth, lineGap: 0 });
-        } else {
-          drawParamFirstLine(doc, paramTxt, 34.2, startY, 10, textWidth);
-        }
+        paramTxt.split('\n').forEach((line, index) => {
+          sf(doc, false, measurementReport.isEnglishLabel(line));
+          if (index === 0) {
+            startY += drawParamFirstLine(doc, line, 34.2, startY, 10, textWidth);
+          } else {
+            const options = { width: textWidth, lineGap: 0 };
+            doc.text(line, 34.2, startY, options);
+            startY += doc.heightOfString(line, options);
+          }
+        });
+        sf(doc, false);
       }
       
       if (isMulti && pointTxt) drawCell(doc, pointTxt, dcols[1], y, dR[1] - dcols[1], rowH);
@@ -1259,7 +1292,7 @@ function drawOvenRawTables(doc, oven, pageContext, startY) {
     }
   }
   ensureSpace(215);
-  sf(doc, true); doc.fontSize(10).fillColor('#000000');
+  sf(doc, true, true); doc.fontSize(10).fillColor('#000000');
   doc.text('Oven Raw Measurement Data', x, y, { lineGap: 0 });
   y += 16;
   var diagramPath = path.join(BD, 'public', 'img', 'oven_sensor_position.png');
@@ -1275,7 +1308,7 @@ function drawOvenRawTables(doc, oven, pageContext, startY) {
     var xPos = x;
     headers.forEach(function(value, index) {
       var cellWidth = index === 0 ? firstWidth : sensorWidth;
-      drawTextCell(value, xPos, cellWidth, rowHeight, { bold: true, fontSize: index === 0 ? 6 : 7 });
+      drawTextCell(value, xPos, cellWidth, rowHeight, { bold: true, italic: index === 0, fontSize: index === 0 ? 6 : 7 });
       xPos += cellWidth;
     });
     y += rowHeight;
@@ -1285,7 +1318,7 @@ function drawOvenRawTables(doc, oven, pageContext, startY) {
       ['Minimum value (°C)', table.min || []]
     ].forEach(function(row) {
       xPos = x;
-      drawTextCell(row[0], xPos, firstWidth, rowHeight, { bold: true, fontSize: 6.5 });
+      drawTextCell(row[0], xPos, firstWidth, rowHeight, { bold: true, italic: true, fontSize: 6.5 });
       xPos += firstWidth;
       for (var i = 0; i < 9; i++) {
         drawTextCell((row[1] || [])[i] || '', xPos, sensorWidth, rowHeight, { fontSize: 7 });
@@ -1295,7 +1328,7 @@ function drawOvenRawTables(doc, oven, pageContext, startY) {
     });
     [['Temperature gradient (°C)', table.gradient], ['Temperature fluctuation (°C)', table.fluctuation]].forEach(function(row) {
       xPos = x;
-      drawTextCell(row[0], xPos, width * 0.78, rowHeight, { bold: true, fontSize: 7 });
+      drawTextCell(row[0], xPos, width * 0.78, rowHeight, { bold: true, italic: true, fontSize: 7 });
       drawTextCell(row[1] || '', xPos + width * 0.78, width * 0.22, rowHeight, { bold: true, fontSize: 7 });
       y += rowHeight;
     });
@@ -1350,8 +1383,8 @@ function drawBalanceTables(doc, balance, pageContext) {
   }
 
   function drawTitle(text) {
-    sf(doc, true); doc.fontSize(10).fillColor('#000000');
-    doc.text(text, startX, y, { lineGap: 0 });
+    doc.fontSize(10).fillColor('#000000');
+    drawLabelRuns(doc, measurementReport.labelRuns(text), startX, y, 545.6, true);
     y += 16;
   }
 
@@ -1378,10 +1411,24 @@ function drawBalanceTables(doc, balance, pageContext) {
       doc.rect(x0, y, x1 - x0, rowH).stroke();
       if (cells[i] !== null && cells[i] !== undefined && cells[i] !== '') {
         sf(doc, !!(opts.bold && opts.bold.indexOf(i) >= 0));
-        drawCell(doc, String(cells[i]), x0, y, x1 - x0, rowH);
+        if (i === 0 && opts.label) drawBalanceLabel(cells[i], x0, x1 - x0, rowH);
+        else drawCell(doc, String(cells[i]), x0, y, x1 - x0, rowH);
       }
     }
     y += rowH;
+  }
+
+  function drawBalanceLabel(label, x, width, rowHeight) {
+    const runs = measurementReport.labelRuns(label);
+    const fontSize = doc._fontSize;
+    const textWidth = runs.reduce((sum, { text, italics }) => {
+      sf(doc, false, italics);
+      return sum + doc.widthOfString(text);
+    }, 0);
+    if (textWidth > width - 6) doc.fontSize(fontSize * (width - 6) / textWidth);
+    drawLabelRuns(doc, runs, x + Math.max(3, (width - textWidth) / 2),
+      y + (rowHeight - doc.currentLineHeight()) / 2, width - 3, false);
+    doc.fontSize(fontSize);
   }
 
   // Match the merged five-column cells used by the source Balance DOCX.
@@ -1391,7 +1438,7 @@ function drawBalanceTables(doc, balance, pageContext) {
     doc.rect(eccCols[1], y, eccCols[6] - eccCols[1], rowH).stroke();
     if (label) {
       sf(doc, false); doc.fontSize(labelSize || 9);
-      drawCell(doc, label, eccCols[0], y, eccCols[1] - eccCols[0], rowH);
+      drawBalanceLabel(label, eccCols[0], eccCols[1] - eccCols[0], rowH);
     }
     if (value !== null && value !== undefined && value !== '') {
       sf(doc, !!valueBold); doc.fontSize(valueSize || 9);
@@ -1517,7 +1564,7 @@ function drawBalanceTables(doc, balance, pageContext) {
   doc.text('0: Tâm — 1: Trái — 2: Trước — 3: Phải — 4: Sau', eccCols[1] + 4, sketchRowTop + 55, { width: eccCols[6] - eccCols[1] - 8, align: 'center', lineGap: 0 });
 
   // Row 3: vị trí đặt tải
-  drawRow(['Vị trí đặt tải/ Load Position', '0', '1', '2', '3', '4'], eccCols, 18, { bold: [1, 2, 3, 4, 5] });
+  drawRow(['Vị trí đặt tải/ Load Position', '0', '1', '2', '3', '4'], eccCols, 18, { bold: [1, 2, 3, 4, 5], label: true });
 
   // Row 4: sai lệch
   drawRow([
@@ -1527,7 +1574,7 @@ function drawBalanceTables(doc, balance, pageContext) {
     diffs[2] === null ? '' : balanceFmt(diffs[2], decimals),
     diffs[3] === null ? '' : balanceFmt(diffs[3], decimals),
     diffs[4] === null ? '' : balanceFmt(diffs[4], decimals)
-  ], eccCols, 18);
+  ], eccCols, 18, { label: true });
 
   // Row 5: sai lệch lớn nhất
   var maxRowH = 24;

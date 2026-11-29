@@ -376,7 +376,8 @@ function createResultTables(tables, fixedLayout = false) {
                 children: row.map((value, col) => {
                     const span = measurementReport.cellSpan(table, index, col);
                     const verticalMerge = span > 1 ? VerticalMergeType.RESTART : span === 0 ? VerticalMergeType.CONTINUE : undefined;
-                    const paragraphs = String(value ?? '').split('\n').map(line => para(line, {
+                    const paragraphs = String(value ?? '').split('\n').map(line => para(
+                        table.labelColumns?.includes(col) ? measurementReport.labelRuns(line) : line, {
                         fontSize, alignment: AlignmentType.CENTER, spacing: cellSpacing,
                         keepNext: Boolean(table.widths) && index < table.rows.length - 1
                     }));
@@ -386,7 +387,7 @@ function createResultTables(tables, fixedLayout = false) {
         ];
         const headingLines = table.heading?.split('\n') || [];
         return [
-            ...(headingLines.length ? headingLines.map((line, index) => para(line, {
+            ...(headingLines.length ? headingLines.map((line, index) => para(measurementReport.labelRuns(line), {
                 fontSize: 10, bold: true, keepNext: true,
                 spacing: { ...cellSpacing, after: index === headingLines.length - 1 ? measurementReport.tableHeadingGap * 20 : 0 }
             })) :
@@ -462,7 +463,9 @@ function createBalanceResultTables(balance) {
     });
 
     const mkCell = (text, width, opts = {}) => new TableCell({
-        children: [para(text, { fontSize: 10, bold: !!opts.bold, alignment: AlignmentType.CENTER })],
+        children: [para(opts.label ? measurementReport.labelRuns(text) : text, {
+            fontSize: 10, bold: !!opts.bold, alignment: AlignmentType.CENTER
+        })],
         width: { size: width, type: WidthType.DXA },
         verticalAlign: 'center',
         borders: grid,
@@ -545,7 +548,7 @@ function createBalanceResultTables(balance) {
         new TableRow({
             tableHeader: true,
             children: [
-                mkHeaderCell(`Mức cân Load (${unit})`, 'Load', 4680),
+                mkHeaderCell('Mức cân', `Load (${unit})`, 4680),
                 mkHeaderCell(`Độ lệch chuẩn (${unit})`, 'Standard Deviation', 4320)
             ]
         }),
@@ -612,7 +615,7 @@ function createBalanceResultTables(balance) {
         new TableRow({
             height: { value: 300, rule: HeightRule.AT_LEAST },
             children: [
-                mkCell('Tải áp dụng / Load (g)', eccWidths[0]),
+                mkCell('Tải áp dụng / Load (g)', eccWidths[0], { label: true }),
                 new TableCell({
                     children: [para(`${eccLoad !== undefined && eccLoad !== '' ? eccLoad : ''} ${unit} — Mức cân độ lệch góc`, { fontSize: 10, alignment: AlignmentType.CENTER })],
                     columnSpan: 5,
@@ -625,7 +628,7 @@ function createBalanceResultTables(balance) {
         }),
         new TableRow({
             children: [
-                mkCell('Sơ đồ / Sketch', eccWidths[0]),
+                mkCell('Sơ đồ / Sketch', eccWidths[0], { label: true }),
                 new TableCell({
                     children: [sketchTable, para('0: Tâm — 1: Trái — 2: Trước — 3: Phải — 4: Sau', { fontSize: 8, italics: true, alignment: AlignmentType.CENTER })],
                     columnSpan: 5,
@@ -638,19 +641,19 @@ function createBalanceResultTables(balance) {
         }),
         new TableRow({
             children: [
-                mkCell('Vị trí đặt tải/ Load Position', eccWidths[0]),
+                mkCell('Vị trí đặt tải/ Load Position', eccWidths[0], { label: true }),
                 ...['0', '1', '2', '3', '4'].map((label, i) => mkCell(label, eccWidths[i + 1], { bold: true }))
             ]
         }),
         new TableRow({
             children: [
-                mkCell('Sai lệch / Difference (g)', eccWidths[0]),
+                mkCell('Sai lệch / Difference (g)', eccWidths[0], { label: true }),
                 ...diffs.map(diff => mkCell(diff === null ? '' : balanceFmt(diff, decimals), eccWidths[1]))
             ]
         }),
         new TableRow({
             children: [
-                mkCell('Sai lệch lớn nhất so với vị trí số 1 Max. difference between position 1 & other (g)', eccWidths[0]),
+                mkCell('Sai lệch lớn nhất so với vị trí số 1 / Max. difference between position 1 & other (g)', eccWidths[0], { label: true }),
                 new TableCell({
                     children: [para(maxDiff === null ? '' : balanceFmt(maxDiff, decimals), { fontSize: 10, bold: true, alignment: AlignmentType.CENTER })],
                     columnSpan: 5,
@@ -733,21 +736,23 @@ function formatParamParagraphs(paramName, alignment = AlignmentType.LEFT, pageBr
     
     // 2. Extract marker (M), (C), or (*)
     let marker = '';
-    const markerMatch = raw.match(/\(([MC*])\)/);
+    const parts = raw.trim().split(/\r?\n/).flatMap(measurementReport.splitLabelTranslation);
+    const markerMatch = parts[0].match(/\(([MC*])\)/);
     if (markerMatch) {
         marker = markerMatch[0];
-        raw = raw.replace(/\(([MC*])\)/g, '').trim();
+        parts[0] = parts[0].replace(/\(([MC*])\)/g, '').trim();
     }
     
     // 3. Separate Vietnamese and English parts
     let vi = '';
     let en = '';
     
-    raw = raw.replace(/\s+/g, ' ').trim();
-    if (raw.indexOf('\n') >= 0) {
-        const parts = raw.split('\n');
+    raw = parts[0];
+    if (parts.length > 1) {
         vi = parts[0].trim();
-        en = parts[1].trim();
+        en = parts.slice(1).join('\n').trim();
+    } else if (measurementReport.isEnglishLabel(raw)) {
+        vi = raw;
     } else {
         // Match known parameter translations if not split by newline
         const lower = raw.toLowerCase();
@@ -784,7 +789,7 @@ function formatParamParagraphs(paramName, alignment = AlignmentType.LEFT, pageBr
     const paras = [];
     
     // Paragraph 1: Vietnamese + marker (superscript)
-    const viRuns = [txtRun(vi, { fontSize: 10 })];
+    const viRuns = [txtRun(vi, { fontSize: 10, italics: measurementReport.isEnglishLabel(vi) })];
     if (marker) {
         viRuns.push(txtRun(marker, { fontSize: 10, superScript: true }));
     }
@@ -792,8 +797,10 @@ function formatParamParagraphs(paramName, alignment = AlignmentType.LEFT, pageBr
     
     // Paragraph 2: English (italics)
     if (en) {
-        paras.push(new Paragraph({
-            children: [txtRun(en, { fontSize: 10, italics: true })],
+        paras.push(para(en.split('\n').map((line, index) => ({
+            text: line, break: index ? 1 : undefined, italics: measurementReport.isEnglishLabel(line)
+        })), {
+            fontSize: 10,
             alignment,
             spacing: { before: 0, after: 0 },
             keepNext
@@ -868,12 +875,12 @@ function createHeaderTable1(logoData, qrBuffer = null) {
                             }),
                             new Paragraph({
                                 alignment: AlignmentType.CENTER,
-                                children: [new TextRun({ text: 'No.17 street 179, Tang Nhon Phu ward, HCMC', font: 'Arial', size: 18, color: '000000' })],
+                                children: [new TextRun({ text: 'No.17 street 179, Tang Nhon Phu ward, HCMC', font: 'Arial', size: 18, color: '000000', italics: true })],
                                 spacing: { before: 20, after: 0 }
                             }),
                             new Paragraph({
                                 alignment: AlignmentType.CENTER,
-                                children: [new TextRun({ text: 'Email: sale@labmaster.vn/ Phone: (+84) 938 088 239', font: 'Arial', size: 20, color: '000000' })],
+                                children: [new TextRun({ text: 'Email: sale@labmaster.vn/ Phone: (+84) 938 088 239', font: 'Arial', size: 20, color: '000000', italics: true })],
                                 spacing: { before: 20, after: 0 }
                             })
                         ],
@@ -920,7 +927,8 @@ function createHeaderTable2(cNo, calDate) {
                         children: [
                             new Paragraph({
                                 alignment: AlignmentType.RIGHT,
-                                children: [new TextRun({ text: 'Số GCN/Certificate No:', font: 'Arial' })],
+                                children: [new TextRun({ text: 'Số GCN/', font: 'Arial' }),
+                                    new TextRun({ text: 'Certificate No:', font: 'Arial', italics: true })],
                                 spacing: { before: 60, after: 0, line: 276, lineRule: 'auto' }
                             })
                         ],
@@ -943,7 +951,8 @@ function createHeaderTable2(cNo, calDate) {
                         children: [
                             new Paragraph({
                                 alignment: AlignmentType.LEFT,
-                                children: [new TextRun({ text: 'Ngày cấp/Date of issue:', font: 'Arial' })],
+                                children: [new TextRun({ text: 'Ngày cấp/', font: 'Arial' }),
+                                    new TextRun({ text: 'Date of issue:', font: 'Arial', italics: true })],
                                 spacing: { before: 60, after: 0, line: 276, lineRule: 'auto' }
                             })
                         ],
@@ -1200,6 +1209,7 @@ async function main(opts) {
                             font: 'Arial',
                             size: 24,
                             bold: true,
+                            italics: true,
                             color: '008080'
                         })
                     ],
@@ -1282,10 +1292,11 @@ async function main(opts) {
                                             alignment: AlignmentType.RIGHT,
                                             children: [
                                                 new TextRun({
-                                                    text: 'Trang/Page: ',
+                                                    text: 'Trang/',
                                                     font: 'Arial',
                                                     size: 20,
                                                 }),
+                                                new TextRun({ text: 'Page: ', font: 'Arial', size: 20, italics: true }),
                                                 new TextRun({
                                                     children: [PageNumber.CURRENT],
                                                     font: 'Arial',
@@ -1401,7 +1412,7 @@ async function main(opts) {
                 ], 2132, 2),
                 t1Cell([
                     para(displayInstVi, { fontSize: 10, bold: true }),
-                    displayInstEn ? para(displayInstEn, { fontSize: 10, bold: true, italics: true }) : null,
+                    displayInstEn ? para(displayInstEn, { fontSize: 10, bold: true }) : null,
                 ].filter(Boolean), 9072, 13),
             ]
         }));
@@ -1491,7 +1502,7 @@ async function main(opts) {
                 { text: firstLabel },
                 { text: englishLabel, italics: true },
                 { text: suffix }
-            ] : [{ text: label + suffix, italics: /^[A-Za-z\s()]+$/.test(label) }];
+            ] : [{ text: label + suffix, italics: measurementReport.isEnglishLabel(label) }];
             return new TableRow({ cantSplit: true, children: [
                 t1Cell(para(runs, { fontSize: 10 }), labelWidth, 1, {
                     vAlign: 'top', margins: { top: 0, bottom: 0, left: 108, right: 40 }

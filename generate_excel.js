@@ -9,6 +9,22 @@
 const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('exceljs');
+const measurementReport = require('./public/measurement_report');
+
+function applyLabelStyle(cell, label) {
+    const runs = String(label).split('\n').flatMap((line, index) => {
+        const parts = measurementReport.labelRuns(line);
+        if (index) parts[0].text = '\n' + parts[0].text;
+        return parts;
+    });
+    if (runs.some(run => run.italics)) {
+        cell.value = { richText: runs.map(({ text, italics }) => ({
+            text, font: { ...cell.font, italic: Boolean(italics) }
+        })) };
+    } else {
+        cell.value = label;
+    }
+}
 
 // Database connection (centralized) — Postgres via db.js
 const db = require('./db');
@@ -192,7 +208,7 @@ function addBalanceWorksheet(workbook, balance) {
     const measurementNumFmt = divisionDecimals ? `0.${'0'.repeat(divisionDecimals)}` : '0';
     const headerFill = { type: 'pattern', pattern: 'solid', fgColor: { argb: lightBg } };
     const styleHeader = cell => {
-        cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: primaryColor } };
+        cell.font = { name: 'Arial', size: 10, bold: true, italic: true, color: { argb: primaryColor } };
         cell.fill = headerFill;
         cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
         cell.border = defaultBorder();
@@ -205,18 +221,19 @@ function addBalanceWorksheet(workbook, balance) {
 
     ws.mergeCells('A1:G1');
     ws.getCell('A1').value = 'BALANCE — CALIBRATION RESULTS';
-    ws.getCell('A1').font = { name: 'Arial', size: 14, bold: true, color: { argb: primaryColor } };
+    ws.getCell('A1').font = { name: 'Arial', size: 14, bold: true, italic: true, color: { argb: primaryColor } };
     ws.getCell('A1').alignment = { horizontal: 'center', vertical: 'middle' };
     ws.getRow(1).height = 26;
     ws.getCell('A3').value = 'Division'; ws.getCell('B3').value = balance.division || '';
     ws.getCell('D3').value = 'Capacity'; ws.getCell('E3').value = balance.maxLabel || balance.maxNumeric || '';
     ws.getCell('F3').value = 'Unit'; ws.getCell('G3').value = balance.unit || 'g';
+    ['A3', 'D3', 'F3'].forEach(address => { ws.getCell(address).font = { name: 'Arial', italic: true }; });
 
     // Indication error and decision rule: e=|load-indication|; A if e+U<=T,
     // B if e-U>T, C otherwise. D means no tolerance is stated.
     ws.mergeCells('A5:G5');
     ws.getCell('A5').value = '1. Difference of Indication';
-    ws.getCell('A5').font = { name: 'Arial', size: 11, bold: true };
+    ws.getCell('A5').font = { name: 'Arial', size: 11, bold: true, italic: true };
     const indicationHeaders = ['Load', 'Indication', 'Expanded uncertainty U', 'Correction (load − indication)', 'Tolerance', 'Tolerance T (numeric)', 'Conclusion'];
     indicationHeaders.forEach((label, i) => { const cell = ws.getCell(7, i + 1); cell.value = label; styleHeader(cell); });
     const indication = Array.isArray(balance.indication) ? balance.indication : [];
@@ -250,7 +267,7 @@ function addBalanceWorksheet(workbook, balance) {
     const repeatTitleRow = 10 + indication.length;
     ws.mergeCells(`A${repeatTitleRow}:K${repeatTitleRow}`);
     ws.getCell(`A${repeatTitleRow}`).value = '2. Repeatability — sample standard deviation (Bessel, STDEV.S)';
-    ws.getCell(`A${repeatTitleRow}`).font = { name: 'Arial', size: 11, bold: true };
+    ws.getCell(`A${repeatTitleRow}`).font = { name: 'Arial', size: 11, bold: true, italic: true };
     const repeatHeaderRow = repeatTitleRow + 2;
     ['Load', ...Array.from({ length: 10 }, (_, i) => `Reading ${i + 1}`), 'Count', 'Standard deviation s'].forEach((label, i) => {
         const cell = ws.getCell(repeatHeaderRow, i + 1); cell.value = label; styleHeader(cell);
@@ -277,7 +294,7 @@ function addBalanceWorksheet(workbook, balance) {
     const eccTitleRow = repeatRow + 3;
     ws.mergeCells(`A${eccTitleRow}:G${eccTitleRow}`);
     ws.getCell(`A${eccTitleRow}`).value = '3. Eccentricity — absolute difference from center';
-    ws.getCell(`A${eccTitleRow}`).font = { name: 'Arial', size: 11, bold: true };
+    ws.getCell(`A${eccTitleRow}`).font = { name: 'Arial', size: 11, bold: true, italic: true };
     const eccHeaderRow = eccTitleRow + 2;
     ['Position', 'Center (0)', 'Left (1)', 'Front (2)', 'Right (3)', 'Back (4)', 'Max difference'].forEach((label, i) => {
         const cell = ws.getCell(eccHeaderRow, i + 1); cell.value = label; styleHeader(cell);
@@ -359,14 +376,16 @@ function addBalanceWorksheet(workbook, balance) {
 
         ws.mergeCells('A2:G2');
         ws.getCell('A2').value = 'CERTIFICATE OF CALIBRATION';
-        ws.getCell('A2').font = { name: 'Arial', size: 12, color: { argb: '6b6860' } };
+        ws.getCell('A2').font = { name: 'Arial', size: 12, italic: true, color: { argb: '6b6860' } };
         ws.getCell('A2').alignment = { horizontal: 'center', vertical: 'middle' };
         ws.getRow(2).height = 22;
 
         ws.mergeCells('A3:G3');
         var infoLineText = 'Số / No.: ' + cNo + '    ·    Ngày HC / Cal. Date: ' + parseDate(cert.CAL_DATE || '') + '    ·    HC kế tiếp / Re-cal: ' + parseDate(cert.RE_CAL_DATE || '');
-        ws.getCell('A3').value = infoLineText;
         ws.getCell('A3').font = { name: 'Arial', size: 9, color: { argb: '6b6860' } };
+        ws.getCell('A3').value = { richText: infoLineText.split(/(No\.:|Cal\. Date:|Re-cal:)/).map((text, index) => ({
+            text, font: { ...ws.getCell('A3').font, italic: index % 2 === 1 }
+        })) };
         ws.getCell('A3').alignment = { horizontal: 'center', vertical: 'middle' };
         ws.getRow(3).height = 20;
 
@@ -393,8 +412,8 @@ function addBalanceWorksheet(workbook, balance) {
             // Dòng Quy trình HC chứa danh sách máy (nhiều dòng) → nới chiều cao hàng để không bị cắt
             var isProcRow = label.indexOf('Quy trình HC') === 0;
             ws.getRow(r).height = (isProcRow && accMethods.length) ? 22 + accMethods.length * 15 : 22;
-            ws.getCell('A' + r).value = label;
             ws.getCell('A' + r).font = { name: 'Arial', size: 10, bold: true, color: { argb: '1a1917' } };
+            applyLabelStyle(ws.getCell('A' + r), label);
             ws.getCell('A' + r).alignment = { vertical: 'middle' };
             ws.mergeCells('B' + r + ':G' + r);
             ws.getCell('B' + r).value = val;
@@ -456,6 +475,7 @@ function addBalanceWorksheet(workbook, balance) {
                 var cell = row.getCell(j + 1);
                 cell.value = v;
                 cell.font = { name: 'Arial', size: 9, color: { argb: '1a1917' } };
+                if (j === 1) applyLabelStyle(cell, v);
                 cell.alignment = { horizontal: j === 1 ? 'left' : 'center', vertical: 'middle' };
                 cell.border = defaultBorder();
             });
@@ -478,8 +498,8 @@ function addBalanceWorksheet(workbook, balance) {
             const header = ['Mức độ chia / Resolution', 'Mức cân Max', 'Đơn vị', 'Điểm HC', 'Tolerance', 'Uncertainty', 'Lặp lại', 'Lệch góc'];
             header.forEach(function(h, i) {
                 const cell = wsS.getCell(String.fromCharCode(65 + i) + '1');
-                cell.value = h;
                 cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: primaryColor } };
+                applyLabelStyle(cell, h);
                 cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: lightBg } };
                 cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 cell.border = defaultBorder();
