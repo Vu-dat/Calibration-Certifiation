@@ -1394,11 +1394,11 @@ async function main(opts) {
                 t1Cell([
                     para('1. Khách hàng:', { fontSize: 10 }),
                     para('Customer', { fontSize: 10, italics: true }),
-                ], 2132, 2),
+                ], 2132, 2, { vAlign: 'top' }),
                 t1Cell([
-                    para(displayCustomerName, { fontSize: 10, bold: true }),
-                    para(displayCustomerAddress, { fontSize: 10, bold: true }),
-                ], 9072, 13),
+                    para(displayCustomerName, { fontSize: 10, bold: true, alignment: AlignmentType.LEFT }),
+                    para(displayCustomerAddress, { fontSize: 10, bold: true, alignment: AlignmentType.LEFT }),
+                ], 9072, 13, { vAlign: 'top' }),
             ]
         }));
 
