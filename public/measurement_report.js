@@ -21,8 +21,11 @@ const measurementReport = (() => {
       ? points : [...points, jis.hammer];
   }
 
-  function jisSpecRange(range) {
-    return String(range || '').replace(/Kích thước đầu ma sát\s+Finger Dimension/g, 'Kích thước đầu ma sát/Finger Dimension');
+  function normalizeBilingualRange(range) {
+    return String(range || '').replace(
+      /(Kích thước đầu ma sát|Độ cao phồng|Tốc độ tăng áp|Mực nước|Tốc độ gia nhiệt)(?:\s*:\s*|\s+)(Finger Dimension|Distension|Pressure Gradient|Water Level|Heating rate)(?=\s*:|\s*$)/gim,
+      '$1/$2'
+    );
   }
 
   const fields = ['param', 'point', 'found', 'refValue', 'unc', 'tol', 'conf'];
@@ -308,7 +311,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { jis, withJisHammer, jisSpecRange, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange };
+  return { jis, withJisHammer, normalizeBilingualRange, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

@@ -2213,7 +2213,7 @@ function applyEquipmentCache(templates) {
       reportProfile: measurementReport.profile(t.REPORT_PROFILE ?? t.report_profile),
       procedure: t.PROCEDURE || t.procedure || '',
       refStandard: t.REF_STANDARD || t.ref_standard || '',
-      specRange: isJis ? measurementReport.jisSpecRange(t.SPEC_RANGE || t.spec_range) : t.SPEC_RANGE || t.spec_range || '',
+      specRange: measurementReport.normalizeBilingualRange(t.SPEC_RANGE || t.spec_range),
       specResolution: t.SPEC_RESOLUTION || t.spec_resolution || '',
       nextDue: t.NEXT_DUE || t.next_due || '',
       formPoints: groupTemplatePointsToFormPoints(isJis ? measurementReport.withJisHammer(t.formPoints || []) : t.formPoints || [])
@@ -3817,7 +3817,7 @@ function setSpecTableFromData(specRange, specResolution, procedure, refStandard)
   if (!tbody) return;
   tbody.innerHTML = '';
   
-  let rangeLines = (specRange || '').split('\n').map(s => s.trim()).filter(Boolean);
+  let rangeLines = measurementReport.normalizeBilingualRange(specRange).split('\n').map(s => s.trim()).filter(Boolean);
   const resLines = (specResolution || '').split('\n');
   
   const splitMulti = (str) => {
@@ -6155,12 +6155,14 @@ function paramCellHtml(name) {
 
 // 'Lực tỳ/Downward force: 9 N' -> VN + /EN nghiêng + : value (mirror drawSpecTable trong generate_pdf.js)
 function specRangeHtml(line) {
-  const s = escHtml(line || '');
+  const s = escHtml(measurementReport.normalizeBilingualRange(line));
   const slash = s.indexOf('/');
   const colon = s.indexOf(':');
-  if (slash > 0 && colon > slash) {
-    return s.substring(0, slash + 1) + '<i>' + s.substring(slash + 1, colon) + '</i>' + s.substring(colon);
+  const labelEnd = colon < 0 ? s.length : colon;
+  if (slash > 0 && slash < labelEnd) {
+    return s.substring(0, slash + 1) + '<i>' + s.substring(slash + 1, labelEnd) + '</i>' + s.substring(labelEnd);
   }
+  if (/^[A-Za-z\s()]+$/.test(s.slice(0, labelEnd))) return '<i>' + s.slice(0, labelEnd) + '</i>' + s.slice(labelEnd);
   return s;
 }
 
@@ -7656,7 +7658,6 @@ function populateCalibrationForm(result) {
     setVal('f-recaldate', c.RE_CAL_DATE || (eq ? eq.nextDue : ''));
     
     let specRange = c.SPEC_RANGE || '';
-    if (isJis) specRange = measurementReport.jisSpecRange(specRange);
     let specResolution = c.SPEC_RESOLUTION || '';
     if (!specRange.trim() && eq) {
         specRange = eq.specRange || '';

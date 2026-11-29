@@ -579,7 +579,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   if (accM && accM.length && rows > 7) rows = 7; // cùng giới hạn an toàn cho mọi cột khi có accM
   var y = Y1.specRow1;
   for (var r = 0; r < rows; r++) {
-    var rl = rangeLines[r] || '';
+    var rl = measurementReport.normalizeBilingualRange(rangeLines[r]);
     var pl = procLines[r] || '';
     var rfl = refLines[r] || '';
     var resVal = '';
@@ -1923,7 +1923,6 @@ async function main(opts) {
     if ([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].includes(jis.name) || cert.EQUIPMENT_ID === 'EQ-000005') {
       cert.INSTRUMENT_NAME = jis.nameVi;
       cert.INSTRUMENT_NAME_EN = jis.name;
-      cert.SPEC_RANGE = measurementReport.jisSpecRange(cert.SPEC_RANGE || tpl?.SPEC_RANGE);
       pts = measurementReport.withJisHammer(pts);
       if (!stds.length) stds = await resolveStoredStandards(cert, stds, () => a('SELECT * FROM CLOCK', []), eqName, cNo, jis.standardIds);
     } else if (!opts?.data) {

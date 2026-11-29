@@ -1039,7 +1039,6 @@ async function main(opts) {
         if ([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].includes(jis.name) || cert.EQUIPMENT_ID === 'EQ-000005') {
             cert.INSTRUMENT_NAME = jis.nameVi;
             cert.INSTRUMENT_NAME_EN = jis.name;
-            cert.SPEC_RANGE = measurementReport.jisSpecRange(cert.SPEC_RANGE || tpl?.SPEC_RANGE);
             points = measurementReport.withJisHammer(points);
             if (!standards.length) standards = await resolveStoredStandards(cert, standards, () => dbAll('SELECT * FROM CLOCK', []), eqName, cNo, jis.standardIds);
         } else if (!opts?.data) {
@@ -1408,7 +1407,7 @@ async function main(opts) {
         // Row 6: Specifications Values
         const rangeWidth = hideResolutionColumn ? 4253 : 2835;
         const labelWidth = hideResolutionColumn ? 2500 : 1900;
-        const rangeRows = specs.range.split('\n').filter(line => line.trim()).map(line => {
+        const rangeRows = measurementReport.normalizeBilingualRange(specs.range).split('\n').filter(line => line.trim()).map(line => {
             const lineStr = line.trim();
             const colon = lineStr.indexOf(':');
             const label = colon > 0 ? lineStr.slice(0, colon).trim() : lineStr;
