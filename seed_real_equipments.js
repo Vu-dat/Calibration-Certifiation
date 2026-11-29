@@ -217,7 +217,7 @@ const templates = [
     "spec_resolution": "--------\n--------\n--------\n--------",
     "standards_used": "[\"LAB-BALANCE.01\", \"LAB-CALIPER.01\", \"LAB-F-01:2023\", \"LAB-M-01:2023\", \"LAB-TACHO.01\"]",
     "name_vi": "Máy thử bền màu ma sát",
-    "name_en": "Crocking meter",
+    "name_en": "JIS Rubbing Tester",
     "points": [
       {
         "parameter": "Tốc độ (C) Speed (rpm)",

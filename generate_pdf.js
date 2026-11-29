@@ -359,7 +359,7 @@ function wrapText(doc, text, x, y, width, size, bold, ital, gap) {
   return lines.length;
 }
 
-function drawPage1Body(doc, cert, pts, stds, accM, tpl) {
+function drawPage1Body(doc, cert, pts, stds, accM, tpl, signatureNameExtraLines) {
   var name = (cert.CUSTOMER_NAME && cert.CUSTOMER_NAME !== 'null') ? cert.CUSTOMER_NAME : '';
   var addr = (cert.CUSTOMER_ADDRESS && cert.CUSTOMER_ADDRESS !== 'null') ? cert.CUSTOMER_ADDRESS : '';
   var inst = (cert.INSTRUMENT_NAME && cert.INSTRUMENT_NAME !== 'null') ? cert.INSTRUMENT_NAME : ((tpl && tpl.NAME_VI) ? tpl.NAME_VI : '');
@@ -451,7 +451,7 @@ function drawPage1Body(doc, cert, pts, stds, accM, tpl) {
   drawStandardsTable(doc, stds, dy, cert);
 
   // ---- Signature ----
-  drawSignature(doc, cert, dy);
+  drawSignature(doc, cert, dy, signatureNameExtraLines);
 }
 
 // Spec table (sections 7-9). Reference: single header line at y=303.9
@@ -715,7 +715,7 @@ function drawStandardsTable(doc, stds, dy, cert) {
 }
 
 // Signature - NO lines (per user: match reference, no signature lines)
-function drawSignature(doc, cert, dy) {
+function drawSignature(doc, cert, dy, extraLines = 0) {
   dy = dy || 0;
   var headLab = (cert.HEAD_OF_LAB && cert.HEAD_OF_LAB !== 'null') ? cert.HEAD_OF_LAB : '';
   var director = (cert.DIRECTOR && cert.DIRECTOR !== 'null') ? cert.DIRECTOR : '';
@@ -725,8 +725,10 @@ function drawSignature(doc, cert, dy) {
   doc.text(VN.sigLEn, leftC - 95, Y1.sigEn + dy, {width: 190, align: 'center', lineGap: 0});
   doc.text(VN.sigR, rightC - 55, Y1.sig + dy, {width: 110, align: 'center', lineGap: 0});
   doc.text(VN.sigREn, rightC - 55, Y1.sigEn + dy, {width: 110, align: 'center', lineGap: 0});
-  if (headLab) { doc.text(headLab, leftC - 95, Y1.sigName + dy, {width: 190, align: 'center', lineGap: 0}); }
-  if (director) { doc.text(director, rightC - 55, Y1.sigName + dy, {width: 110, align: 'center', lineGap: 0}); }
+  const nameY = Y1.sigName + dy;
+  const extraSpace = Math.min(extraLines * (Y1.sigEn - Y1.sig), Math.max(0, 796 - nameY));
+  if (headLab) { doc.text(headLab, leftC - 95, nameY + extraSpace, {width: 190, align: 'center', lineGap: 0}); }
+  if (director) { doc.text(director, rightC - 55, nameY + extraSpace, {width: 110, align: 'center', lineGap: 0}); }
 }
 
 // ── PAGE 2: RESULTS TABLE ────────────────────────────────────────────
@@ -2022,7 +2024,7 @@ async function main(opts) {
     // ═══ PAGE 1 ═══
     doc.addPage();
     drawH(doc, logo, cNo, pd(cert.CAL_DATE), qr);
-    drawPage1Body(doc, cert, pts, stds, accM, tpl);
+    drawPage1Body(doc, cert, pts, stds, accM, tpl, opts?.signatureNameExtraLines);
     drawFooter(doc, 1, totalPages);
 
     if (measurementPages) {

@@ -253,10 +253,11 @@ const measurementReport = (() => {
     const records = points.map(read);
     return oven.tables.map((table, index) => {
       const rows = Array.from({ length: 9 }, (_, position) => records[index * 9 + position] || {});
-      const references = rows.map((row, position) => number(table.avg?.[position] || row.refValue));
-      const legacy = rows.flatMap(row => String(row.found || '').split('/')).map(number).filter(Number.isFinite);
-      const indication = table.indication === undefined && legacy.length
-        ? legacy.reduce((sum, value) => sum + value, 0) / legacy.length : number(table.indication);
+      const references = rows.map((row, position) => {
+        const average = number(table.avg?.[position]);
+        return Number.isFinite(average) ? average : number(row.refValue);
+      });
+      const indication = number(table.setPoint);
       const correction = references.every(Number.isFinite) && Number.isFinite(indication)
         ? references.reduce((sum, value) => sum + value, 0) / 9 - indication : NaN;
       return { table, rows, references, indication, correction };

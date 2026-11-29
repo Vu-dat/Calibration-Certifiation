@@ -287,34 +287,44 @@ function parseOvenRaw(cert, optsData) {
     return null;
 }
 
-function ovenNum(value) {
-    if (value === null || value === undefined || String(value).trim() === '') return null;
-    const text = String(value).trim().replace(',', '.');
-    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) return null;
-    const n = Number(text);
-    return Number.isFinite(n) ? n : null;
-}
-
-function ovenFmt(value) {
-    const n = ovenNum(value);
-    return n === null ? '' : (Math.round(n * 10) / 10).toFixed(1);
-}
-
-function ovenTolerance(value) {
-    const matches = String(value ?? '').replace(',', '.').match(/[+-]?\d+(?:\.\d+)?/g) || [];
-    return matches.length === 1 ? Math.abs(Number(matches[0])) : null;
-}
-
-function ovenConformity(correction, uncertainty, toleranceText) {
-    const tolerance = ovenTolerance(toleranceText);
-    if (!String(toleranceText ?? '').trim() || /^(?:--|n\/a|-)$/.test(String(toleranceText).trim().toLowerCase())) return 'D';
-    const error = ovenNum(correction);
-    if (error === null || tolerance === null) return '';
-    const u = ovenNum(uncertainty);
-    if (u === null) return Math.abs(error) <= tolerance + 1e-12 ? 'A' : 'B';
-    if (Math.abs(error) + Math.abs(u) <= tolerance + 1e-12) return 'A';
-    if (Math.abs(error) - Math.abs(u) > tolerance + 1e-12) return 'B';
-    return 'C';
+async function createOvenDocx(pdfOptions, title) {
+    const { generatePDF } = require('./generate_pdf');
+    const { PDFParse } = require('pdf-parse');
+    const pdf = await generatePDF({ ...pdfOptions, signatureNameExtraLines: 2, saveToFile: false });
+    const parser = new PDFParse({ data: pdf });
+    try {
+        const { pages } = await parser.getScreenshot({ scale: 3, imageDataUrl: false });
+        if (!pages.length) throw new Error('Không có trang PDF để xuất Word.');
+        const children = pages.map((page, index) => new Paragraph({
+            pageBreakBefore: index > 0,
+            spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' },
+            children: [new ImageRun({
+                type: 'png',
+                data: page.data,
+                transformation: { width: 595.28 * 4 / 3, height: 841.89 * 4 / 3 },
+                floating: {
+                    horizontalPosition: { relative: 'page', offset: 0 },
+                    verticalPosition: { relative: 'page', offset: 0 },
+                    wrap: { type: 'none' },
+                    margins: { top: 0, bottom: 0, left: 0, right: 0 }
+                }
+            })]
+        }));
+        return await Packer.toBuffer(new Document({
+            title,
+            sections: [{
+                properties: {
+                    page: {
+                        size: { width: 11906, height: 16838 },
+                        margin: { top: 0, bottom: 0, left: 0, right: 0 }
+                    }
+                },
+                children
+            }]
+        }));
+    } finally {
+        await parser.destroy();
+    }
 }
 
 function createConfiguredResultTables(profile, points) {
@@ -343,89 +353,6 @@ function createConfiguredResultTables(profile, points) {
             new Table({ rows, columnWidths: widths, width: { size: 11000, type: WidthType.DXA }, borders: TABLE_BORDER_GRID })
         ];
     });
-}
-
-function createOvenResultTables(oven, points) {
-    const blocks = [];
-    const grid = { top: BORDER_GRID, bottom: BORDER_GRID, left: BORDER_GRID, right: BORDER_GRID };
-    const margins = { top: 45, bottom: 45, left: 45, right: 45 };
-    const widths = [840, 840, 560, 980, 820, 870, 870, 850, 850, 800];
-    const totalWidth = widths.reduce((sum, width) => sum + width, 0);
-    const cell = (text, width, opts = {}) => new TableCell({
-        children: [para(String(text ?? ''), { fontSize: opts.small ? 8 : 9, bold: !!opts.bold, alignment: AlignmentType.CENTER })],
-        width: { size: width, type: WidthType.DXA },
-        verticalAlign: 'center', verticalMerge: opts.verticalMerge,
-        shading: opts.header ? { fill: 'F2F2F2' } : undefined,
-        borders: grid, margins
-    });
-    const heading = text => blocks.push(new Paragraph({
-        spacing: { before: 130, after: 70 },
-        children: [new TextRun({ text, font: 'Arial', size: 20, bold: true })]
-    }));
-
-    heading('Oven Calibration Results');
-    const resultRows = [new TableRow({
-        tableHeader: true,
-        children: ['Setting point (°C)', 'Indication (°C)', 'Pos.', 'Reference (°C)', 'Correction (°C)', 'Gradient (°C)', 'Fluctuation (°C)', 'Uncertainty (°C)', 'Tolerance (°C)', 'Conformity'].map((label, i) => cell(label, widths[i], { header: true, small: true, bold: true }))
-    })];
-
-    measurementReport.ovenGroups(oven, points).forEach(group => {
-        const { table, rows, references, indication, correction } = group;
-        for (let pos = 0; pos < 9; pos++) {
-            const point = rows[pos];
-            const reference = references[pos];
-            const uncertainty = point.unc ?? '';
-            const tolerance = point.tol ?? '';
-            const conformity = point.conf || ovenConformity(Number.isFinite(correction) ? correction : '', uncertainty, tolerance);
-            const first = pos === 0;
-            const vm = first ? VerticalMergeType.RESTART : VerticalMergeType.CONTINUE;
-            const rowCells = [
-                cell(first ? ovenFmt(table.setPoint) : '', widths[0], { bold: true, verticalMerge: vm }),
-                cell(Number.isFinite(indication) ? ovenFmt(indication) : '', widths[1]),
-                cell(String(pos + 1), widths[2]),
-                cell(Number.isFinite(reference) ? ovenFmt(reference) : '', widths[3]),
-                cell(first && Number.isFinite(correction) ? ovenFmt(correction) : '', widths[4], { verticalMerge: vm }),
-                cell(first ? (table.gradient ?? '') : '', widths[5], { verticalMerge: vm }),
-                cell(first ? (table.fluctuation ?? '') : '', widths[6], { verticalMerge: vm }),
-                cell(uncertainty, widths[7]),
-                cell(tolerance, widths[8]),
-                cell(conformity, widths[9], { bold: true })
-            ];
-            resultRows.push(new TableRow({ height: { value: 250, rule: HeightRule.AT_LEAST }, children: rowCells }));
-        }
-    });
-    blocks.push(new Table({ rows: resultRows, width: { size: totalWidth, type: WidthType.DXA }, columnWidths: widths, alignment: AlignmentType.CENTER, borders: TABLE_BORDER_GRID }));
-
-    const diagramPath = path.join(BASE_DIR, 'public', 'img', 'oven_sensor_position.png');
-    if (fs.existsSync(diagramPath)) {
-        blocks.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 100, after: 80 }, children: [new ImageRun({ data: fs.readFileSync(diagramPath), transformation: { width: 260, height: 207 } })] }));
-    }
-    heading('Oven Raw Measurement Data');
-    (oven.tables || []).forEach(table => {
-        const rows = [];
-        rows.push(new TableRow({ tableHeader: true, children: [
-            cell(`Sensor position / Set point ${ovenFmt(table.setPoint)} °C`, 2400, { header: true, bold: true, small: true }),
-            ...Array.from({ length: 9 }, (_, i) => cell(String(i + 1), 800, { header: true, bold: true }))
-        ] }));
-        for (const [label, values] of [
-            ['Average value (°C)', table.avg || []],
-            ['Maximum value (°C)', table.max || []],
-            ['Minimum value (°C)', table.min || []]
-        ]) {
-            rows.push(new TableRow({ children: [cell(label, 2400, { bold: true, small: true }), ...Array.from({ length: 9 }, (_, i) => cell(values[i] ?? '', 800))] }));
-        }
-        rows.push(new TableRow({ children: [
-            new TableCell({ children: [para('Temperature gradient (°C)', { fontSize: 9, bold: true, alignment: AlignmentType.CENTER })], columnSpan: 8, width: { size: 8000, type: WidthType.DXA }, verticalAlign: 'center', borders: grid, margins }),
-            new TableCell({ children: [para(table.gradient ?? '', { fontSize: 9, bold: true, alignment: AlignmentType.CENTER })], columnSpan: 2, width: { size: 1600, type: WidthType.DXA }, verticalAlign: 'center', borders: grid, margins })
-        ] }));
-        rows.push(new TableRow({ children: [
-            new TableCell({ children: [para('Temperature fluctuation (°C)', { fontSize: 9, bold: true, alignment: AlignmentType.CENTER })], columnSpan: 8, width: { size: 8000, type: WidthType.DXA }, verticalAlign: 'center', borders: grid, margins }),
-            new TableCell({ children: [para(table.fluctuation ?? '', { fontSize: 9, bold: true, alignment: AlignmentType.CENTER })], columnSpan: 2, width: { size: 1600, type: WidthType.DXA }, verticalAlign: 'center', borders: grid, margins })
-        ] }));
-        blocks.push(new Table({ rows, width: { size: 9600, type: WidthType.DXA }, columnWidths: [2400, ...Array(9).fill(800)], alignment: AlignmentType.CENTER, borders: TABLE_BORDER_GRID }));
-        blocks.push(new Paragraph({ spacing: { after: 50 }, children: [new TextRun({ text: '', size: 2 })] }));
-    });
-    return blocks;
 }
 
 function balanceDecimals(division) {
@@ -1112,8 +1039,18 @@ async function main(opts) {
         // Dữ liệu thô của Cân (nếu có) — dùng cho 3 bảng đặc thù ở Mục 16
         const balanceData = parseBalanceRaw(cert, opts && opts.data);
         const reportProfile = measurementReport.profile(tpl?.REPORT_PROFILE);
-        // Dữ liệu thô của Oven — dùng cho bảng kết quả 9 vị trí và các bảng Max/Min.
         const ovenData = parseOvenRaw(cert, opts && opts.data);
+        if (ovenData && !reportProfile && !balanceData) {
+            const buffer = await createOvenDocx({
+                ...opts,
+                certNo: compositeCNo,
+                equipmentName: eqName,
+                downloadUrl: finalDUrl,
+                accreditedMethods: accMethods
+            }, `GCN_${cNo}`);
+            fs.writeFileSync(OUTPUT_FILE, buffer);
+            return buffer;
+        }
 
         let specRange = '';
         let specResolution = '';
@@ -1748,8 +1685,6 @@ async function main(opts) {
         } else if (balanceData) {
             // Cân điện tử: 3 bảng Sai lệch chỉ thị / Độ lặp lại / Độ lệch góc
             children.push(...createBalanceResultTables(balanceData));
-        } else if (ovenData) {
-            children.push(...createOvenResultTables(ovenData, points));
         } else {
         const t2Rows = [];
 

@@ -1509,6 +1509,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
           <!-- DANH SÁCH BẢNG DỮ LIỆU THÔ PHÁT SINH -->
           <div id="oven-raw-tables-container"></div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-oven-results"
+            style="margin-top:12px;" aria-controls="card-results" aria-expanded="false"
+            onclick="setOvenResultsExpanded(this.getAttribute('aria-expanded') !== 'true')">
+            Xem chi tiết kết quả đo
+          </button>
         </div>
       </div>
 
@@ -2155,10 +2160,10 @@ function applyEquipmentCache(templates) {
     } catch (e) {
       stds = String(t.STANDARDS_USED || '').split(/[\s,;]+/).filter(Boolean);
     }
-    const englishName = (t.NAME_EN || t.name_en || '').trim() || (function() {
+    const englishName = t.NAME === 'JIS Rubbing Tester' ? t.NAME : (t.NAME_EN || t.name_en || '').trim() || (function() {
       const name = t.NAME.replace(/^\d+\.\d*\s*/, '').trim();
       if (name === 'Auto Crocking Meter') return 'Auto Crocking Meter';
-      if (name === 'Manual Crocking Meter' || name === 'JIS Rubbing Tester' || name === 'ref_crocking' || name === 'Crocking meter') return 'Crocking meter';
+      if (name === 'Manual Crocking Meter' || name === 'ref_crocking' || name === 'Crocking meter') return 'Crocking meter';
       if (name === 'Rotary Crocking Meter') return 'Rotary crocking meter';
       if (name === 'Veslic Rubbing Tester') return 'Veslic Rub Fastness Tester';
       if (name === 'Random Tumble Pilling Tester - 2' || name === 'Random Tumble Pilling Tester - 4') return 'Random Tumble Pilling Tester';
@@ -2268,6 +2273,7 @@ function resolveEquipmentName(idOrName) {
   if (!queryNorm) return null;
 
   // 3. Quy tắc ưu tiên từ khóa đặc trưng (Alias đặc thù cho các máy thực tế trong data)
+  if (/\bjis\b/.test(queryNorm) && MockDatabaseEquipment['JIS Rubbing Tester']) return 'JIS Rubbing Tester';
   if (queryNorm.includes('8479') || queryNorm.includes('xuoc moc') || queryNorm.includes('snagpod')) {
     if (MockDatabaseEquipment['BS 8479 Snagging Test Box']) return 'BS 8479 Snagging Test Box';
   }
@@ -2276,9 +2282,6 @@ function resolveEquipmentName(idOrName) {
   }
   if (queryNorm.includes('rotary') && (queryNorm.includes('crock') || queryNorm.includes('ma sat') || queryNorm.includes('xoay tron'))) {
     if (MockDatabaseEquipment['Rotary Crocking Meter']) return 'Rotary Crocking Meter';
-  }
-  if (queryNorm.includes('jis') && (queryNorm.includes('rub') || queryNorm.includes('ma sat'))) {
-    if (MockDatabaseEquipment['JIS Rubbing Tester']) return 'JIS Rubbing Tester';
   }
   if (queryNorm.includes('auto') && (queryNorm.includes('crock') || queryNorm.includes('ma sat'))) {
     if (MockDatabaseEquipment['Auto Crocking Meter']) return 'Auto Crocking Meter';
@@ -4052,16 +4055,26 @@ function getDefaultOvenData() {
   return {
     setPoints,
     tables: setPoints.map(setPoint => ({
-      setPoint, indication: '', max: Array(9).fill(''), min: Array(9).fill(''),
+      setPoint, max: Array(9).fill(''), min: Array(9).fill(''),
       avg: Array(9).fill(''), gradient: '', fluctuation: ''
     }))
   };
 }
 
+function setOvenResultsExpanded(expanded) {
+  const button = document.getElementById('btn-toggle-oven-results');
+  button.setAttribute('aria-expanded', String(expanded));
+  button.textContent = expanded ? 'Thu gọn kết quả đo' : 'Xem chi tiết kết quả đo';
+  document.getElementById('card-results').style.display = isOvenEquipment() && !expanded ? 'none' : '';
+}
+
 function checkAndToggleOvenWorkspace() {
   const card = document.getElementById('card-oven-workspace');
   if (!card) return;
-  if (isOvenEquipment()) {
+  const isOven = isOvenEquipment();
+  const button = document.getElementById('btn-toggle-oven-results');
+  setOvenResultsExpanded(isOven && button.getAttribute('aria-expanded') === 'true');
+  if (isOven) {
     card.style.display = 'block';
     if (!window._ovenData || !window._ovenData.tables || window._ovenData.tables.length === 0) {
       initOvenWorkspace();
@@ -4161,8 +4174,7 @@ function renderOvenWorkspace() {
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           <label>Chỉ thị (°C)
-            <input class="lab-input-cell" inputmode="decimal" value="${escHtml(tbl.indication || '')}"
-              oninput="setOvenIndication(${spIdx}, this.value)">
+            <input class="lab-input-cell" readonly value="${escHtml(tbl.setPoint)}">
           </label>
           <button type="button" class="btn btn-secondary btn-sm" onclick="removeOvenSetPoint(${spIdx})" style="color:#dc2626; padding:4px 10px; font-size:12px;">
             <i class="fa-solid fa-trash"></i> Xóa bảng này
@@ -4391,14 +4403,6 @@ function resetOvenDefaultPoints() {
   showToast('Đã khôi phục 5 điểm nhiệt độ mẫu (30, 37, 50, 70, 90 °C).');
 }
 
-function setOvenIndication(index, value) {
-  const table = window._ovenData?.tables[index];
-  if (!table) return;
-  table.indication = value;
-  syncOvenToCalibrationTable();
-  schedulePdfPrewarm();
-}
-
 function syncOvenToCalibrationTable() {
   const tbody = document.getElementById('calibration-table-body');
   if (!tbody || !window._ovenData || !window._ovenData.tables) return;
@@ -4415,7 +4419,7 @@ function syncOvenToCalibrationTable() {
 
     for (let pos = 0; pos < 9; pos++) {
       const setting = priorSettings.get(JSON.stringify([sp, String(pos + 1)])) || tbl.pointSettings?.[pos];
-      const indication = escHtml(tbl.indication ?? '');
+      const indication = escHtml(sp);
       const posLabel = `Vị trí ${pos + 1}`;
       const avgVal = tbl.avg[pos] || '';
       const row = document.createElement('tr');
@@ -4727,11 +4731,9 @@ async function initBalanceWorkspace(savedData = null) {
 function checkAndToggleBalanceWorkspace() {
   const card = document.getElementById('card-balance-workspace');
   if (!card) return;
-  const resultsCard = document.getElementById('card-results');
 
   if (isBalanceEquipment()) {
     card.style.display = 'block';
-    if (resultsCard) resultsCard.style.display = 'block';
     if (!window._balanceData && window._balanceLookup) {
       populateBalanceSelectors();
       syncBalanceSpecFields();
@@ -4746,7 +4748,6 @@ function checkAndToggleBalanceWorkspace() {
     }
   } else {
     card.style.display = 'none';
-    if (resultsCard) resultsCard.style.display = '';
     document.querySelectorAll('#spec-range-table-body tr[data-balance-spec="1"]').forEach(tr => tr.remove());
     const tbody = document.getElementById('calibration-table-body');
     if (tbody && tbody.querySelector('tr[data-balance-row="1"]')) {
@@ -7711,9 +7712,6 @@ function populateCalibrationForm(result) {
             if (rawObj && Array.isArray(rawObj.tables) && rawObj.tables.length > 0) {
                 window._ovenData = rawObj;
                 measurementReport.ovenGroups(rawObj, result.points || []).forEach(group => {
-                    if (group.table.indication === undefined) {
-                        group.table.indication = Number.isFinite(group.indication) ? String(group.indication) : '';
-                    }
                     group.table.pointSettings = group.rows.map(row => ({ unc: row.unc, tol: row.tol }));
                     calculateOvenTable(group.table);
                 });
