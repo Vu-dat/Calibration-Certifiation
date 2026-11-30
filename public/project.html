@@ -2389,6 +2389,9 @@ function resolveEquipmentName(idOrName) {
   if (queryNorm.includes('hydrostatic') || queryNorm.includes('chong tham')) {
     if (MockDatabaseEquipment['Hydrostatic Test Head']) return 'Hydrostatic Test Head';
   }
+  if (queryNorm.includes('iso') && (queryNorm.includes('dryer') || queryNorm.includes('say'))) {
+    if (MockDatabaseEquipment['ISO 6330 Tumble Dryer']) return 'ISO 6330 Tumble Dryer';
+  }
   if (queryNorm.includes('wascator') || queryNorm.includes('6330') || queryNorm.includes('fom 71')) {
     if (MockDatabaseEquipment['Wascator']) return 'Wascator';
   }
@@ -2400,9 +2403,6 @@ function resolveEquipmentName(idOrName) {
   }
   if (queryNorm.includes('pwm 906') || queryNorm.includes('pw 906') || (queryNorm.includes('miele') && queryNorm.includes('giat'))) {
     if (MockDatabaseEquipment['Miele Washing Machine PWM 906']) return 'Miele Washing Machine PWM 906';
-  }
-  if (queryNorm.includes('iso') && (queryNorm.includes('dryer') || queryNorm.includes('say'))) {
-    if (MockDatabaseEquipment['ISO 6330 Tumble Dryer']) return 'ISO 6330 Tumble Dryer';
   }
   if (queryNorm.includes('aatcc') && (queryNorm.includes('dryer') || queryNorm.includes('say'))) {
     if (MockDatabaseEquipment['AATCC Tumble Dryer']) return 'AATCC Tumble Dryer';
@@ -6281,6 +6281,9 @@ function buildSpecTableHtml() {
   const hasResolution = measurementReport.hasSpecResolution ??
     (values => values.some(value => /[^\s\-‐‑‒–—−]/.test(value)));
 
+  const isIsoDryer = window._currentWorkingEquipment === 'ISO 6330 Tumble Dryer'
+    || txt('f-id') === 'EQ-000025'
+    || txt('f-inst-en') === 'ISO 6330 Precision Tumble Dryer';
   const tbody = document.getElementById('spec-range-table-body');
   const rows = tbody ? tbody.querySelectorAll('tr') : [];
   
@@ -6288,7 +6291,7 @@ function buildSpecTableHtml() {
   rows.forEach(tr => {
     const param = (tr.querySelector('.spec-param-input')?.value || '').trim();
     const val = (tr.querySelector('.spec-value-input')?.value || '').trim();
-    if (param) {
+    if (param || (isIsoDryer && (val || tr.querySelector('.spec-res-input')?.value || tr.querySelector('.spec-proc-input')?.value || tr.querySelector('.spec-ref-input')?.value))) {
       paramNames.push(param);
       rangeValues.push(val);
       resLines.push((tr.querySelector('.spec-res-input')?.value || '').trim());
@@ -6303,6 +6306,24 @@ function buildSpecTableHtml() {
     resLines = [''];
     procLines = ['--'];
     refLines = ['--'];
+  }
+
+  if (isIsoDryer) {
+    const columns = [2113, 1862, 1134, 1325, 2241, 2529];
+    const header = (vi, en, attributes = '') => `<th${attributes}>${vi}<br><i>${en}</i></th>`;
+    const cells = paramNames.map((param, row) => `<tr><td></td>
+      <td>${escHtml(param).replace(/\s*\/\s*(.+)$/, '/<i>$1</i>')}${param ? ':' : ''}</td>
+      <td>${escHtml(rangeValues[row])}</td>
+      <td class="dryer-resolution">${escHtml(hasResolution([resLines[row]]) ? resLines[row] : '')}</td>
+      <td>${escHtml(procLines[row])}</td><td>${escHtml(refLines[row])}</td></tr>`).join('');
+    return `<table class="cert-spec-table cert-spec-iso-dryer">
+      <colgroup>${columns.map(width => `<col style="width:${width / 11204 * 100}%">`).join('')}</colgroup>
+      <thead><tr>${header('7. Đặc trưng kĩ thuật', 'Spectification')}
+        ${header('Phạm vi đo:', 'Range', ' colspan="2"')}
+        ${header('Độ phân giải:', 'Resolution')}
+        ${header('8. Quy trình thực hiện', 'Procedure')}
+        ${header('9. Tiêu chuẩn tham khảo', 'Reference Standard')}</tr></thead>
+      <tbody>${cells}</tbody></table>`;
   }
 
   const is5Col = hasResolution(resLines);

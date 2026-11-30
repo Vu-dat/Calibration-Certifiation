@@ -1161,6 +1161,18 @@ textarea {
 .cert-spec-table th:nth-child(2), .cert-spec-table td:nth-child(2) { width: 30%; }
 .cert-spec-table th:nth-child(3), .cert-spec-table td:nth-child(3) { width: 24%; }
 .cert-spec-table th:nth-child(4), .cert-spec-table td:nth-child(4) { width: 24%; }
+.cert-spec-iso-dryer { table-layout: fixed; margin: 0; }
+.cert-spec-iso-dryer th:nth-child(n), .cert-spec-iso-dryer td:nth-child(n) {
+  width: auto;
+  padding: 0 3pt;
+  font-size: 9pt;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.cert-spec-iso-dryer th:first-child, .cert-spec-iso-dryer th:nth-child(n+4),
+.cert-spec-iso-dryer td:last-child { font-size: 10pt; }
+.cert-spec-iso-dryer th:nth-child(n) { padding-bottom: 2pt; }
+.cert-spec-iso-dryer td.dryer-resolution { text-align: center; }
 
 /* ─── Mục 15: Chuẩn sử dụng (5 cột, không viền như PDF) ─── */
 .cert-sec15 { margin-top: 3mm; }

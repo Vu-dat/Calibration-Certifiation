@@ -491,11 +491,14 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   var normalizedEqName = String((tpl && tpl.NAME) || (cert && cert.INSTRUMENT_NAME) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   var isLightbox = normalizedEqName.indexOf('lightbox') >= 0 || normalizedEqName.indexOf('tu den so mau') >= 0;
   const resolution = cert?.SPEC_RANGE ? cert.SPEC_RESOLUTION : cert?.SPEC_RESOLUTION || tpl?.SPEC_RESOLUTION;
-  const is5Col = !isLightbox && measurementReport.hasSpecResolution(resolution);
+  const isIsoDryer = tpl?.NAME === 'ISO 6330 Tumble Dryer'
+    || cert?.EQUIPMENT_ID === 'EQ-000025'
+    || cert?.INSTRUMENT_NAME_EN === 'ISO 6330 Precision Tumble Dryer';
+  const is5Col = !isLightbox && (isIsoDryer || measurementReport.hasSpecResolution(resolution));
 
   var SPEC_X, H1, H2, sizes;
   if (is5Col) {
-    SPEC_X = [27.0, 133.6, 275.3, 346.3, 459.7];
+    SPEC_X = isIsoDryer ? [27.0, 132.65, 282.45, 348.7, 460.75] : [27.0, 133.6, 275.3, 346.3, 459.7];
     H1 = [VN.sec7, VN.sec7Range, VN.sec7Res, VN.sec8, VN.sec9];
     H2 = [VN.sec7En, VN.sec7RangeEn, VN.sec7ResEn, VN.sec8En, VN.sec9En];
     if (isLightbox) { H1[1] = 'Nguồn sáng:'; H2[1] = 'Light sources'; H1[2] = 'Thông số đo:'; H2[2] = 'Measurement parameters'; }
@@ -508,7 +511,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     sizes = [10, 9, 10, 10];
   }
 
-  var valX = is5Col ? 236.0 : 258.0;
+  var valX = isIsoDryer ? 225.75 : is5Col ? 236.0 : 258.0;
 
   for (var i = 0; i < H1.length; i++) {
     sf(doc, false); doc.fontSize(sizes[i]).fillColor('#000000');
@@ -591,6 +594,8 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   var rows = Math.max(rangeLines.length, procLines.length, refLines.length, resLines.length);
   if (rows === 0) rows = 1;
   if (accM && accM.length && rows > 7) rows = 7; // cùng giới hạn an toàn cho mọi cột khi có accM
+  const specFontSize = isIsoDryer ? 9 : 10;
+  if (isIsoDryer) procSize = 9;
   var y = Y1.specRow1;
   for (var r = 0; r < rows; r++) {
     var rl = measurementReport.normalizeBilingualRange(rangeLines[r]);
@@ -610,16 +615,16 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
       valPart = rl.substring(colon + 1).trim();
     }
     // Calculate dynamic height for this row (AFTER labelPart is defined)
-    sf(doc, false); doc.fontSize(10);
+    sf(doc, false); doc.fontSize(specFontSize);
     var hRange = Y1.specRowSp;
     var rangeValW = SPEC_X[2] - valX - 5;
     // Calculate label text height within the label column width
     var lblW = valX - SPEC_X[1] - 5;
     if (colon > 0) {
-      sf(doc, false); doc.fontSize(10);
+      sf(doc, false); doc.fontSize(specFontSize);
       var hLbl = doc.heightOfString(labelPart + ':', { width: lblW, lineGap: 0 });
       hRange = Math.max(hRange, hLbl);
-      sf(doc, false); doc.fontSize(10);
+      sf(doc, false); doc.fontSize(specFontSize);
       var hVal = doc.heightOfString(valPart, { width: rangeValW, lineGap: 0 });
       hRange = Math.max(hRange, hVal);
     }
@@ -627,10 +632,10 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     sf(doc, false); doc.fontSize(procSize);
     var hProc = pl ? doc.heightOfString(pl, { width: procWidth, lineGap: 0 }) : 0;
     
-    sf(doc, false); doc.fontSize(10);
+    sf(doc, false); doc.fontSize(specFontSize);
     var hRef = rfl ? doc.heightOfString(rfl, { width: CONTENT_R - (is5Col ? SPEC_X[4] : SPEC_X[3]) - 5, lineGap: 0 }) : 0;
 
-    sf(doc, false); doc.fontSize(10);
+    sf(doc, false); doc.fontSize(specFontSize);
     var hRes = resVal ? doc.heightOfString(resVal, { 
       width: (isLightbox ? SPEC_X[2] - SPEC_X[1] : SPEC_X[3] - SPEC_X[2]) - 5, lineGap: 0
     }) : 0;
@@ -638,26 +643,26 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     var rowHeight = Math.max(Y1.specRowSp, hRange, hProc, hRef, hRes);
 
     if (isLightbox) {
-      sf(doc, false); doc.fontSize(10).fillColor('#000000');
+      sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
       drawTextWithDegree(doc, rl, SPEC_X[0], y, { width: SPEC_X[1] - SPEC_X[0] - 5, lineGap: 0 });
       drawTextWithDegree(doc, resVal, SPEC_X[1], y, { width: SPEC_X[2] - SPEC_X[1] - 5, lineGap: 0 });
     } else if (colon > 0) {
       const [firstLabel, englishLabel] = measurementReport.splitRangeLabel(labelPart);
-      sf(doc, false); doc.fontSize(10).fillColor('#000000');
+      sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
       if (englishLabel) {
         doc.text(firstLabel, SPEC_X[1], y, { width: lblW, continued: true, lineGap: 0 });
-        sf(doc, false, true); doc.fontSize(10);
+        sf(doc, false, true); doc.fontSize(specFontSize);
         doc.text(englishLabel, { width: lblW, continued: true, lineGap: 0 });
-        sf(doc, false); doc.fontSize(10);
+        sf(doc, false); doc.fontSize(specFontSize);
         doc.text(':', { lineGap: 0 });
       } else {
         sf(doc, false, /^[A-Za-z\s()]+$/.test(labelPart));
         doc.text(labelPart + ':', SPEC_X[1], y, { width: lblW, lineGap: 0 });
       }
-      sf(doc, false); doc.fontSize(10);
+      sf(doc, false); doc.fontSize(specFontSize);
       drawTextWithDegree(doc, valPart, valX, y, { width: rangeValW, lineGap: 0 });
     } else {
-      sf(doc, false); doc.fontSize(10).fillColor('#000000');
+      sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
       var isEnOnly = /^[A-Za-z\s\(\)]+$/.test(rl);
       const [firstLabel, englishLabel] = measurementReport.splitRangeLabel(rl);
       if (englishLabel) {
@@ -665,7 +670,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
         sf(doc, false, true);
         doc.text(englishLabel, { lineGap: 0 });
       } else if (isEnOnly) {
-        sf(doc, false, true); doc.fontSize(10);
+        sf(doc, false, true); doc.fontSize(specFontSize);
         doc.text(rl, SPEC_X[1], y, { lineGap: 0 });
       } else {
         drawTextWithDegree(doc, rl, SPEC_X[1], y, { lineGap: 0 });
@@ -673,10 +678,11 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     }
 
     if (is5Col) {
-      sf(doc, false); doc.fontSize(10).fillColor('#000000');
+      sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
       doc.text(resVal, SPEC_X[2], y, { 
         width: SPEC_X[3] - SPEC_X[2] - 5, 
-        lineGap: 0 
+        lineGap: 0,
+        ...(isIsoDryer ? { align: 'center' } : {})
       }); // Resolution cell
     }
 
