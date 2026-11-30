@@ -487,6 +487,19 @@ function splitLines(doc, text, width, size) {
   return lines;
 }
 
+function drawSpecValue(doc, value, x, y, width, size, align = 'left') {
+  const text = normalizeDegree(value);
+  if (!measurementReport.isCelsiusMeasurement(text)) {
+    doc.text(text, x, y, { width, align, lineGap: 0 });
+    return;
+  }
+  const measured = doc.widthOfString(text);
+  if (measured > width) doc.fontSize(size * width / measured);
+  const offset = align === 'center' ? (width - doc.widthOfString(text)) / 2 : 0;
+  doc.text(text, x + offset, y, { lineBreak: false });
+  doc.fontSize(size);
+}
+
 function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   var normalizedEqName = String((tpl && tpl.NAME) || (cert && cert.INSTRUMENT_NAME) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   var isLightbox = normalizedEqName.indexOf('lightbox') >= 0 || normalizedEqName.indexOf('tu den so mau') >= 0;
@@ -657,7 +670,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
         doc.text(labelPart + ':', SPEC_X[1], y, { width: lblW, lineGap: 0 });
       }
       sf(doc, false); doc.fontSize(specFontSize);
-      doc.text(normalizeDegree(valPart), valX, y, { width: rangeValW, lineGap: 0 });
+      drawSpecValue(doc, valPart, valX, y, rangeValW, specFontSize);
     } else {
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
       var isEnOnly = /^[A-Za-z\s\(\)]+$/.test(rl);
@@ -676,11 +689,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
 
     if (is5Col) {
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
-      doc.text(resVal, SPEC_X[2], y, { 
-        width: SPEC_X[3] - SPEC_X[2] - 5, 
-        lineGap: 0,
-        align: 'center'
-      }); // Resolution cell
+      drawSpecValue(doc, resVal, SPEC_X[2], y, SPEC_X[3] - SPEC_X[2] - 5, specFontSize, 'center');
     }
 
     sf(doc, false); doc.fontSize(procSize);

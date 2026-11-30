@@ -1015,7 +1015,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=4"></script>
-    <script src="./measurement_report.js?v=8"></script>
+    <script src="./measurement_report.js?v=9"></script>
     <link rel="stylesheet" href="design.css">
 </head>
 <body>
@@ -6173,10 +6173,15 @@ function buildSpecTableHtml() {
   const showResolution = measurementReport.hasSpecResolution(rows.map(row => row[2]));
   const columns = [2113, 1676, showResolution ? 1320 : 2645, ...(showResolution ? [1325] : []), 2241, 2529];
   const header = (vi, en, attributes = '') => `<th${attributes}>${vi}<br><i>${en}</i></th>`;
+  const specValue = value => {
+    const text = escHtml(measurementReport.keepCelsiusWithValue(value));
+    return measurementReport.isCelsiusMeasurement(value)
+      ? `<span style="display:inline-block;white-space:nowrap">${text}</span>` : text;
+  };
   const cells = rows.map(([param, value, resolution, procedure, reference]) => `<tr><td></td>
     <td>${specRangeHtml(param)}${param && value ? ':' : ''}</td>
-    <td>${escHtml(measurementReport.keepCelsiusWithValue(value))}</td>
-    ${showResolution ? `<td class="spec-resolution">${escHtml(measurementReport.hasSpecResolution([resolution]) ? measurementReport.keepCelsiusWithValue(resolution) : '')}</td>` : ''}
+    <td>${specValue(value)}</td>
+    ${showResolution ? `<td class="spec-resolution">${measurementReport.hasSpecResolution([resolution]) ? specValue(resolution) : ''}</td>` : ''}
     <td>${escHtml(procedure)}</td><td>${escHtml(reference)}</td></tr>`).join('');
   return `<table class="cert-spec-table">
     <colgroup>${columns.map(width => `<col style="width:${width / 11204 * 100}%">`).join('')}</colgroup>
