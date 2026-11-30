@@ -386,13 +386,13 @@ async function createOvenDocx(pdfOptions, title) {
     }
 }
 
-function createResultFigures(images, fixedLayout) {
-    return (images || []).map(line => {
+function createResultFigures(images, fixedLayout, imageGap = 0) {
+    return (images || []).map((line, index) => {
         const imageWidth = line.reduce((sum, image) => sum + image[1], 0);
         const scale = fixedLayout ? Math.min(1, 10440 / imageWidth) : 1;
         return new Paragraph({
             alignment: AlignmentType.CENTER,
-            spacing: { before: 0, after: 0, line: 240, lineRule: 'auto' },
+            spacing: { before: index === 0 ? imageGap * 20 : 0, after: 0, line: 240, lineRule: 'auto' },
             children: line.map(([file, width, height]) => new ImageRun({
                 data: fs.readFileSync(path.join(BASE_DIR, 'public', 'img', file)),
                 type: file.endsWith('.png') ? 'png' : 'jpg',
@@ -407,7 +407,7 @@ const certificateSideMargin = 720;
 
 function createResultTables(tables, fixedLayout = false) {
     return tables.flatMap((table, index) => {
-        if (!table.headers) return createResultFigures(table.images, fixedLayout);
+        if (!table.headers) return createResultFigures(table.images, fixedLayout, table.imageGap);
         const contentWidth = certificatePageWidth - 2 * certificateSideMargin;
         const widths = table.widths || table.weights.map(weight => Math.round(weight * contentWidth / 100));
         if (!table.widths) {
@@ -447,7 +447,11 @@ function createResultTables(tables, fixedLayout = false) {
         return [
             ...(headingLines.length ? headingLines.map((line, index) => para(measurementReport.labelRuns(line), {
                 fontSize: 10, bold: true, keepNext: true,
-                spacing: { ...cellSpacing, after: index === headingLines.length - 1 ? measurementReport.tableHeadingGap * 20 : 0 }
+                spacing: {
+                    ...cellSpacing,
+                    ...(table.headingGaps ? { line: line.startsWith('(*') ? 324 : 259, lineRule: 'auto' } : {}),
+                    after: (table.headingGaps?.[index] ?? (index === headingLines.length - 1 ? measurementReport.tableHeadingGap : 0)) * 20
+                }
             })) :
                 index ? [para('', { keepNext: true, spacing: { before: 0, after: 0, line: 150 } })] : []),
             new Table({ rows, columnWidths: widths, width: { size: tableWidth, type: WidthType.DXA },

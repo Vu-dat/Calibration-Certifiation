@@ -959,10 +959,10 @@ function drawConfiguredResultsPage(doc, page) {
     if (!table.headers) continue;
     if (table.heading) {
       let headingY = table.headingY + 2;
-      for (const line of table.heading.split('\n')) {
+      for (const [index, line] of table.heading.split('\n').entries()) {
         doc.fontSize(9).fillColor('#000000');
         drawLabelRuns(doc, measurementReport.labelRuns(line), 28.7, headingY, 545.6, true);
-        headingY = doc.y;
+        headingY = doc.y + (table.headingGaps?.[index] ?? 0);
       }
     }
     const { headerHeight, rowHeight } = table;

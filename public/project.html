@@ -6658,14 +6658,17 @@ function buildSection17Html(hasMCMark) {
 }
 
 function renderMeasurementPrintTable(table) {
-  const figures = (table.images || []).map(line => `<div style="display:flex;justify-content:center;break-inside:avoid;margin-bottom:4pt">${line.map(([file, width, height]) =>
+  const figures = (table.images || []).map((line, index) => `<div style="display:flex;justify-content:center;break-inside:avoid;padding-top:${index === 0 ? table.imageGap || 0 : 0}pt;margin-bottom:4pt">${line.map(([file, width, height]) =>
     `<img src="img/${file}" alt="Hình Lissajous" style="width:${width / 20}pt;height:${height / 20}pt">`).join('')}</div>`).join('');
   if (!table.headers) return figures;
   const width = table.widths ? table.widths.reduce((sum, value) => sum + value, 0) / 20 + 'pt' : '100%';
   const cellStyle = table.heights ? 'padding:0 3pt;font-size:9pt;line-height:1.15;' : '';
   const headingStyle = table.heights ? `display:block;min-height:${table.headingHeight}pt;font-size:9pt;`
     : `display:block;margin-bottom:${measurementReport.tableHeadingGap}pt;`;
-  return `${table.heading ? `<b style="${headingStyle}">${printLabelHtml(table.heading)}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
+  const headingHtml = table.headingGaps ? table.heading.split('\n').map((line, index) =>
+    `<span style="display:block;padding-bottom:${table.headingGaps[index]}pt">${printLabelHtml(line)}</span>`).join('')
+    : printLabelHtml(table.heading);
+  return `${table.heading ? `<b style="${headingStyle}">${headingHtml}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
         <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
         <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeight}pt"` : ''}>${row.map((value, col) => {
           const span = measurementReport.cellSpan(table, rowIndex, col);

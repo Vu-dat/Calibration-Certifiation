@@ -1,6 +1,9 @@
 'use strict';
 
 const measurementReport = (() => {
+  const resultFigureGap = 8; // Extra space when a figure follows a result grid.
+  const martindaleHeadingGap = 8; // 160 twips after a heading in the Word samples.
+  const martindaleNoteGap = 6; // Inherited 120 twips after the load note.
   const tableHeadingGap = 3; // Points between a result-table heading and its grid.
   const jis = {
     name: 'JIS Rubbing Tester',
@@ -190,7 +193,7 @@ const measurementReport = (() => {
       if (index < 11) headers.push(['Dung sai', 'Tolerance', unit]);
       headers.push(['Sự phù hợp', 'Conformity']);
       const width = widths.reduce((sum, value) => sum + value, 0);
-      return { heading: heading.join('\n'), headers, widths, weights: widths.map(value => value * 100 / width),
+      return { heading: heading.join('\n'), headingGaps: heading.map(line => line.startsWith('(*') ? martindaleNoteGap : martindaleHeadingGap), headers, widths, weights: widths.map(value => value * 100 / width),
         heights, images, rows: readings[index], groupColumn: -1 };
     });
     if (unclassified.length) tables.push({
@@ -375,7 +378,7 @@ const measurementReport = (() => {
     const nextPage = () => pages.push({ tables: [], end: 146.1, showResultsTitle: false });
     for (const [index, table] of tables.entries()) {
       const rows = table.rows.length ? table.rows : [Array(table.headers.length).fill('')];
-      const headingHeight = table.heading ? (table.heading.includes('\n') ? 40 : 17) + tableHeadingGap : 0;
+      const headingHeight = table.heading ? (table.heading.includes('\n') ? 40 : 17) + table.headingGaps.reduce((sum, gap) => sum + gap, 0) : 0;
       const headerHeight = (table.heights?.[0] || 890) / 20;
       const rowHeights = rows.map((_, index) => (table.heights?.[index + 1] || table.heights?.[1] || 432) / 20);
       const rowsHeight = rowHeights.reduce((sum, height) => sum + height, 0);
@@ -388,10 +391,13 @@ const measurementReport = (() => {
       page.end = headerY + headerHeight + rowsHeight;
       for (const line of table.images || []) {
         const figureHeight = Math.max(...line.map(image => image[2] / 20)) + 3;
-        if (pages.at(-1).end + figureHeight > 800) nextPage();
+        const gap = pages.at(-1).tables.at(-1)?.headers ? resultFigureGap : 0;
+        const fits = pages.at(-1).end + gap + figureHeight <= 800;
+        if (!fits) nextPage();
         const figurePage = pages.at(-1);
-        figurePage.tables.push({ images: [line], imageY: figurePage.end });
-        figurePage.end += figureHeight;
+        const imageGap = fits ? gap : 0;
+        figurePage.tables.push({ images: [line], imageY: figurePage.end + imageGap, imageGap });
+        figurePage.end += imageGap + figureHeight;
       }
     }
     if (equipmentName === 'Martindale - 6' || pages.at(-1).end + 8 + notesHeight > 805) nextPage();
@@ -406,7 +412,7 @@ const measurementReport = (() => {
       const rowHeight = table.heights ? table.heights[1] / 20 : 32;
       const headingLines = table.heading?.split('\n') || [];
       const headingHeight = headingLines.reduce((height, line) => height + (table.heights && line.startsWith('(*') ? 22 : 16), 0) +
-        (headingLines.length ? tableHeadingGap : 0);
+        (table.headingGaps?.reduce((sum, gap) => sum + gap, 0) ?? (headingLines.length ? tableHeadingGap : 0));
       let index = 0;
       while (index < rows.length) {
         const page = result.at(-1);
@@ -431,10 +437,13 @@ const measurementReport = (() => {
       }
       for (const line of table.images || []) {
         const imageHeight = Math.max(...line.map(image => image[2] / 20)) + 4;
-        if (result.at(-1).end + imageHeight > 790) result.push({ tables: [], end: 160.3 });
+        const gap = result.at(-1).tables.at(-1)?.headers ? resultFigureGap : 0;
+        const fits = result.at(-1).end + gap + imageHeight <= 790;
+        if (!fits) result.push({ tables: [], end: 160.3 });
         const page = result.at(-1);
-        page.tables.push({ images: [line], imageY: page.end });
-        page.end += imageHeight;
+        const imageGap = fits ? gap : 0;
+        page.tables.push({ images: [line], imageY: page.end + imageGap, imageGap });
+        page.end += imageGap + imageHeight;
       }
     }
     if (result.at(-1).end + 8 + notesHeight > 810) result.push({ tables: [], end: 152.3 });
