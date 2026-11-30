@@ -491,14 +491,11 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   var normalizedEqName = String((tpl && tpl.NAME) || (cert && cert.INSTRUMENT_NAME) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   var isLightbox = normalizedEqName.indexOf('lightbox') >= 0 || normalizedEqName.indexOf('tu den so mau') >= 0;
   const resolution = cert?.SPEC_RANGE ? cert.SPEC_RESOLUTION : cert?.SPEC_RESOLUTION || tpl?.SPEC_RESOLUTION;
-  const isIsoDryer = tpl?.NAME === 'ISO 6330 Tumble Dryer'
-    || cert?.EQUIPMENT_ID === 'EQ-000025'
-    || cert?.INSTRUMENT_NAME_EN === 'ISO 6330 Precision Tumble Dryer';
-  const is5Col = !isLightbox && (isIsoDryer || measurementReport.hasSpecResolution(resolution));
+  const is5Col = !isLightbox && measurementReport.hasSpecResolution(resolution);
 
   var SPEC_X, H1, H2, sizes;
   if (is5Col) {
-    SPEC_X = isIsoDryer ? [27.0, 132.65, 282.45, 348.7, 460.75] : [27.0, 133.6, 275.3, 346.3, 459.7];
+    SPEC_X = [27.0, 132.65, 282.45, 348.7, 460.75];
     H1 = [VN.sec7, VN.sec7Range, VN.sec7Res, VN.sec8, VN.sec9];
     H2 = [VN.sec7En, VN.sec7RangeEn, VN.sec7ResEn, VN.sec8En, VN.sec9En];
     if (isLightbox) { H1[1] = 'Nguồn sáng:'; H2[1] = 'Light sources'; H1[2] = 'Thông số đo:'; H2[2] = 'Measurement parameters'; }
@@ -511,7 +508,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     sizes = [10, 9, 10, 10];
   }
 
-  var valX = isIsoDryer ? 225.75 : is5Col ? 236.0 : 258.0;
+  var valX = is5Col ? 225.75 : 258.0;
 
   for (var i = 0; i < H1.length; i++) {
     sf(doc, false); doc.fontSize(sizes[i]).fillColor('#000000');
@@ -539,7 +536,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   var splitRef = function(str) {
     if (!str) return [];
     var lines = str.indexOf('\n') >= 0 ? str.split(/\r?\n/).map(function(s) { return s.trim(); }) : str.split(/[;]+/).map(function(s){return s.trim();});
-    return lines.filter(function(s) { return !!s && !/^[-–—]+$/.test(s); });
+    return trimTrailingEmptyLines(lines.map(s => /^[-–—]+$/.test(s) ? '' : s));
   };
 
   // Data rows: range column = 'VN/EN: value' mixed style; proc/ref lines
@@ -547,9 +544,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   var procLines = [], procSize = 10;
   var resLines = [];
   if (cert && cert.SPEC_RANGE) {
-    rangeLines = isLightbox
-      ? trimTrailingEmptyLines(cert.SPEC_RANGE.split(/\r?\n/).map(function(s){return s.trim();}))
-      : cert.SPEC_RANGE.split('\n').map(function(s){return s.trim();}).filter(Boolean);
+    rangeLines = trimTrailingEmptyLines(cert.SPEC_RANGE.split(/\r?\n/).map(s => s.trim()));
     procLines = splitMulti(proc);
     resLines = splitResolution(cert.SPEC_RESOLUTION);
   } else if (accM && accM.length && !isLightbox) {
@@ -564,7 +559,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     resLines = splitResolution(cert && cert.SPEC_RESOLUTION || tpl && tpl.SPEC_RESOLUTION);
   } else {
     if (!isLightbox && tpl && tpl.SPEC_RANGE) {
-      rangeLines = tpl.SPEC_RANGE.split('\n').map(function(s){return s.trim();}).filter(Boolean);
+      rangeLines = trimTrailingEmptyLines(tpl.SPEC_RANGE.split(/\r?\n/).map(s => s.trim()));
     } else if (!isLightbox && pts && pts.length) {
       var seen = {};
       for (var pi = 0; pi < pts.length; pi++) {
@@ -594,8 +589,8 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   var rows = Math.max(rangeLines.length, procLines.length, refLines.length, resLines.length);
   if (rows === 0) rows = 1;
   if (accM && accM.length && rows > 7) rows = 7; // cùng giới hạn an toàn cho mọi cột khi có accM
-  const specFontSize = isIsoDryer ? 9 : 10;
-  if (isIsoDryer) procSize = 9;
+  const specFontSize = isLightbox ? 10 : 9;
+  procSize = specFontSize;
   var y = Y1.specRow1;
   for (var r = 0; r < rows; r++) {
     var rl = measurementReport.normalizeBilingualRange(rangeLines[r]);
@@ -616,7 +611,9 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     }
     // Calculate dynamic height for this row (AFTER labelPart is defined)
     sf(doc, false); doc.fontSize(specFontSize);
-    var hRange = Y1.specRowSp;
+    var hRange = doc.heightOfString(rl, {
+      width: (isLightbox ? SPEC_X[1] - SPEC_X[0] : SPEC_X[2] - SPEC_X[1]) - 5, lineGap: 0
+    });
     var rangeValW = SPEC_X[2] - valX - 5;
     // Calculate label text height within the label column width
     var lblW = valX - SPEC_X[1] - 5;
@@ -671,9 +668,9 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
         doc.text(englishLabel, { lineGap: 0 });
       } else if (isEnOnly) {
         sf(doc, false, true); doc.fontSize(specFontSize);
-        doc.text(rl, SPEC_X[1], y, { lineGap: 0 });
+        doc.text(rl, SPEC_X[1], y, { width: SPEC_X[2] - SPEC_X[1] - 5, lineGap: 0 });
       } else {
-        drawTextWithDegree(doc, rl, SPEC_X[1], y, { lineGap: 0 });
+        drawTextWithDegree(doc, rl, SPEC_X[1], y, { width: SPEC_X[2] - SPEC_X[1] - 5, lineGap: 0 });
       }
     }
 
@@ -682,7 +679,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
       doc.text(resVal, SPEC_X[2], y, { 
         width: SPEC_X[3] - SPEC_X[2] - 5, 
         lineGap: 0,
-        ...(isIsoDryer ? { align: 'center' } : {})
+        align: 'center'
       }); // Resolution cell
     }
 
@@ -2025,8 +2022,8 @@ async function main(opts) {
       cert.INSTRUMENT_NAME = jis.nameVi;
       cert.INSTRUMENT_NAME_EN = jis.name;
       pts = measurementReport.withJisHammer(pts);
-      if (!stds.length) stds = await resolveStoredStandards(cert, stds, () => a('SELECT * FROM CLOCK', []), eqName, cNo, jis.standardIds);
-    } else if (!opts?.data) {
+      stds = await resolveStoredStandards(cert, stds, () => a('SELECT * FROM CLOCK', []), eqName, cNo, jis.standardIds);
+    } else {
       stds = await resolveStoredStandards(cert, stds, () => a('SELECT * FROM CLOCK', []), eqName, cNo, tpl?.STANDARDS_USED);
     }
 

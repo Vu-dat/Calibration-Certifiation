@@ -229,23 +229,24 @@ function t1Cell(children, width, colSpan = 1, opts = {}) {
     });
 }
 
-function isoDryerSpecRows(range, resolution, procedure, reference) {
+function specificationRows(range, resolution, procedure, reference, accreditedMethods) {
+    const showResolution = measurementReport.hasSpecResolution(resolution);
     const widths = [2132, 1862, 1134, 1257, 2268, 2551];
     const spans = [2, 1, 2, 2, 4, 4];
-    const cell = (content, column, mergeRange = false) => t1Cell(content,
-        widths[column] + (mergeRange ? widths[2] : 0),
-        spans[column] + (mergeRange ? spans[2] : 0), {
+    const cell = (content, column, extraColumns = 0) => t1Cell(content,
+        widths.slice(column, column + extraColumns + 1).reduce((sum, width) => sum + width, 0),
+        spans.slice(column, column + extraColumns + 1).reduce((sum, span) => sum + span, 0), {
             vAlign: 'top',
             margins: { top: 0, bottom: 0, left: column === 0 ? 120 : 60, right: 40 }
         });
     const header = (vi, en, column, fontSize = 10) => cell([
         para(vi, { fontSize }),
         para(en, { fontSize, italics: true })
-    ], column, column === 1);
+    ], column, column === 1 ? (showResolution ? 1 : 2) : 0);
     const rows = [new TableRow({ children: [
         header('7. Đặc trưng kĩ thuật', 'Specification', 0),
         header('Phạm vi đo:', 'Range', 1, 9),
-        header('Độ phân giải:', 'Resolution', 3, 9),
+        ...(showResolution ? [header('Độ phân giải:', 'Resolution', 3, 9)] : []),
         header('8. Quy trình thực hiện', 'Procedure', 4),
         header('9. Tiêu chuẩn tham khảo', 'Reference Standard', 5)
     ] })];
@@ -255,7 +256,10 @@ function isoDryerSpecRows(range, resolution, procedure, reference) {
     };
     const ranges = split(range, /\r?\n/);
     const resolutions = split(resolution, /;+/);
-    const procedures = split(procedure, /[,;]+/);
+    const procedures = accreditedMethods?.length ? accreditedMethods.map(method =>
+        (method.stt != null ? method.stt + '. ' : '') + (method.tenVn || '')
+        + (method.tenEn ? ' (' + method.tenEn + ')' : '') + (method.quyTrinh ? ' — QT: ' + method.quyTrinh : '')
+    ) : split(procedure, /[,;]+/);
     const references = split(reference, /;+/);
     const count = Math.max(ranges.length, resolutions.length, procedures.length, references.length, 1);
     for (let index = 0; index < count; index++) {
@@ -263,19 +267,19 @@ function isoDryerSpecRows(range, resolution, procedure, reference) {
         const colon = entry.indexOf(':');
         const label = colon < 0 ? entry : entry.slice(0, colon).trim();
         const value = colon < 0 ? '' : entry.slice(colon + 1).trim();
-        const [vi, en] = label.split(/\s*\/\s*/, 2);
+        const [vi, en] = measurementReport.splitRangeLabel(label);
         const runs = [{ text: vi }];
-        if (en) runs.push({ text: '/' }, { text: en, italics: true });
+        if (en) runs.push({ text: en, italics: true });
         if (colon >= 0) runs.push({ text: ':' });
         const res = resolutions[index] || '';
         const ref = references[index] || '';
         rows.push(new TableRow({ children: [
             cell([], 0),
             cell(para(runs, { fontSize: 9 }), 1),
-            cell(para(value, { fontSize: 9 }), 2),
-            cell(para(measurementReport.hasSpecResolution([res]) ? res : '', {
+            cell(para(value, { fontSize: 9 }), 2, showResolution ? 0 : 1),
+            ...(showResolution ? [cell(para(measurementReport.hasSpecResolution([res]) ? res : '', {
                 fontSize: 9, alignment: AlignmentType.CENTER
-            }), 3),
+            }), 3)] : []),
             cell(para(procedures[index] || '', { fontSize: 9 }), 4),
             cell(para(/^[-–—]+$/.test(ref) ? '' : ref, { fontSize: 10 }), 5)
         ] }));
@@ -1177,8 +1181,8 @@ async function main(opts) {
             cert.INSTRUMENT_NAME = jis.nameVi;
             cert.INSTRUMENT_NAME_EN = jis.name;
             points = measurementReport.withJisHammer(points);
-            if (!standards.length) standards = await resolveStoredStandards(cert, standards, () => dbAll('SELECT * FROM CLOCK', []), eqName, cNo, jis.standardIds);
-        } else if (!opts?.data) {
+            standards = await resolveStoredStandards(cert, standards, () => dbAll('SELECT * FROM CLOCK', []), eqName, cNo, jis.standardIds);
+        } else {
             standards = await resolveStoredStandards(cert, standards, () => dbAll('SELECT * FROM CLOCK', []), eqName, cNo, tpl?.STANDARDS_USED);
         }
 
@@ -1512,119 +1516,7 @@ async function main(opts) {
             ]
         }));
 
-        const isIsoDryer = [eqName, tpl?.NAME, instEn, instVi].some(name =>
-            ['ISO 6330 Tumble Dryer', 'ISO 6330 Precision Tumble Dryer', 'Máy sấy thử nghiệm tiêu chuẩn ISO 6330'].includes(name))
-            || cert.EQUIPMENT_ID === 'EQ-000025';
-        if (isIsoDryer) {
-            t1Rows.push(...isoDryerSpecRows(specRangeText, specs.resolution, displayProcedure, displayRefStandard));
-        } else {
-            const hideResolutionColumn = !measurementReport.hasSpecResolution(specs.resolution);
-            // Row 5: Specifications Headers
-            t1Rows.push(new TableRow({
-                height: { value: 510, rule: HeightRule.AT_LEAST },
-                children: [
-                    t1Cell([
-                        para('7. Đặc trưng kĩ thuật', { fontSize: 10 }),
-                        para('Specification', { fontSize: 10, italics: true }),
-                    ], 2132, 2),
-                    t1Cell([
-                        para([
-                            { text: 'Phạm vi đo: ', fontSize: 10 },
-                            { text: 'Range', fontSize: 10, italics: true },
-                        ]),
-                    ], hideResolutionColumn ? 4253 : 2835, hideResolutionColumn ? 5 : 3),
-                    ...(hideResolutionColumn ? [] : [t1Cell([
-                        para('Độ phân giải:', { fontSize: 10 }),
-                        para('Resolution', { fontSize: 10, italics: true }),
-                    ], 1418, 2)]),
-                    t1Cell([
-                        para('8. Quy trình thực hiện', { fontSize: 10 }),
-                        para('Procedure', { fontSize: 10, italics: true }),
-                    ], 2268, 4),
-                    t1Cell([
-                        para('9. Tiêu chuẩn tham khảo', { fontSize: 10 }),
-                        para('Reference Standard', { fontSize: 10, italics: true }),
-                    ], 2551, 4),
-                ]
-            }));
-
-            // Row 6: Specifications Values
-            const rangeWidth = hideResolutionColumn ? 4253 : 2835;
-            const labelWidth = hideResolutionColumn ? 2500 : 1900;
-            const rangeRows = measurementReport.normalizeBilingualRange(specs.range).split('\n').filter(line => line.trim()).map(line => {
-                const lineStr = line.trim();
-                const colon = lineStr.indexOf(':');
-                const label = colon > 0 ? lineStr.slice(0, colon).trim() : lineStr;
-                const value = colon > 0 ? lineStr.slice(colon + 1).trim() : '';
-                const [firstLabel, englishLabel] = measurementReport.splitRangeLabel(label);
-                const suffix = colon > 0 ? ':' : '';
-                const runs = englishLabel ? [
-                    { text: firstLabel },
-                    { text: englishLabel, italics: true },
-                    { text: suffix }
-                ] : [{ text: label + suffix, italics: measurementReport.isEnglishLabel(label) }];
-                return new TableRow({ cantSplit: true, children: [
-                    t1Cell(para(runs, { fontSize: 10 }), labelWidth, 1, {
-                        vAlign: 'top', margins: { top: 0, bottom: 0, left: 108, right: 40 }
-                    }),
-                    t1Cell(para(value, { fontSize: 10 }), rangeWidth - labelWidth, 1, {
-                        vAlign: 'top', margins: { top: 0, bottom: 0, left: 0, right: 60 }
-                    })
-                ] });
-            });
-            const rangeTable = rangeRows.length ? new Table({
-                rows: rangeRows,
-                width: { size: rangeWidth, type: WidthType.DXA },
-                columnWidths: [labelWidth, rangeWidth - labelWidth],
-                layout: 'fixed',
-                borders: TABLE_BORDER_NONE
-            }) : null;
-
-            let procParas;
-            if (accMethods && accMethods.length) {
-                procParas = accMethods.map(m => para(
-                    (m.stt != null ? m.stt + '. ' : '') + (m.tenVn || '') + (m.tenEn ? ' (' + m.tenEn + ')' : '') + (m.quyTrinh ? ' — QT: ' + m.quyTrinh : ''),
-                    { fontSize: 10, alignment: AlignmentType.LEFT }
-                ));
-            } else {
-                const procLines = (displayProcedure || '').indexOf('\n') >= 0 
-                    ? (displayProcedure || '').split('\n')
-                    : (displayProcedure || '–').split(/[,;]+/);
-                procParas = procLines.map(line => para(line.trim() || '–', { fontSize: 10, alignment: AlignmentType.LEFT }));
-            }
-
-            const refLines = (displayRefStandard || '').indexOf('\n') >= 0 
-                ? (displayRefStandard || '').split('\n')
-                : (displayRefStandard || '–').split(/[;]+/);
-            const refParas = refLines.map(line => line.trim()).filter(line => line && !/^[-–—]+$/.test(line)).map(line => para(line, { fontSize: 10, alignment: AlignmentType.LEFT }));
-
-            // Commas may be decimal marks (for example 0,1 °C), so only use line
-            // breaks and semicolons to separate multiple resolution values.
-            const resLines = (specs.resolution || '').indexOf('\n') >= 0
-                ? (specs.resolution || '').split('\n')
-                : (specs.resolution || '').split(/;+/);
-            const resolutionParas = resLines.map(line => {
-                const trimLine = line.trim();
-                // Resolution values often contain long unit/range strings. Add Word
-                // break opportunities around separators so they wrap inside their cell.
-                const breakableLine = trimLine.replace(/\s*([/;])\s*/g, '$1\u200B ');
-                return para(measurementReport.hasSpecResolution([trimLine]) ? breakableLine : '', { fontSize: 10, alignment: AlignmentType.LEFT });
-            });
-
-            t1Rows.push(new TableRow({
-                // AT_LEAST: hàng tự nở để chứa danh sách máy/phép thử được công nhận (tối đa 4)
-                height: { value: hideResolutionColumn ? 1000 : 1448, rule: HeightRule.AT_LEAST },
-                children: [
-                    t1Cell([], 2132, 2), // spacer
-                    t1Cell(rangeTable, rangeWidth, hideResolutionColumn ? 5 : 3, {
-                        vAlign: 'top', margins: { top: 0, bottom: 0, left: 0, right: 0 }
-                    }),
-                    ...(hideResolutionColumn ? [] : [t1Cell(resolutionParas, 1418, 2, { margins: { top: 0, bottom: 0, left: 60, right: 60 } })]),
-                    t1Cell(procParas, 2268, 4, { vAlign: 'top' }),
-                    t1Cell(refParas, 2551, 4, { vAlign: 'top' }),
-                ]
-            }));
-        }
+        t1Rows.push(...specificationRows(specRangeText, specs.resolution, displayProcedure, displayRefStandard, accMethods));
 
         // Row 7: Place of Performance
         t1Rows.push(new TableRow({
@@ -1747,8 +1639,7 @@ async function main(opts) {
             new Table({
                 rows: t1Rows,
                 width: { size: 11204, type: WidthType.DXA },
-                columnWidths: [289, 1843, ...(isIsoDryer ? [1862, 258, 876, 550, 707] : [2263, 86, 486, 550, 868]),
-                    283, 54, 1784, 147, 310, 535, 1248, 458],
+                columnWidths: [289, 1843, 1862, 258, 876, 550, 707, 283, 54, 1784, 147, 310, 535, 1248, 458],
                 indent: { size: -289, type: WidthType.DXA },
                 alignment: AlignmentType.CENTER,
                 borders: TABLE_BORDER_NONE

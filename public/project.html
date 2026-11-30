@@ -5591,7 +5591,7 @@ const { standardDueDate: formatStdDueDate, displayStandardDueDate: displayStdDue
 
 function templateStandards(eq, key, saved = [], cert = {}) {
   return resolveStandards({
-    names: eq ? [key, eq.nameVi] : [key, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME],
+    names: [key, eq?.nameVi, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME, cert.EQUIPMENT_ID],
     templateIds: eq?.standardsUsed || [],
     saved,
     catalog: getCombinedStandardsDB(),
@@ -6278,102 +6278,26 @@ function specRangeHtml(line) {
 
 // Bảng mục 7-9: Đặc trưng kỹ thuật (5 cột hoặc 4 cột tùy dòng máy, có colgroup tự chỉnh độ rộng)
 function buildSpecTableHtml() {
-  const hasResolution = measurementReport.hasSpecResolution ??
-    (values => values.some(value => /[^\s\-‐‑‒–—−]/.test(value)));
-
-  const isIsoDryer = window._currentWorkingEquipment === 'ISO 6330 Tumble Dryer'
-    || txt('f-id') === 'EQ-000025'
-    || txt('f-inst-en') === 'ISO 6330 Precision Tumble Dryer';
   const tbody = document.getElementById('spec-range-table-body');
-  const rows = tbody ? tbody.querySelectorAll('tr') : [];
-  
-  let paramNames = [], rangeValues = [], resLines = [], procLines = [], refLines = [];
-  rows.forEach(tr => {
-    const param = (tr.querySelector('.spec-param-input')?.value || '').trim();
-    const val = (tr.querySelector('.spec-value-input')?.value || '').trim();
-    if (param || (isIsoDryer && (val || tr.querySelector('.spec-res-input')?.value || tr.querySelector('.spec-proc-input')?.value || tr.querySelector('.spec-ref-input')?.value))) {
-      paramNames.push(param);
-      rangeValues.push(val);
-      resLines.push((tr.querySelector('.spec-res-input')?.value || '').trim());
-      procLines.push((tr.querySelector('.spec-proc-input')?.value || '').trim());
-      refLines.push((tr.querySelector('.spec-ref-input')?.value || '').trim());
-    }
-  });
-
-  if (!paramNames.length) {
-    paramNames = ['--'];
-    rangeValues = ['--'];
-    resLines = [''];
-    procLines = ['--'];
-    refLines = ['--'];
-  }
-
-  if (isIsoDryer) {
-    const columns = [2113, 1862, 1134, 1325, 2241, 2529];
-    const header = (vi, en, attributes = '') => `<th${attributes}>${vi}<br><i>${en}</i></th>`;
-    const cells = paramNames.map((param, row) => `<tr><td></td>
-      <td>${escHtml(param).replace(/\s*\/\s*(.+)$/, '/<i>$1</i>')}${param ? ':' : ''}</td>
-      <td>${escHtml(rangeValues[row])}</td>
-      <td class="dryer-resolution">${escHtml(hasResolution([resLines[row]]) ? resLines[row] : '')}</td>
-      <td>${escHtml(procLines[row])}</td><td>${escHtml(refLines[row])}</td></tr>`).join('');
-    return `<table class="cert-spec-table cert-spec-iso-dryer">
-      <colgroup>${columns.map(width => `<col style="width:${width / 11204 * 100}%">`).join('')}</colgroup>
-      <thead><tr>${header('7. Đặc trưng kĩ thuật', 'Spectification')}
-        ${header('Phạm vi đo:', 'Range', ' colspan="2"')}
-        ${header('Độ phân giải:', 'Resolution')}
-        ${header('8. Quy trình thực hiện', 'Procedure')}
-        ${header('9. Tiêu chuẩn tham khảo', 'Reference Standard')}</tr></thead>
-      <tbody>${cells}</tbody></table>`;
-  }
-
-  const is5Col = hasResolution(resLines);
-  let h = '<table class="cert-spec-table">';
-  
-  if (is5Col) {
-    h += '<colgroup>'
-       + '<col style="width: 18%;">'
-       + '<col style="width: 24%;">'
-       + '<col style="width: 13%;">'
-       + '<col style="width: 22%;">'
-       + '<col style="width: 23%;">'
-       + '</colgroup>';
-  } else {
-    h += '<colgroup>'
-       + '<col style="width: 22%;">'
-       + '<col style="width: 30%;">'
-       + '<col style="width: 24%;">'
-       + '<col style="width: 24%;">'
-       + '</colgroup>';
-  }
-
-  h += '<thead><tr>';
-  if (is5Col) {
-    h += '<th>7. Đặc trưng kĩ thuật<br><span class="lbl-en">Specification</span></th>'
-      + '<th>Phạm vi đo:<br><span class="lbl-en">Range</span></th>'
-      + '<th>Độ phân giải:<br><span class="lbl-en">Resolution</span></th>'
-      + '<th>8. Quy trình thực hiện<br><span class="lbl-en">Procedure</span></th>'
-      + '<th>9. Tiêu chuẩn tham khảo<br><span class="lbl-en">Reference Standard</span></th>';
-  } else {
-    h += '<th>7. Đặc trưng kĩ thuật<br><span class="lbl-en">Specification</span></th>'
-      + '<th>Phạm vi đo:<br><span class="lbl-en">Range</span></th>'
-      + '<th>8. Quy trình thực hiện<br><span class="lbl-en">Procedure</span></th>'
-      + '<th>9. Tiêu chuẩn tham khảo<br><span class="lbl-en">Reference Standard</span></th>';
-  }
-  h += '</tr></thead><tbody>';
-
-  for (let r = 0; r < paramNames.length; r++) {
-    h += '<tr><td>' + specRangeHtml(paramNames[r] || '') + '</td>'
-      + '<td>' + escHtml(rangeValues[r] || '') + '</td>';
-    
-    if (is5Col) {
-      h += '<td>' + escHtml(hasResolution([resLines[r] || '']) ? resLines[r] : '') + '</td>';
-    }
-    
-    h += '<td>' + escHtml(procLines[r] || '') + '</td>'
-      + '<td>' + escHtml(refLines[r] || '') + '</td></tr>';
-  }
-  h += '</tbody></table>';
-  return h;
+  const rows = [...(tbody?.querySelectorAll('tr:not([data-balance-selector="1"])') || [])].map(tr =>
+    ['param', 'value', 'res', 'proc', 'ref'].map(field => (tr.querySelector(`.spec-${field}-input`)?.value || '').trim())
+  ).filter(row => row.some(Boolean));
+  const showResolution = measurementReport.hasSpecResolution(rows.map(row => row[2]));
+  const columns = [2113, 1862, showResolution ? 1134 : 2459, ...(showResolution ? [1325] : []), 2241, 2529];
+  const header = (vi, en, attributes = '') => `<th${attributes}>${vi}<br><i>${en}</i></th>`;
+  const cells = rows.map(([param, value, resolution, procedure, reference]) => `<tr><td></td>
+    <td>${specRangeHtml(param)}${param && value ? ':' : ''}</td>
+    <td>${escHtml(value)}</td>
+    ${showResolution ? `<td class="spec-resolution">${escHtml(measurementReport.hasSpecResolution([resolution]) ? resolution : '')}</td>` : ''}
+    <td>${escHtml(procedure)}</td><td>${escHtml(reference)}</td></tr>`).join('');
+  return `<table class="cert-spec-table">
+    <colgroup>${columns.map(width => `<col style="width:${width / 11204 * 100}%">`).join('')}</colgroup>
+    <thead><tr>${header('7. Đặc trưng kĩ thuật', 'Specification')}
+      ${header('Phạm vi đo:', 'Range', ' colspan="2"')}
+      ${showResolution ? header('Độ phân giải:', 'Resolution', ' class="spec-resolution-heading"') : ''}
+      ${header('8. Quy trình thực hiện', 'Procedure')}
+      ${header('9. Tiêu chuẩn tham khảo', 'Reference Standard')}</tr></thead>
+    <tbody>${cells}</tbody></table>`;
 }
 
 function buildOvenResultsTableHtml() {
