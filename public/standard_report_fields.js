@@ -3,6 +3,8 @@
 const standardReportFields = (() => {
   // Section 15 rows transcribed from the equipment Word templates, in source order.
   const referenceStandards = [
+    [["Crocking meter","Manual Crocking Meter","EQ-000002","Máy thử bền màu ma sát","Máy Crocking Meter"], []],
+    [["Auto Crocking Meter","EQ-000003","Máy thử bền màu ma sát - Tự động","Máy thử bền màu ma sát tự động"], []],
     [["Random Tumble Pilling Tester - 4","EQ-000010","Thiết bị thử nghiệm xù lông ASTM D3512","Random Tumble Pilling Tester"], [
       ["Digital Calipers","LAB-CALIPER.01","","",""],
       ["Tachometer","LAB-TACHO.01","","",""],
@@ -20,7 +22,7 @@ const standardReportFields = (() => {
       ["Angle meter","LAB-ANGLE.01","","",""]
     ]],
     [["Tensile Strength Tester","EQ-000011","Thiết bị thử độ bền kéo đứt"], [
-      ["Loadcell &amp; Indicator","LAB-FORCE.01","","QUATEST III","2026-10-31"],
+      ["Loadcell & Indicator","LAB-FORCE.01","","QUATEST III","2026-10-31"],
       ["Linear Scale","LAB-LINEAR.01","","QUATEST III","2026-09-08"],
       ["Stopwatch","LAB-TIMER.01","","QUATEST III","2026-09-08"]
     ]],
