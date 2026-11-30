@@ -1978,14 +1978,21 @@ app.post('/api/calibration/export-excel', async (req, res) => {
 app.post('/api/calibration/export-docx', async (req, res) => {
     const data = req.body;
     const cert_no = data.cert_no || data.certNo;
+    const preview = req.query.preview === '1';
 
     if (!cert_no) return res.status(400).json({ success: false, message: "Thiếu số chứng nhận cert_no!" });
+    if (preview && process.platform !== 'win32') {
+        return res.status(503).json({ error: 'Xem trước Word trong trang cần máy chủ Windows có Microsoft Word.' });
+    }
 
     try {
         const eqName = data.equipmentName || data.equipment_name || '';
         const compositeCertNo = eqName ? `${cert_no}_${eqName}` : cert_no;
-        if (!requireProductionStorage(res)) return;
-        const fileName = isConfigured() ? createExportFilename(compositeCertNo, 'docx') : `GCN_${compositeCertNo.replace(/[^a-zA-Z0-9]/g, "_")}.docx`;
+        if (!preview && !requireProductionStorage(res)) return;
+        const safeCert = String(compositeCertNo).replace(/[^a-zA-Z0-9]/g, '_').slice(0, 100);
+        const version = crypto.createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0, 24);
+        const fileName = data.wordArtifactId ? `GCN_${safeCert}_${version}.docx` :
+            isConfigured() ? createExportFilename(compositeCertNo, 'docx') : `GCN_${safeCert}.docx`;
 
         // Ưu tiên Supabase Storage URL cho QR code (nếu đã cấu hình)
         // Vì QR in trên giấy, khách hàng quét từ bất kỳ đâu (khác mạng, ngoài LAN)
@@ -1994,10 +2001,16 @@ app.post('/api/calibration/export-docx', async (req, res) => {
         const localUrl = `${publicBaseUrl}${process.env.VERCEL ? '/api/static/' : '/static/'}${fileName}`;
         const downloadUrl = supabaseUrl || localUrl;
 
-        await saveCalibrationDataToDBHelper(data, cert_no);
+        if (!preview) await saveCalibrationDataToDBHelper(data, cert_no);
 
         const generateDocx = getGenerateDocx();
-        const docxBuffer = await generateDocx({ certNo: compositeCertNo, filename: fileName, downloadUrl, equipmentName: eqName, accreditedMethods: data.accreditedMethods || [], data: data });
+        const docxBuffer = await generateDocx({ certNo: compositeCertNo, filename: fileName, downloadUrl, equipmentName: eqName, accreditedMethods: data.accreditedMethods || [], data, bufferOnly: preview });
+        if (preview) {
+            const { renderWordPreview } = require('./render_word_preview');
+            const pdf = await renderWordPreview(docxBuffer);
+            res.setHeader('Cache-Control', 'private, no-store');
+            return res.type('application/pdf').send(pdf);
+        }
         const base64 = docxBuffer.toString('base64');
         let fileUrl = isConfigured()
             ? await persistExport(docxBuffer, fileName, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')

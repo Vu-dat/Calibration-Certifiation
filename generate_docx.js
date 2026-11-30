@@ -1202,7 +1202,7 @@ async function main(opts) {
                 downloadUrl: finalDUrl,
                 accreditedMethods: accMethods
             }, `GCN_${cNo}`);
-            fs.writeFileSync(OUTPUT_FILE, buffer);
+            if (!opts?.bufferOnly) fs.writeFileSync(OUTPUT_FILE, buffer);
             return buffer;
         }
 
@@ -2259,7 +2259,7 @@ async function main(opts) {
         });
 
         const buffer = await Packer.toBuffer(doc);
-        fs.writeFileSync(OUTPUT_FILE, buffer);
+        if (!opts?.bufferOnly) fs.writeFileSync(OUTPUT_FILE, buffer);
         console.log(`[SUCCESS] Đã xuất: GCN_${SAFE_NAME}.docx (${(buffer.length / 1024).toFixed(1)} KB)`);
         return buffer;
 

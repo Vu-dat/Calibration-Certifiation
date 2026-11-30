@@ -1790,7 +1790,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <button class="btn btn-secondary btn-sm" onclick="switchToEditor()"><i class="fa-solid fa-pen-to-square"></i> Chỉnh sửa dữ liệu</button>
           <div style="display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--bg);">
             <button class="btn btn-sm" id="btn-preview-pdf" onclick="showPreviewTab('pdf')" style="border: none; border-radius: 0; background: var(--accent); color: white; font-weight: 500; padding: 6px 12px; cursor: pointer; transition: all 0.2s;"><i class="fa-solid fa-file-pdf"></i> Xem trước PDF</button>
-            <button class="btn btn-sm" id="btn-preview-html" onclick="showPreviewTab('html')" style="border: none; border-radius: 0; background: transparent; color: var(--text-muted); font-weight: 500; padding: 6px 12px; cursor: pointer; transition: all 0.2s;"><i class="fa-solid fa-globe"></i> Xem trước HTML</button>
+            <button class="btn btn-sm" id="btn-preview-word" onclick="showPreviewTab('word')" style="border: none; border-radius: 0; background: transparent; color: var(--text-muted); font-weight: 500; padding: 6px 12px; cursor: pointer; transition: all 0.2s;"><i class="fa-solid fa-file-word"></i> Xem trước Word</button>
           </div>
           <span id="pdf-preview-sync-badge" style="display:none; font-size:var(--text-xs); color:var(--accent); font-weight:600; align-items:center; gap:5px; margin-left:8px;">
             <i class="fa-solid fa-circle-notch fa-spin"></i> Đang đồng bộ bản in...
@@ -6906,20 +6906,7 @@ function buildPrintTemplateHtml() {
 
 /* ====== SWITCH VIEWS ====== */
 function switchToPreview(fromPopState = false) {
-  currentPreviewTab = 'pdf';
-  const btnPdf = document.getElementById('btn-preview-pdf');
-  const btnHtml = document.getElementById('btn-preview-html');
-  if (btnPdf) {
-    btnPdf.style.background = 'var(--accent)';
-    btnPdf.style.color = 'white';
-  }
-  if (btnHtml) {
-    btnHtml.hidden = isMartindalePrintPreview();
-    btnHtml.style.background = 'transparent';
-    btnHtml.style.color = 'var(--text-muted)';
-  }
-  
-  buildPrintTemplate();
+  showPreviewTab('pdf');
   document.getElementById('editor-view').style.display='none';
   document.getElementById('preview-view').style.display='block';
   window.scrollTo(0,0);
@@ -7345,68 +7332,21 @@ async function exportFile(format) {
   const formatNames = { pdf: 'PDF', excel: 'Excel', docx: 'Word' };
   showToast(`Đang lưu dữ liệu và xuất tệp ${formatNames[format]}...`, 'info');
 
-  const pointRecords = collectCalibrationResults().map(r => ({
-    parameterName: r.param,
-    calPoint:      r.point,
-    asFoundValue:  r.found,
-    uncertainty:   r.unc,
-    referenceValue: r.refValue,
-    tolerance:     r.tol,
-    conformity:    r.conf
-  }));
-
-  const standardRecords = collectAllStandards().map(s => ({
-    name:    s.name,
-    id:      s.id,
-    certNo:  s.certNo || '',
-    trace:   s.trace,
-    due:     formatStdDueDate(s.due)
-  }));
-
-  const currentWorkingEq = window._currentWorkingEquipment || currentEquipmentName || (document.getElementById('f-inst-vi')?.value || '').trim();
-  const currentResults = collectCalibrationResults();
-  const payload = {
-    cert_no:        certNo,
-    equipmentName:  currentWorkingEq,
-    instrumentName:    txt('f-inst-vi'),
-    instrumentNameEn:  txt('f-inst-en'),
-    manufacturer:      txt('f-mfr'),
-    manufacturerId:    txt('f-mfr-id'),
-    model:             txt('f-model'),
-    modelSerial:       txt('f-model-sn'),
-    equipmentId:       txt('f-id'),
-    serialNumber:      txt('f-sn'),
-    customerName:      txt('f-cust'),
-    customerAddress: txt('f-cust-addr'),
-    calDate:        txt('f-caldate'),
-    reCalDate:      txt('f-recaldate'),
-    procedure:      getSpecProcedureTableData(),
-    refStandard:    getSpecRefTableData(),
-    tempEnv:        txt('f-temp'),
-    humiEnv:        txt('f-humi'),
-    headOfLab:      txt('f-sign1'),
-    director:       txt('f-sign2'),
-    specRange:      getSpecRangeTableData(),
-    specResolution: getSpecResolutionTableData(),
-    points:         pointRecords.map((p, idx) => ({ ...p, refEq: (currentResults[idx] && currentResults[idx].refEq) || '' })),
-    standards:      standardRecords,
-    accreditedMethods: (typeof calibrateMethods !== 'undefined' && Array.isArray(calibrateMethods)) ? calibrateMethods : [],
-    balanceRawData: currentBalanceRawData(),
-    ovenRawData: currentOvenRawData(),
-    raw_data: currentBalanceRawData() || currentOvenRawData()
-  };
-
-  const apiEndpoints = {
-    pdf:  `${API_URL}/calibration/export-pdf`,
-    excel: `${API_URL}/calibration/export-excel`,
-    docx: `${API_URL}/calibration/export-docx`
-  };
+  const payloadKey = JSON.stringify(getCalibrationPayload({ forExport: true }));
 
   try {
-    const response = await fetch(apiEndpoints[format], {
+    if (format === 'docx') {
+      const result = await requestWordExport(getWordArtifactKey(payloadKey));
+      downloadWordExport(result);
+      showToast(result.message || 'Đã tải tệp Word.', 'success');
+      if (typeof fetchProjects === 'function') fetchProjects();
+      return;
+    }
+    const endpoint = format === 'pdf' ? 'export-pdf' : 'export-excel';
+    const response = await fetch(API_URL + '/calibration/' + endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: payloadKey
     });
 
     const result = await response.json();
@@ -8363,7 +8303,7 @@ function showPreviewLoadingBadge(show) {
   if (badge) badge.style.display = show ? 'inline-flex' : 'none';
 }
 
-function getCalibrationPayload() {
+function getCalibrationPayload({ forExport = false } = {}) {
   const certNo = (document.getElementById('f-certno')?.value || '').trim()
               || (typeof currentActiveCertNo !== 'undefined' && currentActiveCertNo)
               || '';
@@ -8387,6 +8327,8 @@ function getCalibrationPayload() {
     trace:   s.trace,
     due:     formatStdDueDate(s.due)
   }));
+  const balanceRawData = currentBalanceRawData();
+  const ovenRawData = forExport ? currentOvenRawData() : window._ovenData;
 
   return {
     cert_no:        certNo,
@@ -8414,9 +8356,9 @@ function getCalibrationPayload() {
     points:            pointRecords.map((p, idx) => ({ ...p, refEq: (currentResults[idx] && currentResults[idx].refEq) || '' })),
     standards:         standardRecords,
     accreditedMethods: (typeof calibrateMethods !== 'undefined' && Array.isArray(calibrateMethods)) ? calibrateMethods : [],
-    balanceRawData:    currentBalanceRawData() || null,
-    ovenRawData:       window._ovenData || null,
-    raw_data:          currentBalanceRawData() || window._ovenData || null
+    balanceRawData:    balanceRawData || null,
+    ovenRawData:       ovenRawData || null,
+    raw_data:          balanceRawData || ovenRawData || null
   };
 }
 
@@ -8470,6 +8412,7 @@ async function prewarmPdfPreview() {
 }
 
 function renderPdfIframe(blobUrl) {
+  if (currentPreviewTab !== 'pdf') return;
   const container = document.getElementById('print-content');
   if (!container) return;
   const targetSrc = `${blobUrl}#toolbar=1`;
@@ -8486,38 +8429,118 @@ function renderPdfIframe(blobUrl) {
   }
 }
 
-function isMartindalePrintPreview() {
-  return [window._currentWorkingEquipment, txt('f-inst-en'), txt('f-inst-vi')]
-    .some(name => /\bmartindale\b/i.test(name || ''));
+function showPreviewTab(tab) {
+  currentPreviewTab = tab === 'word' ? 'word' : 'pdf';
+  for (const name of ['pdf', 'word']) {
+    const button = document.getElementById('btn-preview-' + name);
+    const selected = name === currentPreviewTab;
+    button.style.background = selected ? 'var(--accent)' : 'transparent';
+    button.style.color = selected ? 'white' : 'var(--text-muted)';
+    button.setAttribute('aria-pressed', String(selected));
+  }
+  showPreviewLoadingBadge(false);
+  buildPrintTemplate();
 }
 
-function showPreviewTab(tab) {
-  if (isMartindalePrintPreview()) tab = 'pdf';
-  currentPreviewTab = tab;
-  
-  const btnPdf = document.getElementById('btn-preview-pdf');
-  const btnHtml = document.getElementById('btn-preview-html');
-  
-  if (tab === 'pdf') {
-    if (btnPdf) {
-      btnPdf.style.background = 'var(--accent)';
-      btnPdf.style.color = 'white';
+let wordExport;
+let wordArtifact;
+
+function getWordArtifactKey(payloadKey) {
+  if (wordArtifact?.payloadKey !== payloadKey) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const wordArtifactId = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    wordArtifact = { payloadKey, key: JSON.stringify({ ...JSON.parse(payloadKey), wordArtifactId }) };
+  }
+  return wordArtifact.key;
+}
+
+function requestWordExport(payloadKey) {
+  if (wordExport?.key === payloadKey) return wordExport.promise;
+  const entry = { key: payloadKey };
+  entry.promise = fetch(API_URL + '/calibration/export-docx', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payloadKey
+  }).then(async response => {
+    const result = await response.json();
+    if (!response.ok || !result.success || (!result.base64 && !result.file_url)) {
+      throw new Error(result.error || result.message || 'Không tạo được tệp Word.');
     }
-    if (btnHtml) {
-      btnHtml.style.background = 'transparent';
-      btnHtml.style.color = 'var(--text-muted)';
+    return result;
+  }).catch(error => {
+    if (wordExport === entry) wordExport = undefined;
+    throw error;
+  });
+  wordExport = entry;
+  return entry.promise;
+}
+
+function downloadWordExport(result) {
+  const link = document.createElement('a');
+  let url;
+  if (result.base64) {
+    const bytes = Uint8Array.from(window.atob(result.base64), char => char.charCodeAt(0));
+    const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    url = URL.createObjectURL(blob);
+  }
+  link.href = url || result.file_url;
+  link.download = result.filename || 'certificate.docx';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+let wordPreview;
+
+function loadWordPreview(key) {
+  if (wordPreview?.key === key) return wordPreview.promise;
+  if (wordPreview?.url) URL.revokeObjectURL(wordPreview.url);
+  const entry = { key };
+  wordPreview = entry;
+  entry.promise = fetch(API_URL + '/calibration/export-docx?preview=1', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/pdf' },
+    body: key
+  }).then(async response => {
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.error || error.message || 'Không tạo được bản xem trước Word.');
     }
-    loadPdfPreview();
-  } else {
-    if (btnPdf) {
-      btnPdf.style.background = 'transparent';
-      btnPdf.style.color = 'var(--text-muted)';
-    }
-    if (btnHtml) {
-      btnHtml.style.background = 'var(--accent)';
-      btnHtml.style.color = 'white';
-    }
-    buildPrintTemplateHtml();
+    const blob = await response.blob();
+    if (wordPreview !== entry) return null;
+    entry.url = URL.createObjectURL(blob);
+    return entry.url;
+  }).catch(error => {
+    if (wordPreview === entry) wordPreview = undefined;
+    throw error;
+  });
+  return entry.promise;
+}
+
+async function renderWordPreview() {
+  const container = document.getElementById('print-content');
+  if (!container) return;
+  const payload = getCalibrationPayload({ forExport: true });
+  const status = document.createElement('div');
+  status.setAttribute('role', 'status');
+  status.style.cssText = 'padding:40px;text-align:center;color:var(--text-muted)';
+  container.replaceChildren(status);
+  if (!payload.cert_no || payload.cert_no === '-' || (!calibrateMethods.length && !payload.procedure)) {
+    status.textContent = 'Cần số chứng nhận và quy trình hoặc phép thử để xem trước Word.';
+    return;
+  }
+  status.textContent = 'Đang kết xuất bản Word…';
+  try {
+    const url = await loadWordPreview(getWordArtifactKey(JSON.stringify(payload)));
+    if (!url || !status.isConnected || currentPreviewTab !== 'word') return;
+    const frame = document.createElement('iframe');
+    frame.src = url + '#toolbar=1';
+    frame.title = 'Xem trước tài liệu được kết xuất bằng Microsoft Word';
+    frame.style.cssText = 'width:100%;height:860px;border:1px solid var(--border);border-radius:8px;display:block;background:#525659';
+    container.replaceChildren(frame);
+  } catch (error) {
+    if (status.isConnected) status.textContent = error.message;
   }
 }
 
@@ -8589,7 +8612,7 @@ async function loadPdfPreview() {
     renderPdfIframe(currentPdfBlobUrl);
   } catch (error) {
     console.error("Lỗi khi tải bản xem trước PDF:", error);
-    if (!container.querySelector('iframe')) {
+    if (currentPreviewTab === 'pdf' && !container.querySelector('iframe')) {
       container.innerHTML = `<div style="padding:40px; color:var(--danger); text-align:center; font-weight:500;">Lỗi kết nối máy chủ khi tạo bản xem trước PDF: ${error.message}</div>`;
     }
   } finally {
@@ -8667,7 +8690,7 @@ function buildPrintTemplate() {
   if (currentPreviewTab === 'pdf') {
     loadPdfPreview();
   } else {
-    buildPrintTemplateHtml();
+    renderWordPreview();
   }
 }
 
