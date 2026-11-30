@@ -13,7 +13,7 @@ const QRCode = require('qrcode');
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
 const { signatureWidths, signatureClearance, signatureTopGap } = require('./signature_layout');
-const { displayStandardDueDate, standardCertificateNumber, resolveStoredStandards } = require('./public/standard_report_fields');
+const { displayStandardDueDate, excelStandardFields, resolveStoredStandards } = require('./public/standard_report_fields');
 
 // Adapter: SQLite ? → PostgreSQL $1, $2 for backward-compatible queries
 async function dbGet(query, params) {
@@ -231,7 +231,7 @@ function t1Cell(children, width, colSpan = 1, opts = {}) {
 
 function specificationRows(range, resolution, procedure, reference, accreditedMethods) {
     const showResolution = measurementReport.hasSpecResolution(resolution);
-    const widths = [2132, 1862, 1134, 1257, 2268, 2551];
+    const widths = [2132, 1676, 1320, 1257, 2268, 2551];
     const spans = [2, 1, 2, 2, 4, 4];
     const cell = (content, column, extraColumns = 0) => t1Cell(content,
         widths.slice(column, column + extraColumns + 1).reduce((sum, width) => sum + width, 0),
@@ -276,8 +276,8 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
         rows.push(new TableRow({ children: [
             cell([], 0),
             cell(para(runs, { fontSize: 9 }), 1),
-            cell(para(value, { fontSize: 9 }), 2, showResolution ? 0 : 1),
-            ...(showResolution ? [cell(para(measurementReport.hasSpecResolution([res]) ? res : '', {
+            cell(para(measurementReport.keepCelsiusWithValue(value), { fontSize: 9 }), 2, showResolution ? 0 : 1),
+            ...(showResolution ? [cell(para(measurementReport.hasSpecResolution([res]) ? measurementReport.keepCelsiusWithValue(res) : '', {
                 fontSize: 9, alignment: AlignmentType.CENTER
             }), 3)] : []),
             cell(para(procedures[index] || '', { fontSize: 9 }), 4),
@@ -1185,9 +1185,9 @@ async function main(opts) {
             cert.INSTRUMENT_NAME = jis.nameVi;
             cert.INSTRUMENT_NAME_EN = jis.name;
             points = measurementReport.withJisHammer(points);
-            standards = await resolveStoredStandards(cert, standards, () => dbAll('SELECT * FROM CLOCK', []), eqName, cNo, jis.standardIds);
+            standards = await resolveStoredStandards(cert, standards, eqName, jis.standardIds);
         } else {
-            standards = await resolveStoredStandards(cert, standards, () => dbAll('SELECT * FROM CLOCK', []), eqName, cNo, tpl?.STANDARDS_USED);
+            standards = await resolveStoredStandards(cert, standards, eqName, tpl?.STANDARDS_USED);
         }
 
         // Dữ liệu thô của Cân (nếu có) — dùng cho 3 bảng đặc thù ở Mục 16
@@ -1627,13 +1627,14 @@ async function main(opts) {
         const stdRowCount = Math.max(stdDataRows.length, 1);
         for (let idx = 0; idx < stdRowCount; idx++) {
             const std = stdDataRows[idx];
+            const { name, certNo, trace, due } = excelStandardFields(std?.EQ_CODE);
             t1Rows.push(new TableRow({
                 children: [
-                    t1Cell(std ? para(std.EQ_NAME || '', { fontSize: 10 }) : [], 2132, 2),
+                    t1Cell(std ? para(name, { fontSize: 10 }) : [], 2132, 2),
                     t1Cell(std ? para(std.EQ_CODE || '', { fontSize: 10 }) : [], 2349, 2),
-                    t1Cell(std ? para(standardCertificateNumber(std.STD_CERT_NO, compositeCNo, cNo, cert.EQUIPMENT_ID), { fontSize: 10 }) : [], 2241, 5),
-                    t1Cell(std ? para(std.LINK || '', { fontSize: 10 }) : [], 2241, 3), // Traceable to
-                    t1Cell(std ? para(displayStandardDueDate(std.VALIDITY), { fontSize: 10 }) : [], 2241, 3),
+                    t1Cell(std ? para(certNo, { fontSize: 10 }) : [], 2241, 5),
+                    t1Cell(std ? para(trace, { fontSize: 10 }) : [], 2241, 3),
+                    t1Cell(std ? para(displayStandardDueDate(due), { fontSize: 10 }) : [], 2241, 3),
                 ]
             }));
         }
@@ -1643,7 +1644,7 @@ async function main(opts) {
             new Table({
                 rows: t1Rows,
                 width: { size: 11204, type: WidthType.DXA },
-                columnWidths: [289, 1843, 1862, 258, 876, 550, 707, 283, 54, 1784, 147, 310, 535, 1248, 458],
+                columnWidths: [289, 1843, 1676, 258, 1062, 550, 707, 283, 54, 1784, 147, 310, 535, 1248, 458],
                 indent: { size: -289, type: WidthType.DXA },
                 alignment: AlignmentType.CENTER,
                 borders: TABLE_BORDER_NONE

@@ -568,9 +568,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 <button class="btn btn-success ripple-btn" onclick="exportToExcel()">
                     <i class="fa-solid fa-file-excel"></i> Xuất Excel
                 </button>
-                <button class="btn btn-primary ripple-btn" onclick="showAddForm()">
-                    <i class="fa-solid fa-circle-plus"></i> Thêm thiết bị mới
-                </button>
             </div>
         </div>
 
@@ -582,6 +579,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 <option value="valid">Còn hạn</option>
                 <option value="expiring-soon">Sắp hết hạn</option>
                 <option value="expired">Đã hết hạn</option>
+                <option value="pending">Chưa có ngày hiệu lực</option>
             </select>
         </div>
 
@@ -591,6 +589,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     <thead>
                         <tr>
                             <th>#</th>
+                            <th>Key</th>
                             <th>Equipment ID</th>
                             <th>Name</th>
                             <th>Manufacturer</th>
@@ -601,7 +600,6 @@ document.addEventListener("DOMContentLoaded", () => {
                             <th>Cal Date</th>
                             <th>Valid Until</th>
                             <th>Status</th>
-                            <th style="text-align:center">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="equipment-table-body">
@@ -618,46 +616,6 @@ document.addEventListener("DOMContentLoaded", () => {
         </div>
     </section>
 
-    <!-- Create View -->
-    <section id="equipment-create-view">
-        <div class="form-panel">
-            <h2><i class="fas fa-plus-circle"></i> Add New Standard Equipment</h2>
-            <div class="form-grid">
-                <div class="form-group">
-                    <label><i class="fas fa-tag"></i> Equipment ID *</label>
-                    <input type="text" id="new-eq-code" placeholder="e.g. LAB-THERMO.05">
-                </div>
-                <div class="form-group">
-                    <label><i class="fas fa-microchip"></i> Equipment Name *</label>
-                    <input type="text" id="new-eq-name" placeholder="e.g. Digital Thermometer">
-                </div>
-                <div class="form-group">
-                    <label><i class="fas fa-industry"></i> Manufacturer</label>
-                    <input type="text" id="new-manu" placeholder="e.g. Fluke Corporation">
-                </div>
-                <div class="form-group">
-                    <label><i class="fas fa-cube"></i> Model</label>
-                    <input type="text" id="new-model" placeholder="e.g. 1524">
-                </div>
-                <div class="form-group">
-                    <label><i class="fas fa-qrcode"></i> Serial Number</label>
-                    <input type="text" id="new-serial" placeholder="e.g. SN-2024-001">
-                </div>
-                <div class="form-group">
-                    <label><i class="fas fa-calendar-check"></i> Validity Date</label>
-                    <input type="date" id="new-validity">
-                </div>
-                <div class="form-group full">
-                    <label><i class="fas fa-link"></i> Traceability Link</label>
-                    <input type="text" id="new-link" placeholder="e.g. National Standard - VMI">
-                </div>
-            </div>
-            <div class="form-actions">
-                <button class="btn btn-secondary ripple-btn" onclick="hideAddForm()"><i class="fas fa-times"></i> Cancel</button>
-                <button class="btn btn-primary ripple-btn" onclick="submitNewEquipment()"><i class="fas fa-save"></i> Save Equipment</button>
-            </div>
-        </div>
-    </section>
 </main>
 
 <div id="toast-container"></div>
@@ -772,6 +730,18 @@ function swrFetch(key, fetcher, ttlMs) {
     });
 
     let equipmentList = [];
+    let equipmentLoadId = 0;
+    const escapeEquipmentText = value => String(value ?? '').replace(/[&<>"']/g, ch =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+
+    function equipmentStatus(value, now) {
+        const date = /^\d{4}-\d{2}-\d{2}/.exec(String(value || ''))?.[0];
+        const parsed = date && !date.startsWith('1900-') ? new Date(date + 'T00:00:00') : null;
+        if (!parsed || Number.isNaN(parsed.getTime())) return ['pending', 'No due date', 'fa-minus-circle'];
+        if (parsed < now) return ['expired', 'Expired', 'fa-exclamation-circle'];
+        if (Math.ceil((parsed - now) / 86400000) <= 30) return ['expiring-soon', 'Expiring Soon', 'fa-clock'];
+        return ['valid', 'Valid', 'fa-check-circle'];
+    }
 
     // ════════════════════════════════════
     //   DATA LOADING
@@ -783,7 +753,7 @@ function swrFetch(key, fetcher, ttlMs) {
   let html = '';
   for (let i = 0; i < rows; i++) {
     html += '<tr class="sk-row">' +
-      '<td><div class="sk-cell idx"></div></td>' +
+      '<td><div class="sk-cell idx"></div></td><td><div class="sk-cell idx"></div></td>' +
       '<td><div class="sk-cell id"></div></td>' +
       '<td><div class="sk-cell name"></div></td>' +
       '<td><div class="sk-cell manu"></div></td>' +
@@ -794,50 +764,30 @@ function swrFetch(key, fetcher, ttlMs) {
       '<td><div class="sk-cell date"></div></td>' +
       '<td><div class="sk-cell date"></div></td>' +
       '<td><div class="sk-cell badge"></div></td>' +
-      '<td><div class="sk-cell action"></div></td>' +
       '</tr>';
   }
   tbody.innerHTML = html;
 }
 
-async function loadEquipment(force = false) {
-        const tbody = document.getElementById('equipment-table-body');
-        let data = !force ? cacheGet('lm_clock_standards') : null;
-        
-        // TỨC THÌ (0ms): Nếu có cache, render ngay không làm nhấp nháy giao diện
-        if (data && Array.isArray(data) && data.length > 0) {
-            equipmentList = data;
-            renderTable(equipmentList);
-        } else {
-            renderEquipmentSkeleton(5);
-        }
-
+async function loadEquipment() {
+        const request = ++equipmentLoadId;
+        equipmentList = [];
+        updateStats(0, 0, 0, 0);
+        renderEquipmentSkeleton(5);
         try {
-            if (!data || force) {
-                // Chưa có cache hoặc bắt buộc tải mới → fetch từ API
-                const url = `${API_BASE_URL}/api/clock${force ? '?_t=' + Date.now() : ''}`;
-                const res = await fetch(url);
-                if (!res.ok) throw new Error('Failed to fetch');
-                data = await res.json();
-                cacheSet('lm_clock_standards', data, 60000);
-                equipmentList = data || [];
-                renderTable(equipmentList);
-            } else if (cacheIsStale('lm_clock_standards')) {
-                // Có cache rồi → background refresh ngầm mượt mà
-                fetch(`${API_BASE_URL}/api/clock`)
-                    .then(r => r.json())
-                    .then(fresh => {
-                        if (fresh && Array.isArray(fresh)) {
-                            cacheSet('lm_clock_standards', fresh, 60000);
-                            equipmentList = fresh;
-                            renderTable(equipmentList);
-                        }
-                    })
-                    .catch(() => {});
-            }
+            const source = './data/standard_equipment_tbc.json';
+            const response = await fetch(source, { cache: 'no-store' });
+            if (!response.ok) throw new Error('Failed to fetch equipment');
+            const rows = await response.json();
+            if (!Array.isArray(rows)) throw new Error('Invalid equipment data');
+            if (request !== equipmentLoadId) return;
+            equipmentList = rows;
+            filterEquipment();
         } catch (err) {
+            if (request !== equipmentLoadId) return;
             console.error('Error loading equipment:', err);
-            tbody.innerHTML = `<tr><td colspan="12" class="eq-empty"><span class="empty-icon"><i class="fas fa-exclamation-triangle" style="color:var(--danger)"></i></span><p>Failed to load equipment data</p><small>${err.message}</small></td></tr>`;
+            document.getElementById('equipment-table-body').innerHTML =
+                '<tr><td colspan="12" class="eq-empty">Failed to load equipment data</td></tr>';
         }
     }
 
@@ -857,70 +807,32 @@ async function loadEquipment(force = false) {
         document.getElementById('stat-total').textContent = total;
 
         if (!list || list.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="12" class="eq-empty"><span class="empty-icon"><i class="fas fa-database"></i></span><p>No equipment found</p><small>Click "Add New Equipment" to get started</small></td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="12" class="eq-empty"><span class="empty-icon"><i class="fas fa-database"></i></span><p>No equipment found</p></td></tr>`;
             updateStats(0, 0, 0, 0);
             return;
         }
 
         tbody.innerHTML = list.map((item, idx) => {
-            const id = item.ID || item.EQUIPMENT_ID || '--';
-            const name = item.NAME || '--';
-            const manu = item.MANUFACTURER || '--';
-            const model = item.MODEL || '--';
-            const serial = item.SERIAL_NUMBER || '--';
-            const gcn = item.GCN || '--';
-            const link = item.LINK || '--';
-            const calDate = item.CAL_DATE || '--';
-            const validity = item.VALIDITY || '--';
-
-            let status = 'valid';
-            let statusLabel = 'Valid';
-            let iconClass = 'fa-check-circle';
-            if (validity && validity !== '1900-12-31' && validity !== '---') {
-                const valDate = new Date(validity);
-                if (!isNaN(valDate)) {
-                    if (valDate < now) {
-                        status = 'expired';
-                        statusLabel = 'Expired';
-                        iconClass = 'fa-exclamation-circle';
-                        expired++;
-                    } else {
-                        const diffTime = valDate - now;
-                        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                        if (diffDays <= 30) {
-                            status = 'expiring-soon';
-                            statusLabel = 'Expiring Soon';
-                            iconClass = 'fa-clock';
-                            expiringSoon++;
-                        } else {
-                            active++;
-                        }
-                    }
-                } else {
-                    active++;
-                }
-            } else {
-                active++;
-            }
+            const id = item.ID || item.EQUIPMENT_ID || '';
+            const [status, statusLabel, iconClass] = equipmentStatus(item.VALIDITY, now);
+            if (status === 'valid') active++;
+            else if (status === 'expiring-soon') expiringSoon++;
+            else if (status === 'expired') expired++;
+            const text = escapeEquipmentText;
 
             return `<tr>
-                <td style="font-weight:600;color:var(--text-muted);font-size:12px;">${idx + 1}</td>
-                <td><span class="eq-id">${id}</span></td>
-                <td class="eq-name-cell">${name}</td>
-                <td>${manu}</td>
-                <td>${model}</td>
-                <td style="font-size:12px;font-family:monospace;">${serial}</td>
-                <td>${gcn}</td>
-                <td>${link}</td>
-                <td>${calDate}</td>
-                <td>${validity}</td>
+                <td style="font-weight:600;color:var(--text-muted);font-size:12px;">${text(item.STT || idx + 1)}</td>
+                <td>${text(item.KEY_FIELD)}</td>
+                <td><span class="eq-id">${text(id)}</span></td>
+                <td class="eq-name-cell">${text(item.NAME)}</td>
+                <td>${text(item.MANUFACTURER)}</td>
+                <td>${text(item.MODEL)}</td>
+                <td style="font-size:12px;font-family:monospace;">${text(item.SERIAL_NUMBER)}</td>
+                <td style="white-space:pre-line">${text(item.GCN)}</td>
+                <td>${text(item.LINK)}</td>
+                <td>${text(item.CAL_DATE)}</td>
+                <td>${text(item.VALIDITY)}</td>
                 <td><span class="eq-status ${status}"><i class="fas ${iconClass}"></i> ${statusLabel}</span></td>
-                <td>
-                    <div class="eq-actions">
-                        <button class="eq-action-btn edit" title="Edit" onclick="event.stopPropagation(); editEquipment('${id}')"><i class="fas fa-pen"></i></button>
-                        <button class="eq-action-btn delete" title="Delete" onclick="event.stopPropagation(); deleteEquipment('${id}')"><i class="fas fa-trash"></i></button>
-                    </div>
-                </td>
             </tr>`;
         }).join('');
 
@@ -949,120 +861,19 @@ async function loadEquipment(force = false) {
             filtered = filtered.filter(item =>
                 (item.ID || '').toLowerCase().includes(q) ||
                 (item.NAME || '').toLowerCase().includes(q) ||
+                (item.KEY_FIELD || '').toLowerCase().includes(q) ||
                 (item.MANUFACTURER || '').toLowerCase().includes(q) ||
                 (item.SERIAL_NUMBER || '').toLowerCase().includes(q)
             );
         }
 
         if (statusFilter !== 'all') {
-            filtered = filtered.filter(item => {
-                const validity = item.VALIDITY || '';
-                if (validity && validity !== '1900-12-31' && validity !== '---') {
-                    const valDate = new Date(validity);
-                    if (!isNaN(valDate)) {
-                        if (valDate < now) {
-                            return statusFilter === 'expired';
-                        } else {
-                            const diffTime = valDate - now;
-                            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                            if (diffDays <= 30) {
-                                return statusFilter === 'expiring-soon';
-                            } else {
-                                return statusFilter === 'valid';
-                            }
-                        }
-                    }
-                }
-                return statusFilter === 'valid';
-            });
+            filtered = filtered.filter(item => equipmentStatus(item.VALIDITY, now)[0] === statusFilter);
         }
 
         renderTable(filtered);
     }
 
-    function showAddForm() {
-        document.getElementById('equipment-list-view').style.display = 'none';
-        document.getElementById('equipment-create-view').style.display = 'block';
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-
-    function hideAddForm() {
-        document.getElementById('equipment-create-view').style.display = 'none';
-        document.getElementById('equipment-list-view').style.display = 'block';
-    }
-
-    async function submitNewEquipment() {
-        const code = document.getElementById('new-eq-code').value.trim();
-        const name = document.getElementById('new-eq-name').value.trim();
-
-        if (!code || !name) {
-            showToast('Please fill in Equipment ID and Name!', 'warning');
-            return;
-        }
-
-        const payload = {
-            EQUIPMENT_ID: code,
-            NAME: name,
-            MANUFACTURER: document.getElementById('new-manu').value.trim(),
-            MODEL: document.getElementById('new-model').value.trim(),
-            SERIAL_NUMBER: document.getElementById('new-serial').value.trim(),
-            VALIDITY: document.getElementById('new-validity').value,
-            LINK: document.getElementById('new-link').value.trim()
-        };
-
-        try {
-            const res = await fetch(`${API_BASE_URL}/api/clock/add`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-            const result = await res.json();
-
-            if (result.success) {
-                showToast('✅ Equipment added successfully!', 'success');
-                localStorage.removeItem('lm_clock_standards');
-                document.getElementById('new-eq-code').value = '';
-                document.getElementById('new-eq-name').value = '';
-                document.getElementById('new-manu').value = '';
-                document.getElementById('new-model').value = '';
-                document.getElementById('new-serial').value = '';
-                document.getElementById('new-validity').value = '';
-                document.getElementById('new-link').value = '';
-                hideAddForm();
-                await loadEquipment();
-            } else {
-                showToast('❌ ' + (result.message || 'Failed to save'), 'danger');
-            }
-        } catch (err) {
-            showToast('❌ Connection error: ' + err.message, 'danger');
-        }
-    }
-
-    function editEquipment(id) {
-        showToast('Edit feature coming soon for: ' + id, 'info');
-    }
-
-    async function deleteEquipment(id) {
-        if (!confirm(`Bạn có chắc muốn xóa thiết bị chuẩn "${id}"? Hành động này không thể hoàn tác.`)) return;
-
-        try {
-            const res = await fetch(`${API_BASE_URL}/api/clock/${encodeURIComponent(id)}`, { method: 'DELETE' });
-            const result = await res.json();
-            if (result.success) {
-                showToast('Đã xóa thiết bị chuẩn thành công!', 'success');
-                localStorage.removeItem('lm_clock_standards');
-                await loadEquipment();
-            } else {
-                showToast('Xóa thất bại: ' + (result.message || result.error), 'danger');
-            }
-        } catch (err) {
-            showToast('Lỗi: ' + err.message, 'danger');
-        }
-    }
-
-    // ════════════════════════════════════
-    //   EXPORT EXCEL
-    // ════════════════════════════════════
     function exportToExcel() {
         if (!equipmentList || equipmentList.length === 0) {
             showToast('No data to export', 'warning');
@@ -1117,6 +928,7 @@ async function loadEquipment(force = false) {
                 <thead>
                     <tr>
                         <th>STT</th>
+                        <th>Key</th>
                         <th>Mã thiết bị (Equipment ID)</th>
                         <th>Tên thiết bị (Name)</th>
                         <th>Hãng sản xuất (Manufacturer)</th>
@@ -1136,47 +948,22 @@ async function loadEquipment(force = false) {
         now.setHours(0,0,0,0);
 
         equipmentList.forEach((item, idx) => {
-            const id = item.ID || item.EQUIPMENT_ID || '--';
-            const name = item.NAME || '--';
-            const manu = item.MANUFACTURER || '--';
-            const model = item.MODEL || '--';
-            const serial = item.SERIAL_NUMBER || '--';
-            const gcn = item.GCN || '--';
-            const link = item.LINK || '--';
-            const calDate = item.CAL_DATE || '--';
-            const validity = item.VALIDITY || '--';
-
-            let statusLabel = 'Valid';
-            let statusClass = 'valid';
-            if (validity && validity !== '1900-12-31' && validity !== '---') {
-                const valDate = new Date(validity);
-                if (!isNaN(valDate)) {
-                    if (valDate < now) {
-                        statusLabel = 'Expired';
-                        statusClass = 'expired';
-                    } else {
-                        const diffTime = valDate - now;
-                        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                        if (diffDays <= 30) {
-                            statusLabel = 'Expiring Soon';
-                            statusClass = 'expiring-soon';
-                        }
-                    }
-                }
-            }
+            const text = escapeEquipmentText;
+            const [statusClass, statusLabel] = equipmentStatus(item.VALIDITY, now);
 
             html += `
                 <tr>
-                    <td class="center">${idx + 1}</td>
-                    <td class="center" style="mso-number-format:'\\@';">${id}</td>
-                    <td>${name}</td>
-                    <td>${manu}</td>
-                    <td>${model}</td>
-                    <td class="center" style="mso-number-format:'\\@';">${serial}</td>
-                    <td class="center">${gcn}</td>
-                    <td>${link}</td>
-                    <td class="center">${calDate}</td>
-                    <td class="center">${validity}</td>
+                    <td class="center">${text(item.STT || idx + 1)}</td>
+                    <td>${text(item.KEY_FIELD)}</td>
+                    <td class="center" style="mso-number-format:'\\@';">${text(item.ID)}</td>
+                    <td>${text(item.NAME)}</td>
+                    <td>${text(item.MANUFACTURER)}</td>
+                    <td>${text(item.MODEL)}</td>
+                    <td class="center" style="mso-number-format:'\\@';">${text(item.SERIAL_NUMBER)}</td>
+                    <td class="center">${text(item.GCN)}</td>
+                    <td>${text(item.LINK)}</td>
+                    <td class="center">${text(item.CAL_DATE)}</td>
+                    <td class="center">${text(item.VALIDITY)}</td>
                     <td class="${statusClass}">${statusLabel}</td>
                 </tr>
             `;

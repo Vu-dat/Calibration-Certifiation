@@ -1014,8 +1014,8 @@
     }
     </style>
     <script src="/auth.js"></script>
-    <script src="./standard_report_fields.js"></script>
-    <script src="./measurement_report.js?v=7"></script>
+    <script src="./standard_report_fields.js?v=4"></script>
+    <script src="./measurement_report.js?v=8"></script>
     <link rel="stylesheet" href="design.css">
 </head>
 <body>
@@ -1982,75 +1982,18 @@ function swrFetch(key, fetcher, ttlMs) {
 
 /* ====== LIVE DATABASE STANDARDS ====== */
 let liveStandardsDB = [];
-try {
-  const cachedStd = (typeof cacheGet === 'function') ? cacheGet('lm_clock_standards') : null;
-  if (cachedStd && Array.isArray(cachedStd) && cachedStd.length > 0) {
-    liveStandardsDB = cachedStd;
-  }
-} catch (e) {}
 
-// Dữ liệu thiết bị chuẩn tĩnh (Trống - Đã chuyển hoàn toàn sang SQL CLOCK)
-const staticEquipmentData = {};
-
-async function fetchLiveStandards(force) {
-  if (force) {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/clock`);
-      if (response.ok) {
-        liveStandardsDB = await response.json();
-        if (typeof cacheSet === 'function') cacheSet('lm_clock_standards', liveStandardsDB, 60000);
-      }
-    } catch (error) {
-      console.error("Lỗi khi tải thiết bị chuẩn từ Database:", error);
-    }
-    return;
-  }
-  // SWR: dùng cached data ngay lập tức (0ms), refresh ngầm nếu quá hạn
-  if (typeof swrFetch === 'function') {
-    const data = await swrFetch('lm_clock_standards', async () => {
-      const response = await fetch(`${API_BASE_URL}/api/clock`);
-      if (!response.ok) throw new Error('API clock failed');
-      const json = await response.json();
-      liveStandardsDB = json;
-      return json;
-    }, 60000);
-    if (data && Array.isArray(data)) liveStandardsDB = data;
-  } else {
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/clock`);
-      if (response.ok) {
-        liveStandardsDB = await response.json();
-      }
-    } catch (e) {}
-  }
+async function fetchLiveStandards() {
+  liveStandardsDB = await standardReportFields.loadStandardCatalog();
 }
 
-// Tải trước dữ liệu thiết bị chuẩn được chuyển vào luồng idle nền (initPageData) để không tranh chấp băng thông lúc mở trang
-// fetchLiveStandards sẽ được gọi ngầm khi rảnh rỗi hoặc khi mở Workspace
-
-/* Lấy dữ liệu thiết bị chuẩn trực tiếp từ Database SQL (Bảng CLOCK) */
 function getCombinedStandardsDB() {
-  if ((!liveStandardsDB || liveStandardsDB.length === 0) && typeof cacheGet === 'function') {
-    const cached = cacheGet('lm_clock_standards');
-    if (cached && Array.isArray(cached) && cached.length > 0) {
-      liveStandardsDB = cached;
-    }
-  }
-  const liveList = (liveStandardsDB || []).map(eq => ({
-    EQUIPMENT_ID: eq.ID || eq.id || eq.EQUIPMENT_ID || '',
-    KEY_FIELD: eq.KEY_FIELD || eq.key_field || '',
-    NAME: eq.NAME || eq.name || '',
-    MANUFACTURER: eq.MANUFACTURER || eq.manufacturer || '',
-    MODEL: eq.MODEL || eq.model || '',
-    NEXT_DUE: eq.VALIDITY || eq.validity || eq.NEXT_DUE || eq.next_due || '',
-    GCN: eq.GCN || eq.gcn || eq.STD_CERT_NO || eq.certNo || '',
-    LINK: eq.LINK || eq.link || '',
-    isStatic: false
+  return liveStandardsDB.map(row => ({
+    ...row,
+    EQUIPMENT_ID: row.ID,
+    NEXT_DUE: row.VALIDITY
   }));
-  return liveList;
 }
-
-// This section is now handled by a dedicated search API.
 
 /* ====== CUSTOMER SEARCH (YouTube Style) ====== */
 let customerSearchTimeout;
@@ -2473,6 +2416,7 @@ function resolveEquipmentName(idOrName) {
 let pageDataInitialized = false;
 async function initPageData() {
   if (pageDataInitialized) return;
+  fetchLiveStandards().catch(error => console.warn('Không tải được danh mục TBC:', error));
   let initProvidedTemplates = false;
   // B??c 1: Dùng SWR ?? th? /api/init tr??c
   try {
@@ -2487,11 +2431,7 @@ async function initPageData() {
       cacheSet('lm_equipment_templates_v2', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
-    if (initData && Array.isArray(initData.standards)) {
-      const oldTtl = cacheIsStale('lm_clock_standards') ? 0 : 30000;
-      cacheSet('lm_clock_standards', initData.standards, oldTtl);
-      liveStandardsDB = initData.standards;
-    }
+
     if (initData) {
       window._initProjectsStats = initData.projects;
       window._initCertCount = initData.certCount;
@@ -3630,7 +3570,7 @@ async function openCalibrationWorkspace(equipmentNameFromRow = null, fromPopStat
   document.getElementById('f-certno').value = certNo;
 
   // Nạp danh mục chuẩn trước khi điền cấu hình mẫu.
-  await fetchLiveStandards(true);
+  await fetchLiveStandards();
 
   // Lưu tên thiết bị đang hiệu chuẩn (giải mã từ equipmentNameFromRow: có thể là ID hoặc NAME)
   window._currentWorkingEquipment = resolveEquipmentName(equipmentNameFromRow) || equipmentNameFromRow || '';
@@ -3757,20 +3697,7 @@ async function handleStandardSearch(query) {
 
     renderTopStandardSuggestions(matches, suggestionsBox);
 
-    // 2. Gọi ngầm API backend nếu cache chưa có kết quả để đảm bảo không sót
-    if (matches.length === 0) {
-        try {
-            const response = await fetch(`${API_BASE_URL}/api/clock/search?q=${encodeURIComponent(trimmed)}`);
-            if (response.ok) {
-                const apiData = await response.json();
-                if (apiData && apiData.length > 0) {
-                    renderTopStandardSuggestions(apiData, suggestionsBox);
-                }
-            }
-        } catch (e) {
-            console.warn('API clock search fallback error:', e);
-        }
-    }
+
 }
 
 function renderTopStandardSuggestions(items, suggestionsBox) {
@@ -5584,8 +5511,6 @@ function getStandardRowDropdown() {
   return standardRowDropdown;
 }
 
-let standardRowSearchTimeout = null;
-
 const { standardDueDate: formatStdDueDate, displayStandardDueDate: displayStdDueDate,
   clockStandardEntry, resolveStandards } = standardReportFields;
 
@@ -5594,8 +5519,6 @@ function templateStandards(eq, key, saved = [], cert = {}) {
     names: [key, eq?.nameVi, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME, cert.EQUIPMENT_ID],
     templateIds: eq?.standardsUsed || [],
     saved,
-    catalog: getCombinedStandardsDB(),
-    instrumentIds: [cert.CERT_NO, cert.EQUIPMENT_ID, txt('f-certno'), txt('f-id')]
   });
 }
 
@@ -5648,42 +5571,7 @@ async function handleStandardRowSearch(input, index, field = 'name') {
 
   renderStandardRowSuggestions(matches, input, index, box, !keyword);
 
-  // 2. Gọi API CLOCK search song song ngầm nếu đang tìm kiếm từ khóa
-  if (keyword) {
-    clearTimeout(standardRowSearchTimeout);
-    standardRowSearchTimeout = setTimeout(async () => {
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/clock/search?q=${encodeURIComponent(keyword)}`);
-        if (res.ok) {
-          const apiData = await res.json();
-          if (input.isConnected && input.value.trim() === keyword && apiData?.length > 0) {
-            const apiItems = apiData.map(r => ({
-              EQUIPMENT_ID: r.ID || r.id || '',
-              NAME: r.NAME || r.name || '',
-              MANUFACTURER: r.MANUFACTURER || r.manufacturer || '',
-               LINK: r.LINK || r.link || '',
-              NEXT_DUE: r.VALIDITY || r.validity || '',
-              GCN: r.GCN || r.gcn || '',
-              MODEL: r.MODEL || r.model || ''
-            }));
 
-            const seen = new Set();
-            const merged = [];
-            [...matches, ...apiItems].forEach(item => {
-              const k = (item.EQUIPMENT_ID || '') + '|' + (item.NAME || '');
-              if (!seen.has(k)) {
-                seen.add(k);
-                merged.push(item);
-              }
-            });
-            renderStandardRowSuggestions(merged, input, index, box, false);
-          }
-        }
-      } catch (err) {
-        console.warn("Lỗi tìm kiếm thiết bị chuẩn:", err);
-      }
-    }, 200);
-  }
 }
 
 function renderStandardRowSuggestions(items, input, index, box, isPromptList = false) {
@@ -6235,7 +6123,7 @@ function collectCalibrationResults() {
 }
 
 function collectAllStandards() {
-  return standards.filter(s => s.name || s.id);
+  return resolveStandards({ names: [], saved: standards });
 }
 
 // HTML danh sách máy/phép thử được công nhận (STT + tên VN/EN + mã quy trình) cho bản in thử
@@ -6283,12 +6171,12 @@ function buildSpecTableHtml() {
     ['param', 'value', 'res', 'proc', 'ref'].map(field => (tr.querySelector(`.spec-${field}-input`)?.value || '').trim())
   ).filter(row => row.some(Boolean));
   const showResolution = measurementReport.hasSpecResolution(rows.map(row => row[2]));
-  const columns = [2113, 1862, showResolution ? 1134 : 2459, ...(showResolution ? [1325] : []), 2241, 2529];
+  const columns = [2113, 1676, showResolution ? 1320 : 2645, ...(showResolution ? [1325] : []), 2241, 2529];
   const header = (vi, en, attributes = '') => `<th${attributes}>${vi}<br><i>${en}</i></th>`;
   const cells = rows.map(([param, value, resolution, procedure, reference]) => `<tr><td></td>
     <td>${specRangeHtml(param)}${param && value ? ':' : ''}</td>
-    <td>${escHtml(value)}</td>
-    ${showResolution ? `<td class="spec-resolution">${escHtml(measurementReport.hasSpecResolution([resolution]) ? resolution : '')}</td>` : ''}
+    <td>${escHtml(measurementReport.keepCelsiusWithValue(value))}</td>
+    ${showResolution ? `<td class="spec-resolution">${escHtml(measurementReport.hasSpecResolution([resolution]) ? measurementReport.keepCelsiusWithValue(resolution) : '')}</td>` : ''}
     <td>${escHtml(procedure)}</td><td>${escHtml(reference)}</td></tr>`).join('');
   return `<table class="cert-spec-table">
     <colgroup>${columns.map(width => `<col style="width:${width / 11204 * 100}%">`).join('')}</colgroup>

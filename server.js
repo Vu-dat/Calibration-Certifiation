@@ -5,6 +5,7 @@ const path = require('path');
 const os = require('os');
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
+const standardEquipmentCatalog = require('./public/data/standard_equipment_tbc.json');
 // Lazy-load generator modules on demand to eliminate cold-start latency on Vercel
 function getGeneratePDF() {
     return require('./generate_pdf').generatePDF;
@@ -472,69 +473,12 @@ async function initDatabaseSchema() {
         } catch(e) { /* ignore if column already exists */ }
 
         // Thực hiện nạp dữ liệu mặc định ban đầu
-        await seedDefaultClockData();
         await migrateOrphanCalibrationPoints();
 
     } catch (err) {
         console.error("❌ Lỗi nghiêm trọng khi khởi tạo cơ sở dữ liệu:", err.message);
         throw err;
     }
-}
-
-// Hàm tự động nạp dữ liệu từ seed_clock_data.json vào Supabase
-async function seedDefaultClockData() {
-    const jsonPath = path.join(__dirname, 'seed_clock_data.json');
-    if (!fs.existsSync(jsonPath)) {
-        console.warn("⚠️ Không tìm thấy seed_clock_data.json để seed dữ liệu CLOCK.");
-        return;
-    }
-
-    try {
-        const raw = fs.readFileSync(jsonPath, 'utf-8');
-        const items = JSON.parse(raw);
-        
-        // Đọc danh sách hiện tại để tránh xung đột khoá chính (Upsert/Ignore)
-        for (const item of items) {
-            await sql`
-                INSERT INTO CLOCK (ID, KEY_FIELD, NAME, MANUFACTURER, MODEL, SERIAL_NUMBER, GCN, LINK, CAL_DATE, VALIDITY, TYPE)
-                VALUES (
-                    ${item.id}, ${item.key || ''}, ${item.name || `Thiết bị chuẩn ${item.id}`}, 
-                    ${item.nsx || ''}, ${item.model || ''}, ${item.serial || ''}, 
-                    ${item.gcn || ''}, ${item.lienKet || ''}, ${item.calDate || '1900-12-31'}, 
-                    ${item.validity || '1900-12-31'}, 'standard'
-                )
-                ON CONFLICT (ID) DO NOTHING
-            `;
-        }
-        console.log("✅ Đã kiểm tra và seed dữ liệu CLOCK lên Supabase thành công.");
-    } catch (err) {
-        console.error("❌ Lỗi đọc và seed dữ liệu CLOCK:", err.message);
-    }
-}
-
-async function correctCrockingClockData() {
-    const standards = require('./seed_clock_data.json').filter(item =>
-        /^(?:LAB-BALANCE\.01|LAB-(?:CALIPER|TACHO)\.0[12])$/.test(item.id)
-    );
-    const seedRows = standards.map(item => [item.id, item.serial, item.name, item.lienKet, item.validity]);
-    await sql`
-        WITH corrections AS (
-            SELECT c.ID,
-                CASE WHEN LOWER(COALESCE(c.NAME, '')) IN ('digital caliper', 'digital tachometer', '') THEN s.NAME ELSE c.NAME END AS NAME,
-                CASE WHEN UPPER(TRIM(COALESCE(c.LINK, ''))) IN ('', 'QUATEST 3', 'MITUTOYO', 'LABEX', 'THB', 'TENMARS')
-                    OR (c.ID = 'LAB-BALANCE.01' AND UPPER(TRIM(c.LINK)) = 'TECHMASTER' AND c.VALIDITY = s.VALIDITY)
-                    THEN s.LINK ELSE c.LINK END AS LINK,
-                CASE WHEN COALESCE(c.VALIDITY, '') IN ('', '1900-12-31', '31/12/1900', '31.12.1900')
-                    THEN s.VALIDITY ELSE c.VALIDITY END AS VALIDITY,
-                CASE WHEN c.ID = 'LAB-BALANCE.01' AND c.GCN = s.SERIAL_NUMBER THEN '' ELSE c.GCN END AS GCN
-            FROM CLOCK c
-            JOIN (VALUES ${sql(seedRows)}) AS s(ID, SERIAL_NUMBER, NAME, LINK, VALIDITY)
-                ON c.ID = s.ID AND c.SERIAL_NUMBER = s.SERIAL_NUMBER
-        )
-        UPDATE CLOCK c SET NAME = r.NAME, LINK = r.LINK, VALIDITY = r.VALIDITY, GCN = r.GCN
-        FROM corrections r
-        WHERE c.ID = r.ID AND (c.NAME, c.LINK, c.VALIDITY, c.GCN) IS DISTINCT FROM (r.NAME, r.LINK, r.VALIDITY, r.GCN)
-    `;
 }
 
 // Xử lý dọn dữ liệu mồ côi (Migration logic cũ từ dự án của bạn)
@@ -669,7 +613,6 @@ async function ensureDbInitialized() {
                 
                 const exists = checkTable[0] && checkTable[0].exists;
                 if (exists) {
-                    await correctCrockingClockData();
                     global._dbInitialized = true;
                     console.log("✅ Supabase đã được khởi tạo trước đó. Chạy migrations cột mới (nếu có) trong background...");
                     // Chạy migrations trong background để tránh block request đầu tiên/cold start
@@ -807,14 +750,13 @@ app.get('/api/init', async (req, res) => {
         if (serverCache.init) {
             return res.json(serverCache.init);
         }
-        const [projectsResult, certCountResult, templatesResult, clockResult, allPointsResult] = await Promise.all([
+        const [projectsResult, certCountResult, templatesResult, allPointsResult] = await Promise.all([
             sql`SELECT COUNT(*) as total,
                        COUNT(*) FILTER (WHERE status = 'In Progress') as progress,
                        COUNT(*) FILTER (WHERE status = 'Finished') as finished
                 FROM PROJECTS`,
             sql`SELECT COUNT(*) as cert_count FROM CERTIFICATES`,
             sql`SELECT * FROM EQUIPMENT_TEMPLATES ORDER BY equipment_id ASC`,
-            sql`SELECT * FROM CLOCK ORDER BY ID ASC`,
             sql`SELECT * FROM TEMPLATE_POINTS ORDER BY ID ASC`
         ]);
 
@@ -863,21 +805,7 @@ app.get('/api/init', async (req, res) => {
         });
 
         // Map clock rows to uppercase keys
-        const clockData = clockResult.map(r => ({
-            ID: r.id,
-            KEY_FIELD: r.key_field,
-            NAME: r.name,
-            MANUFACTURER: r.manufacturer,
-            MODEL: r.model,
-            SERIAL_NUMBER: r.serial_number,
-            GCN: r.gcn,
-            LINK: r.link,
-            CAL_DATE: r.cal_date,
-            VALIDITY: r.validity,
-            TYPE: r.type,
-            NOTES: r.notes,
-            CREATED_AT: r.created_at
-        }));
+        const clockData = standardEquipmentCatalog;
 
         serverCache.init = {
             projects: {
@@ -911,50 +839,16 @@ app.get('/api/debug/health', async (req, res) => {
 
 // ================= API CRUD CHO BẢNG CLOCK =================
 
-async function getOrLoadClockCache() {
-    if (serverCache.clock && Array.isArray(serverCache.clock) && serverCache.clock.length > 0) {
-        return serverCache.clock;
-    }
-    try {
-        const rowsDb = await sql`SELECT * FROM CLOCK ORDER BY ID ASC`;
-        const rows = rowsDb.map(r => ({
-            ID: r.id,
-            KEY_FIELD: r.key_field,
-            NAME: r.name,
-            MANUFACTURER: r.manufacturer,
-            MODEL: r.model,
-            SERIAL_NUMBER: r.serial_number,
-            GCN: r.gcn,
-            LINK: r.link,
-            CAL_DATE: r.cal_date,
-            VALIDITY: r.validity,
-            TYPE: r.type,
-            NOTES: r.notes,
-            CREATED_AT: r.created_at
-        }));
-        serverCache.clock = rows;
-        return serverCache.clock;
-    } catch (err) {
-        console.error('Lỗi load clock cache từ DB:', err);
-        return serverCache.clock || [];
-    }
-}
-
-app.get('/api/clock', async (req, res) => {
-    try {
-        res.setHeader('Cache-Control', 'private, no-store');
-        const rows = await getOrLoadClockCache();
-        res.json(rows);
-    } catch (err) {
-        res.status(500).json({ success: false, error: err.message });
-    }
+app.get(['/api/clock', '/api/clock/workbook'], (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(standardEquipmentCatalog);
 });
 
 app.get('/api/clock/search', async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     const q = (req.query.q || '').toString().trim();
     try {
-        const allClocks = await getOrLoadClockCache();
+        const allClocks = standardEquipmentCatalog;
         if (!q) {
             return res.json(allClocks.slice(0, 15));
         }
@@ -1387,7 +1281,7 @@ app.get('/api/calibration/:certNo', async (req, res) => {
         const toUpperKeys = (obj) => obj ? Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.toUpperCase(), v])) : null;
 
         const certificate = toUpperKeys(certRows[0]);
-        const standards = await resolveStoredStandards(certificate, standardsRows.map(toUpperKeys), getOrLoadClockCache, eqName, certNo);
+        const standards = await resolveStoredStandards(certificate, standardsRows.map(toUpperKeys), eqName);
         const resp = { 
             success: true,
             dataExists: true,
@@ -1454,14 +1348,7 @@ app.post('/api/calibration/save', async (req, res) => {
         STANDARD_EQUIPMENT: p.refEq || p.standardEquipment || p.standard_equipment || ''
     }));
 
-    const standardsArr = (data.standards || []).map(s => ({
-        CERT_NO: compositeCertNo,
-        EQ_CODE: s.id || s.code || s.EQ_CODE || '',
-        EQ_NAME: s.name || s.EQ_NAME || '',
-        STD_CERT_NO: s.certNo || s.STD_CERT_NO || '',
-        LINK: s.trace || s.link || s.LINK || '',
-        VALIDITY: s.due || s.validity || s.VALIDITY || ''
-    }));
+    const standardsArr = await resolveStoredStandards(certObj, data.standards || [], data.equipmentName);
 
     try {
         await saveCalibrationDataToDBHelper(data, data.certNo);
@@ -1902,15 +1789,20 @@ async function saveCalibrationDataToDBHelper(data, cert_no) {
 
     const replaceStdsPromise = (async () => {
         await sql`DELETE FROM CERTIFICATE_STANDARDS WHERE CERT_NO = ${compositeCertNo}`;
-        const stds = data.standards || [];
+        const stds = await resolveStoredStandards({
+            CERT_NO: compositeCertNo,
+            EQUIPMENT_ID: data.equipmentId || data.equipment_id,
+            INSTRUMENT_NAME: data.instrumentName || data.instrument_name,
+            INSTRUMENT_NAME_EN: data.instrumentNameEn || data.instrument_name_en
+        }, data.standards || [], data.equipmentName);
         if (stds.length > 0) {
             const stdRows = stds.map(s => ({
                 cert_no: compositeCertNo,
-                eq_code: s.id || s.code || '',
-                eq_name: s.name || '',
-                std_cert_no: standardCertificateNumber(s.certNo || s.STD_CERT_NO, compositeCertNo, cert_no, data.equipmentId || data.equipment_id),
-                link: s.trace || s.link || '',
-                validity: standardDueDate(s.due || s.validity || s.VALIDITY)
+                eq_code: s.EQ_CODE,
+                eq_name: s.EQ_NAME,
+                std_cert_no: s.STD_CERT_NO,
+                link: s.LINK,
+                validity: s.VALIDITY
             }));
             await sql`
                 INSERT INTO CERTIFICATE_STANDARDS ${
@@ -2448,8 +2340,7 @@ async function prewarmServerCache() {
     console.log('⚡ [Cache Prewarm] Bắt đầu làm nóng toàn bộ bộ nhớ đệm máy chủ...');
     const t0 = Date.now();
     try {
-        const [clockRows, templatesResult, allPointsResult, rowsDb15, statsResult, certCountResult] = await Promise.all([
-            sql`SELECT * FROM CLOCK ORDER BY ID ASC`,
+        const [templatesResult, allPointsResult, rowsDb15, statsResult, certCountResult] = await Promise.all([
             sql`SELECT * FROM EQUIPMENT_TEMPLATES ORDER BY equipment_id ASC`,
             sql`SELECT * FROM TEMPLATE_POINTS ORDER BY ID ASC`,
             sql`SELECT * FROM PROJECTS ORDER BY CREATED_AT DESC LIMIT 15 OFFSET 0`,
@@ -2505,21 +2396,7 @@ async function prewarmServerCache() {
         serverCache.equipmentTemplates['all'] = templates;
 
         // 2. Map clock standards
-        const clockData = clockRows.map(r => ({
-            ID: r.id,
-            KEY_FIELD: r.key_field,
-            NAME: r.name,
-            MANUFACTURER: r.manufacturer,
-            MODEL: r.model,
-            SERIAL_NUMBER: r.serial_number,
-            GCN: r.gcn,
-            LINK: r.link,
-            CAL_DATE: r.cal_date,
-            VALIDITY: r.validity,
-            TYPE: r.type,
-            NOTES: r.notes,
-            CREATED_AT: r.created_at
-        }));
+        const clockData = standardEquipmentCatalog;
         serverCache.clock = clockData;
 
         // 3. Projects page 1

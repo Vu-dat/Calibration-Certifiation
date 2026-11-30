@@ -10,7 +10,7 @@
           "fonts/**",
           "public/img/**",
           "public/data/balance_matrix.json",
-          "seed_clock_data.json"
+          "public/data/standard_equipment_tbc.json"
         ]
       }
     },

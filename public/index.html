@@ -326,7 +326,7 @@ async function updateDashboardStats() {
         const [initRes, customersRes, clockRes] = await Promise.all([
             fetch(`${API_BASE_URL}/api/init`, { cache: 'no-store' }),
             fetch(`${API_BASE_URL}/api/customers?page=1&limit=1`, { cache: 'no-store' }),
-            fetch(`${API_BASE_URL}/api/clock`, { cache: 'no-store' })
+            fetch('./data/standard_equipment_tbc.json', { cache: 'no-store' })
         ]);
         if (!initRes.ok || !customersRes.ok || !clockRes.ok) throw new Error('Không thể tải thống kê từ Supabase.');
         const [init, customers, standards] = await Promise.all([initRes.json(), customersRes.json(), clockRes.json()]);

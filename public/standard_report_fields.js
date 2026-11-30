@@ -1,6 +1,42 @@
 'use strict';
 
 const standardReportFields = (() => {
+  let catalog = typeof module !== 'undefined' ? require('./data/standard_equipment_tbc.json') : [];
+  let loadingCatalog;
+  const aliases = {
+    'LAB-TIME.01': 'LAB-TIMER.01',
+    'LAB-TIME-01': 'LAB-TIMER.01',
+    'LAB-CALIPES.01': 'LAB-CALIPER.01',
+    'LAB-PH.01': 'LAB-PH-01',
+    'LAB-BLOCK.01': 'LAB-GBLOCK.01'
+  };
+
+  function loadStandardCatalog() {
+    if (typeof module !== 'undefined') return Promise.resolve(catalog);
+    if (!loadingCatalog) {
+      loadingCatalog = fetch('./data/standard_equipment_tbc.json', { cache: 'no-store' })
+        .then(async response => {
+          if (!response.ok) throw new Error('Failed to load TBC');
+          catalog = await response.json();
+          return catalog;
+        }).catch(error => {
+          loadingCatalog = undefined;
+          throw error;
+        });
+    }
+    return loadingCatalog;
+  }
+
+  function findStandard(id) {
+    const code = String(id || '').trim().toUpperCase();
+    return catalog.find(row => row.ID === (aliases[code] || code));
+  }
+
+  function excelStandardFields(id) {
+    const row = findStandard(id);
+    return { name: row?.NAME || '', certNo: row?.GCN || '', trace: row?.LINK || '', due: row?.VALIDITY || '' };
+  }
+
   // Section 15 rows transcribed from the equipment Word templates, in source order.
   const referenceStandards = [
     [["Crocking meter","Manual Crocking Meter","EQ-000002","Máy thử bền màu ma sát","Máy Crocking Meter"], []],
@@ -191,9 +227,6 @@ const standardReportFields = (() => {
   const referenceByName = new Map(referenceStandards.flatMap(([names, rows]) =>
     names.map(name => [normalizeName(name), rows])));
   const referenceRows = names => names.map(name => referenceByName.get(normalizeName(name))).find(Boolean);
-  const normalizeCode = value => String(value || '').trim().toUpperCase()
-    .replace(/^LAB-TIME[.-](\d+)$/, 'LAB-TIMER.$1')
-    .replace(/^LAB-CALIPES\./, 'LAB-CALIPER.');
 
   function standardDueDate(val) {
     const date = String(val || '').trim().split('T')[0];
@@ -209,80 +242,17 @@ const standardReportFields = (() => {
       name: row.NAME || row.name || '',
       id: String(row.ID || row.id || row.EQUIPMENT_ID || fallbackId).trim(),
       certNo: row.GCN || row.gcn || row.STD_CERT_NO || row.certNo || '',
-      trace: String(row.LINK || row.link || row.lienKet || '').trim().replace(/^QUATEST 3$/i, 'QUATEST III'),
+      trace: String(row.LINK || row.link || row.lienKet || '').trim(),
       due: standardDueDate(row.VALIDITY || row.validity || row.NEXT_DUE || row.next_due)
     };
   }
 
-  function crockingStandardIds(names) {
-    names = names
-      .map(name => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd')
-        .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim());
-    if (names.some(name => /\bjis\b/.test(name))) return [];
-    const auto = names.some(name => /^(?:auto crocking meter|may thu ben mau ma sat tu dong)$/.test(name));
-    const manualOrRotary = names.some(name => /^(?:(?:manual |rotary )?crocking meter|may crocking meter|may thu ben mau ma sat(?: xoay tron)?)$/.test(name));
-    if (!auto && !manualOrRotary) return [];
-    const ids = ['LAB-BALANCE.01', 'LAB-CALIPER.01'];
-    if (auto) ids.push('LAB-TACHO.01');
-    return ids;
-  }
-
-  function resolveStandards({ names, templateIds = [], saved = [], catalog = [], instrumentIds = [] }) {
+  function resolveStandards({ names, templateIds = [], saved = [] }) {
     const source = referenceRows(names);
-    if (source) {
-      return source.map(([name, id, certNo, trace, due]) => {
-        const row = saved.find(item => normalizeCode(item.EQ_CODE || item.eq_code || item.id) === normalizeCode(id));
-        return {
-          name, id,
-          certNo: certNo || standardCertificateNumber(row?.STD_CERT_NO || row?.std_cert_no || row?.certNo, ...instrumentIds),
-          trace: trace || String(row?.LINK || row?.link || row?.trace || '').trim(),
-          due: due || standardDueDate(row?.VALIDITY || row?.validity || row?.due)
-        };
-      });
-    }
-
-    const findClock = id => {
-      const code = String(id).trim().toUpperCase();
-      return code && catalog.find(row => [row.ID, row.id, row.EQUIPMENT_ID, row.KEY_FIELD, row.key_field]
-        .some(value => String(value || '').trim().toUpperCase() === code));
-    };
-    const previous = saved.map(row => {
-      const id = String(row.EQ_CODE || row.eq_code || row.id || '').trim();
-      const clock = findClock(id);
-      const live = clockStandardEntry(clock, id);
-      let savedCert = String(row.STD_CERT_NO || row.std_cert_no || row.certNo || '').trim();
-      const savedTrace = String(row.LINK || row.link || row.trace || '').trim();
-      const manufacturer = String(clock?.MANUFACTURER || clock?.manufacturer || '').trim();
-      const due = standardDueDate(row.VALIDITY || row.validity || row.due);
-      const legacyBalance = id.toUpperCase() === 'LAB-BALANCE.01' && due === '2026-10-31' && live.trace === 'QUATEST III';
-      if (legacyBalance && savedCert === '170630023') savedCert = '';
-      return {
-        name: row.EQ_NAME || row.eq_name || row.name || live.name,
-        id,
-        certNo: standardCertificateNumber(savedCert, ...instrumentIds) || live.certNo,
-        trace: (savedTrace && !(legacyBalance && /^TECHMASTER$/i.test(savedTrace)) && savedTrace.toLowerCase() !== manufacturer.toLowerCase() &&
-          !/^(?:mitutoyo|labex|thb|tenmars)$/i.test(savedTrace) ? savedTrace.replace(/^QUATEST 3$/i, 'QUATEST III') : '') || live.trace,
-        due: due || live.due
-      };
-    });
-
-    const ids = templateIds.length ? [] : crockingStandardIds(names);
-    if (ids.length) {
-      return ids.map(id => {
-        const alternate = id === ids[0] ? id : id.replace(/01$/, '02');
-        const row = previous.find(item => [id, alternate].includes(String(item.id).toUpperCase()));
-        const configuredId = templateIds.find(value => [id, alternate].includes(String(value).toUpperCase()));
-        const primary = clockStandardEntry(findClock(configuredId || id), configuredId || id);
-        const backupId = String(configuredId).toUpperCase() === alternate ? id : alternate;
-        const backup = clockStandardEntry(findClock(backupId), backupId);
-        const selectedId = row?.id || (primary.due || !backup.due ? primary.id : backup.id);
-        const live = clockStandardEntry(findClock(selectedId), selectedId);
-        return row ? { ...row, name: live.name || row.name } : live;
-      });
-    }
-
-    if (previous.length) return previous.slice(0, 5);
-    return templateIds.slice(0, 5).map(id => clockStandardEntry(findClock(id), id));
+    const ids = source ? source.map(([, id]) => id)
+      : saved.length ? saved.map(row => row.EQ_CODE || row.eq_code || row.id || row.code) : templateIds;
+    return [...new Set(ids.map(id => findStandard(id)?.ID).filter(Boolean))]
+      .slice(0, 5).map(id => ({ id, ...excelStandardFields(id) }));
   }
 
   function standardCertificateNumber(value, ...instrumentIds) {
@@ -290,7 +260,7 @@ const standardReportFields = (() => {
     return instrumentIds.some(id => String(id || '').trim().toLowerCase() === number.toLowerCase()) ? '' : number;
   }
 
-  async function resolveStoredStandards(cert, saved, loadClock, equipmentName = '', certificateNumber = '', configured = '') {
+  async function resolveStoredStandards(cert, saved, equipmentName = '', configured = '') {
     const names = [equipmentName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME, cert.EQUIPMENT_ID];
     let templateIds;
     try {
@@ -299,12 +269,7 @@ const standardReportFields = (() => {
       templateIds = String(configured).split(/[\s,;]+/).filter(Boolean);
     }
     if (!Array.isArray(templateIds)) templateIds = [];
-    const source = referenceRows(names);
-    if (!source && !templateIds.length && !crockingStandardIds(names).length) return saved;
-    return resolveStandards({
-      names, saved, templateIds, catalog: source ? [] : await loadClock(),
-      instrumentIds: [cert.CERT_NO, cert.EQUIPMENT_ID, certificateNumber]
-    }).map(row => ({
+    return resolveStandards({ names, saved, templateIds }).map(row => ({
       CERT_NO: cert.CERT_NO,
       EQ_CODE: row.id,
       EQ_NAME: row.name,
@@ -315,7 +280,7 @@ const standardReportFields = (() => {
   }
 
   return {
-    standardDueDate, displayStandardDueDate, standardCertificateNumber, clockStandardEntry, resolveStandards, resolveStoredStandards
+    standardDueDate, displayStandardDueDate, standardCertificateNumber, loadStandardCatalog, findStandard, excelStandardFields, clockStandardEntry, resolveStandards, resolveStoredStandards
   };
 })();
 

@@ -1054,21 +1054,9 @@ function swrFetch(key, fetcher, ttlMs) {
 
     async function loadClockEquipmentForSearch() {
         try {
-            // Kiểm tra cache trước, nếu chưa có thì fetch trực tiếp từ API
-            let data = cacheGet('lm_clock_standards');
-            if (!data) {
-                const res = await fetch(`${TARGET_URL}/api/clock`);
-                if (!res.ok) throw new Error('Không tải được danh sách CLOCK');
-                data = await res.json();
-                cacheSet('lm_clock_standards', data, 30000);
-            } else if (cacheIsStale('lm_clock_standards')) {
-                // Background refresh nếu stale
-                fetch(`${TARGET_URL}/api/clock`)
-                    .then(r => r.json())
-                    .then(fresh => cacheSet('lm_clock_standards', fresh, 30000))
-                    .catch(() => {});
-            }
-            clockEquipmentList = data || [];
+            const response = await fetch('./data/standard_equipment_tbc.json', { cache: 'no-store' });
+            if (!response.ok) throw new Error('Không tải được danh mục TBC');
+            clockEquipmentList = await response.json();
         } catch(e) {
             console.warn('Không load được CLOCK, dropdown s? r?ng:', e.message);
             clockEquipmentList = [];
@@ -1215,16 +1203,15 @@ function swrFetch(key, fetcher, ttlMs) {
         dropdown.classList.add('open');
         
         try {
-            const response = await fetch(`${TARGET_URL}/api/clock/search?q=${encodeURIComponent(q)}`, { signal });
-            if (!response.ok) throw new Error('Lỗi kết nối API search');
-            const data = await response.json();
+            if (!clockEquipmentList.length) await loadClockEquipmentForSearch();
+            if (signal?.aborted) return;
             
             const today = new Date();
             today.setHours(0, 0, 0, 0);
 
             dropdown.innerHTML = '';
 
-            const pool = Array.isArray(data) && data.length > 0 ? data : searchClockEquipmentLocal(q);
+            const pool = searchClockEquipmentLocal(q);
 
             if (pool.length === 0) {
                 dropdown.innerHTML = `<div class="std-dropdown-empty">❌ Không tìm thấy thiết bị chuẩn</div>`;

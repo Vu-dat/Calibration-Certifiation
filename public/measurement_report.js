@@ -32,6 +32,10 @@ const measurementReport = (() => {
     );
   }
 
+  function keepCelsiusWithValue(value) {
+    return String(value ?? '').replace(/([\d)\]])[^\S\r\n]+[°º˚][^\S\r\n]*C\b/g, '$1\u00a0°C');
+  }
+
   function splitRangeLabel(label) {
     const slash = label.indexOf('/');
     if (slash <= 0) return [label];
@@ -485,7 +489,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { jis, withJisHammer, normalizeBilingualRange, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

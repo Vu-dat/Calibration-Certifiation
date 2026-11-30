@@ -8,7 +8,7 @@ const { Writable } = require('stream');
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
 const { signatureWidths, signatureClearance, signatureTopGap } = require('./signature_layout');
-const { displayStandardDueDate, standardCertificateNumber, resolveStoredStandards } = require('./public/standard_report_fields');
+const { displayStandardDueDate, excelStandardFields, resolveStoredStandards } = require('./public/standard_report_fields');
 
 async function g(query, params) {
   g._idx = 0;
@@ -508,7 +508,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     sizes = [10, 9, 10, 10];
   }
 
-  var valX = is5Col ? 225.75 : 258.0;
+  var valX = is5Col ? 216.45 : 258.0;
 
   for (var i = 0; i < H1.length; i++) {
     sf(doc, false); doc.fontSize(sizes[i]).fillColor('#000000');
@@ -598,7 +598,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     var rfl = refLines[r] || '';
     var resVal = '';
     if (is5Col || isLightbox) {
-      resVal = resLines[r] || '';
+      resVal = measurementReport.keepCelsiusWithValue(resLines[r]);
       if (is5Col && !measurementReport.hasSpecResolution([resVal])) resVal = '';
     }
 
@@ -607,7 +607,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     var labelPart = '', valPart = '';
     if (colon > 0) {
       labelPart = rl.substring(0, colon).trim();
-      valPart = rl.substring(colon + 1).trim();
+      valPart = measurementReport.keepCelsiusWithValue(rl.substring(colon + 1).trim());
     }
     // Calculate dynamic height for this row (AFTER labelPart is defined)
     sf(doc, false); doc.fontSize(specFontSize);
@@ -657,7 +657,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
         doc.text(labelPart + ':', SPEC_X[1], y, { width: lblW, lineGap: 0 });
       }
       sf(doc, false); doc.fontSize(specFontSize);
-      drawTextWithDegree(doc, valPart, valX, y, { width: rangeValW, lineGap: 0 });
+      doc.text(normalizeDegree(valPart), valX, y, { width: rangeValW, lineGap: 0 });
     } else {
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
       var isEnOnly = /^[A-Za-z\s\(\)]+$/.test(rl);
@@ -714,7 +714,8 @@ function drawStandardsTable(doc, stds, dy, cert) {
   if (stds && stds.length) {
     for (var si = 0; si < stds.length; si++) {
       var s = stds[si];
-      var vs = [s.EQ_NAME || '', s.EQ_CODE || '', standardCertificateNumber(s.STD_CERT_NO, cert.CERT_NO, cert.EQUIPMENT_ID), s.LINK || '', displayStandardDueDate(s.VALIDITY)];
+      const { name, certNo, trace, due } = excelStandardFields(s.EQ_CODE);
+      var vs = [name, s.EQ_CODE || '', certNo, trace, displayStandardDueDate(due)];
       sf(doc, false); doc.fontSize(10).fillColor('#000000');
       const rowHeight = Math.max(Y1.stdRowSp, ...vs.map((value, index) =>
         doc.heightOfString(String(value), {width: widths[index], lineGap: 0}) + 2));
@@ -2022,9 +2023,9 @@ async function main(opts) {
       cert.INSTRUMENT_NAME = jis.nameVi;
       cert.INSTRUMENT_NAME_EN = jis.name;
       pts = measurementReport.withJisHammer(pts);
-      stds = await resolveStoredStandards(cert, stds, () => a('SELECT * FROM CLOCK', []), eqName, cNo, jis.standardIds);
+      stds = await resolveStoredStandards(cert, stds, eqName, jis.standardIds);
     } else {
-      stds = await resolveStoredStandards(cert, stds, () => a('SELECT * FROM CLOCK', []), eqName, cNo, tpl?.STANDARDS_USED);
+      stds = await resolveStoredStandards(cert, stds, eqName, tpl?.STANDARDS_USED);
     }
 
     // Points are already in insertion order (ORDER BY ID ASC) matching the preview DOM order.

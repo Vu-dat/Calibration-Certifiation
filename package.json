@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "sync:standard-equipment": "node standard_equipment_workbook.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.8",
