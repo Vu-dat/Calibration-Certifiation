@@ -2466,6 +2466,38 @@ function showDbSyncBadge() {
   setTimeout(() => { b.style.opacity = '0'; }, 3000);
 }
 /* ====== TINH TOAN DO PHU HOP TU DONG ====== */
+function fabricInspectionConclusion(found, uncertainty, reference, tolerance) {
+  const rawTolerance = String(tolerance).trim();
+  if (rawTolerance === '--') return 'D';
+
+  const toleranceValue = rawTolerance.replace(/^(?:±|\+\s*\/\s*-|\+\s*-)/, '').trim().replace(',', '.');
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(toleranceValue)) return '';
+  const limit = Math.abs(Number(toleranceValue));
+  if (![found, uncertainty, reference, limit].every(Number.isFinite)) return '';
+
+  const error = Math.abs(reference - found);
+  const uncertaintyMagnitude = Math.abs(uncertainty);
+  const rounding = Number.EPSILON * 4 * Math.max(Math.abs(reference), Math.abs(found), uncertaintyMagnitude, limit);
+  if (error + uncertaintyMagnitude <= limit + rounding) return 'A';
+  if (error - uncertaintyMagnitude > limit + rounding) return 'B';
+  return 'C';
+}
+
+function isFabricInspectionEquipment() {
+  const equipmentId = document.getElementById('f-id')?.value?.trim();
+  const workingEquipment = window._currentWorkingEquipment || '';
+  return /^EQ-000038$/i.test(equipmentId || workingEquipment)
+    || /^(Fabric Inspection Machine|Máy kiểm vải)$/i.test(workingEquipment.trim());
+}
+
+function fabricInspectionRowConclusion(row) {
+  const number = value => {
+    const text = String(value ?? '').trim().replace(',', '.');
+    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
+  };
+  return fabricInspectionConclusion(number(row.found), number(row.unc), number(row.refValue), row.tol ?? '');
+}
+
 function calculateConformity(row, isFromAvgInput) {
   try {
     // Balance uses its own decision rule and syncs a single indication value.
@@ -2523,8 +2555,11 @@ function calculateConformity(row, isFromAvgInput) {
       if (!isNaN(tolNum)) T = Math.abs(tolNum);
     }
 
+    const isFabricInspection = isFabricInspectionEquipment();
     var conformity = '';
-    if (isNaN(T)) {
+    if (isFabricInspection) {
+      conformity = fabricInspectionConclusion(avg, uncert, refVal, tolVal);
+    } else if (isNaN(T)) {
       conformity = 'D';
     } else if (!isNaN(e) && !isNaN(U)) {
       if (e + U <= T) {
@@ -2538,7 +2573,7 @@ function calculateConformity(row, isFromAvgInput) {
       conformity = e <= T ? 'A' : 'B';
     }
 
-    if (conformity) {
+    if (conformity || isFabricInspection) {
       var confEl = row.querySelector('.conformity');
       if (confEl) confEl.value = conformity;
     }
@@ -5845,6 +5880,7 @@ function renderMeasurementEditor(config, points = []) {
   }
 
   const tables = config.martindale ? config.tables : measurementReport.readTables(config, points);
+  const isFabricInspection = isFabricInspectionEquipment();
   const catalog = config.catalog;
   const savedSources = catalog ? [...new Set(tables.flatMap(table => table.rows
     .map(row => row.point && (catalog.aliases?.[row.point] || row.point)).filter(Boolean)))] : [];
@@ -5921,6 +5957,9 @@ function renderMeasurementEditor(config, points = []) {
           ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}</tr></thead>
         ${Array.from(groups.values(), group => `<tbody>${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
+            if (isFabricInspection && column.field === 'conf' && table.columns.some(field => field.field === 'found')) {
+              return `<td>${input(column, fabricInspectionRowConclusion(row)).replace('<input ', '<input readonly ')}</td>`;
+            }
             const value = measurementReport.columnValue(column, row);
             if (table.groupBy && column.field === table.groupBy) {
               return rowIndex === 0 ? `<td rowspan="${group.length}">${column.field === 'param' ? escHtml(value) : input(column, value)}
@@ -5970,6 +6009,8 @@ function renderMeasurementEditor(config, points = []) {
     }
     if (row) {
       const values = readMeasurementRow(row, table, section);
+      const conclusion = row.querySelector('[data-measurement-field="conf"][readonly]');
+      if (isFabricInspection && conclusion) conclusion.value = fabricInspectionRowConclusion(values);
       if (config.martindale && ['found', 'refValue', 'unc', 'tol'].includes(event.target.dataset.measurementField) &&
           values.tol && [values.found, values.refValue].every(value => /^[-+]?\d+(?:[.,]\d+)?$/.test(value))) {
         calculateConformity(row);
