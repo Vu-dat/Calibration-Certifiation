@@ -140,6 +140,7 @@
             outline: none; border-color: var(--teal);
             box-shadow: 0 0 0 4px var(--teal-glow);
         }
+        #cust-search-input::-webkit-search-cancel-button { display: none; }
         #search-clear-btn {
             position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
             background: none; border: none; cursor: pointer;
@@ -765,7 +766,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         <div class="search-bar-wrap">
             <i class="fas fa-search"></i>
-            <input type="text" id="cust-search-input"
+            <input type="search" id="cust-search-input" name="customer-search" value=""
                 placeholder="Tìm theo Tên, Công ty, Điện thoại, Mã KH..."
                 oninput="handleSearch(this.value)" autocomplete="off">
             <button id="search-clear-btn" onclick="clearSearch()" title="Xóa tìm kiếm">
@@ -998,8 +999,10 @@ document.addEventListener("DOMContentLoaded", () => {
             <h4>Xác Thực Quản Trị Viên</h4>
             <p>Nhập mã PIN an toàn để mở quyền chỉnh sửa cơ sở dữ liệu SQL.</p>
             <div class="pwd-input-wrap">
-                <input type="password" id="edit-password-input" maxlength="6" placeholder="••••••"
-                       onkeydown="if(event.key==='Enter') verifyEditPassword()">
+                <template id="edit-password-template">
+                    <input type="password" id="edit-password-input" maxlength="6" placeholder="••••••"
+                           autocomplete="new-password" onkeydown="if(event.key==='Enter') verifyEditPassword()">
+                </template>
             </div>
             <div id="pwd-error"></div>
             <div class="pwd-actions">
@@ -1147,6 +1150,7 @@ let pendingDeleteLabel  = '';
    BOOTSTRAP
 ────────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('cust-search-input').value = '';
     loadCustomers();        // ─── Scroll Reveal for stat cards ───
         const revealObserver = new IntersectionObserver((entries) => {
             entries.forEach(entry => {
@@ -1743,6 +1747,10 @@ function closeAddModal() {
 }
 
 function openPwdModal() {
+    const template = document.getElementById('edit-password-template');
+    if (!document.getElementById('edit-password-input')) {
+        template.after(template.content.cloneNode(true));
+    }
     const input = document.getElementById('edit-password-input');
     const err   = document.getElementById('pwd-error');
     if (input) { input.value = ''; }
@@ -1752,6 +1760,7 @@ function openPwdModal() {
 }
 function closePwdModal() {
     document.getElementById('password-modal').classList.remove('active');
+    document.getElementById('edit-password-input')?.remove();
 }
 
 function verifyEditPassword() {

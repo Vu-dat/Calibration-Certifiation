@@ -3469,25 +3469,33 @@ async function restoreCalibrateMethodFromProcedure() {
   }
 }
 
-function openCalibrationForRow(btn) {
+function openCalibrationForRow(btn, preview = false) {
     const tr = btn.closest('tr');
     // Ưu tiên equipmentName (tên mẫu thiết bị, là khóa duy nhất), fallback về equipmentId
     const equipmentName = tr?.dataset?.equipmentName || tr?.dataset?.equipmentId || tr?.querySelector('.device-search-input')?.value || '';
     if (!equipmentName) {
-        showToast('Vui lòng chọn thiết bị trước khi hiệu chuẩn!', 'warning');
+        showToast(preview ? 'Vui lòng chọn thiết bị trước khi xem bản in!' : 'Vui lòng chọn thiết bị trước khi hiệu chuẩn!', 'warning');
         return;
     }
-    openCalibrationWorkspace(equipmentName);
+    const icon = btn.querySelector('i');
+    const iconClass = icon?.className;
+    if (icon) icon.className = 'fa-solid fa-spinner fa-spin';
+    btn.disabled = true;
+    btn.setAttribute('aria-busy', 'true');
+    openCalibrationWorkspace(equipmentName).then(opened => {
+        if (opened && preview) switchToPreview();
+    }).catch(error => {
+        console.error('Lỗi mở biểu mẫu hiệu chuẩn:', error);
+        showToast('Không thể mở biểu mẫu hiệu chuẩn. Vui lòng thử lại.', 'danger');
+    }).finally(() => {
+        if (icon) icon.className = iconClass;
+        btn.disabled = false;
+        btn.removeAttribute('aria-busy');
+    });
 }
 
 function openPrintForRow(btn) {
-    const tr = btn.closest('tr');
-    const equipmentName = tr?.dataset?.equipmentName || tr?.dataset?.equipmentId || tr?.querySelector('.device-search-input')?.value || '';
-    if (!equipmentName) {
-        showToast('Vui lòng chọn thiết bị trước khi xem bản in!', 'warning');
-        return;
-    }
-    openCalibrationWorkspace(equipmentName).then(switchToPreview);
+    openCalibrationForRow(btn, true);
 }
 
 async function deleteMachineFromRow(btn) {
@@ -3550,58 +3558,42 @@ function backToProjectDetail(fromPopState = false) {
   }
 }
 
-async function openCalibrationWorkspace(equipmentNameFromRow = null, fromPopState = false) {
-  document.getElementById('project-detail-view').style.display='none';
-  document.getElementById('calibration-editor-view').style.display='block';
-  document.getElementById('editor-view').style.display='block';
-  document.getElementById('preview-view').style.display='none';
-  document.getElementById('ws-title-crumb').textContent=currentProjectId;
+let calibrationOpenRequest = 0;
 
-  // Cập nhật browser history để khi bấm Back "<-" trên Chrome sẽ quay lại project detail
-  if (!fromPopState) {
-    history.pushState({ 
-      view: 'workspace', 
-      projectId: currentProjectId, 
-      equipmentName: window._currentWorkingEquipment || equipmentNameFromRow 
-    }, '', '#workspace');
+async function openCalibrationWorkspace(equipmentNameFromRow) {
+  const request = ++calibrationOpenRequest;
+  const projectId = currentProjectId;
+  const startUrl = location.href;
+  const certNo = projectId.replace('PRJ-', '');
+  let equipmentName = resolveEquipmentName(equipmentNameFromRow);
+  if (!equipmentName) {
+    await syncEquipmentDBFromAPI(true);
+    equipmentName = resolveEquipmentName(equipmentNameFromRow);
+  }
+  equipmentName ||= equipmentNameFromRow;
+
+  const [savedCalibration] = await Promise.all([
+    fetchExistingCalibration(certNo, equipmentName),
+    fetchLiveStandards()
+  ]);
+  if (request !== calibrationOpenRequest || currentProjectId !== projectId || location.href !== startUrl) {
+    return false;
   }
 
-  const certNo = currentProjectId.replace('PRJ-', '');
+  currentActiveCertNo = certNo;
+  window._currentWorkingEquipment = equipmentName;
   document.getElementById('f-certno').value = certNo;
-
-  // Nạp danh mục chuẩn trước khi điền cấu hình mẫu.
-  await fetchLiveStandards();
-
-  // Lưu tên thiết bị đang hiệu chuẩn (giải mã từ equipmentNameFromRow: có thể là ID hoặc NAME)
-  window._currentWorkingEquipment = resolveEquipmentName(equipmentNameFromRow) || equipmentNameFromRow || '';
-
-  // Bước 1: Load template thiết bị nếu equipmentNameFromRow hợp lệ
-  let templateLoaded = false;
-  if (equipmentNameFromRow) {
-      let eqName = resolveEquipmentName(equipmentNameFromRow);
-      if (!eqName) {
-          await syncEquipmentDBFromAPI(true);
-          eqName = resolveEquipmentName(equipmentNameFromRow);
-      }
-      if (eqName && MockDatabaseEquipment[eqName]) {
-          selectEquipmentTemplate(eqName);
-          templateLoaded = true;
-          window._currentWorkingEquipment = eqName;
-          showToast(`Đã tải cấu hình mẫu cho: ${eqName}`);
-      } else {
-          console.warn("openCalibrationWorkspace: MockDatabaseEquipment không có entry cho", equipmentNameFromRow);
-          showToast("Không tìm thấy mẫu bảng đo cho thiết bị này – vui lòng chọn thủ công", "info");
-      }
-  }
-
-  // Bước 2: Load dữ liệu đã lưu từ Database (ghi đè lên template nếu có)
-  const hasData = await loadExistingCalibration(certNo, window._currentWorkingEquipment);
-  
+  const hasData = Boolean(savedCalibration);
   if (hasData) {
-      showToast("Đã khôi phục dữ liệu đã lưu từ Database SQL.");
+    populateCalibrationForm(savedCalibration);
+  } else if (MockDatabaseEquipment[equipmentName]) {
+    selectEquipmentTemplate(equipmentName);
+  } else {
+    resetWorkspaceForm();
+    document.getElementById('f-certno').value = certNo;
+    showToast("Không tìm thấy mẫu bảng đo cho thiết bị này – vui lòng chọn thủ công", "info");
   }
 
-  // Bước 3: Đảm bảo tất cả thông tin thiết bị đúng (không bị ghi đè từ CERTIFICATES)
   const resolvedName = window._currentWorkingEquipment;
   if (resolvedName && MockDatabaseEquipment[resolvedName]) {
       const eq = MockDatabaseEquipment[resolvedName];
@@ -3612,13 +3604,6 @@ async function openCalibrationWorkspace(equipmentNameFromRow = null, fromPopStat
       }
       if (eq.instEn && (!enInput.value || enInput.value.trim() === '' || enInput.value === eq.nameVi)) {
           enInput.value = eq.instEn;
-      }
-
-      // Kiểm tra bảng kết quả đo: Nếu bảng trống (chưa có điểm đo nào hoặc chỉ có thông báo rỗng)
-      const calRows = document.querySelectorAll('#calibration-table-body tr:not(.cal-empty-state)');
-      if (!hasData && calRows.length === 0 && Array.isArray(eq.formPoints) && eq.formPoints.length > 0) {
-          console.log("Truy xuất bảng kết quả đo từ Database Equipment:", resolvedName);
-          selectEquipmentTemplate(resolvedName);
       }
 
       if (!hasData) {
@@ -3637,7 +3622,6 @@ async function openCalibrationWorkspace(equipmentNameFromRow = null, fromPopStat
               setSpecTableFromData(eq.specRange || '', eq.specResolution || '', eq.procedure || '', eq.refStandard || '');
           }
           if (eq.nextDue) document.getElementById('f-recaldate').value = eq.nextDue;
-          selectEquipmentTemplate(resolvedName);
       }
   }
 
@@ -3646,6 +3630,13 @@ async function openCalibrationWorkspace(equipmentNameFromRow = null, fromPopStat
     applyCustomerToWorkspace(window._selectedCustomer);
   }
 
+  document.getElementById('project-detail-view').style.display = 'none';
+  document.getElementById('calibration-editor-view').style.display = 'block';
+  document.getElementById('editor-view').style.display = 'block';
+  document.getElementById('preview-view').style.display = 'none';
+  document.getElementById('ws-title-crumb').textContent = projectId;
+  history.pushState({ view: 'workspace', projectId, equipmentName }, '', '#workspace');
+
   renderStandardsForm();
   renderResultsForm();
   updateRowCount();
@@ -3653,6 +3644,7 @@ async function openCalibrationWorkspace(equipmentNameFromRow = null, fromPopStat
   checkAndToggleBalanceWorkspace();
   setTimeout(prewarmPdfPreview, 300);
   window.scrollTo(0,0);
+  return true;
 }
 
 /* ====== EQUIPMENT SEARCH (INSTANT LOCAL 0ms + BACKGROUND FALLBACK) ====== */
@@ -7635,27 +7627,16 @@ function populateCalibrationForm(result) {
     return true;
 }
 
-async function loadExistingCalibration(projectId, equipmentName) {
-    currentActiveCertNo = projectId;
-    currentProjectId = projectId;
-
-    // TỨC THÌ (0ms): Khôi phục ngay từ bộ nhớ LocalStorage nếu có
+async function fetchExistingCalibration(projectId, equipmentName) {
     const calCacheKey = `lm_cal_${projectId}_${equipmentName || ''}`;
     const cachedCal = (typeof cacheGet === 'function') ? cacheGet(calCacheKey) : null;
-    let populatedFromCache = false;
-    if (cachedCal && cachedCal.hasSavedData) {
-        populateCalibrationForm(cachedCal);
-        populatedFromCache = true;
-    }
+    const fallback = cachedCal?.hasSavedData ? cachedCal : null;
 
     try {
         const eqParam = equipmentName ? `?equipment_name=${encodeURIComponent(equipmentName)}` : '';
         const response = await fetch(`${API_BASE_URL}/api/calibration/${projectId}${eqParam}`);
 
-        if (response.status === 404) {
-            if (!populatedFromCache && !window._currentWorkingEquipment) resetWorkspaceForm();
-            return populatedFromCache; 
-        }
+        if (response.status === 404) return fallback;
 
         if (!response.ok) throw new Error("Lỗi kết nối API lấy dữ liệu hiệu chuẩn");
 
@@ -7665,18 +7646,15 @@ async function loadExistingCalibration(projectId, equipmentName) {
         if (hasSavedData) {
             result.hasSavedData = true;
             if (typeof cacheSet === 'function') cacheSet(calCacheKey, result, 300000);
-            populateCalibrationForm(result);
-            return true; 
+            return result;
         }
 
-        if (!populatedFromCache && !window._currentWorkingEquipment) {
-            resetWorkspaceForm();
-        }
-        return populatedFromCache;
+        return fallback;
 
     } catch (error) {
         console.error("Lỗi kiểm tra lịch sử hiệu chuẩn:", error);
-        return populatedFromCache;
+        if (fallback) return fallback;
+        throw error;
     }
 }
 
