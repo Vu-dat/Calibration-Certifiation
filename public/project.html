@@ -2470,13 +2470,24 @@ function fabricInspectionConclusion(found, uncertainty, reference, tolerance) {
   const rawTolerance = String(tolerance).trim();
   if (rawTolerance === '--') return 'D';
 
-  const toleranceValue = rawTolerance.replace(/^(?:±|\+\s*\/\s*-|\+\s*-)/, '').trim().replace(',', '.');
+  const minimumThreshold = rawTolerance.startsWith('≥') || rawTolerance.startsWith('>=');
+  const toleranceValue = rawTolerance.replace(/^(?:≥|>=|±|\+\s*\/\s*-|\+\s*-)/, '').trim().replace(',', '.');
   if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(toleranceValue)) return '';
-  const limit = Math.abs(Number(toleranceValue));
-  if (![found, uncertainty, reference, limit].every(Number.isFinite)) return '';
+  const toleranceNumber = Number(toleranceValue);
+  if (![found, uncertainty, toleranceNumber].every(Number.isFinite)) return '';
 
-  const error = Math.abs(reference - found);
   const uncertaintyMagnitude = Math.abs(uncertainty);
+  if (minimumThreshold) {
+    const margin = found - toleranceNumber;
+    const rounding = Number.EPSILON * 4 * Math.max(Math.abs(found), uncertaintyMagnitude, Math.abs(toleranceNumber));
+    if (margin - uncertaintyMagnitude >= -rounding) return 'A';
+    if (margin + uncertaintyMagnitude < -rounding) return 'B';
+    return 'C';
+  }
+
+  if (!Number.isFinite(reference)) return '';
+  const limit = Math.abs(toleranceNumber);
+  const error = Math.abs(reference - found);
   const rounding = Number.EPSILON * 4 * Math.max(Math.abs(reference), Math.abs(found), uncertaintyMagnitude, limit);
   if (error + uncertaintyMagnitude <= limit + rounding) return 'A';
   if (error - uncertaintyMagnitude > limit + rounding) return 'B';
@@ -2490,11 +2501,18 @@ function isFabricInspectionEquipment() {
     || /^(Fabric Inspection Machine|Máy kiểm vải)$/i.test(workingEquipment.trim());
 }
 
-function fabricInspectionRowConclusion(row) {
+function fabricInspectionRowConclusion(row, table) {
   const number = value => {
     const text = String(value ?? '').trim().replace(',', '.');
     return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
   };
+  if (table.standard === 'LAB-LIGHT.01' && !table.columns.some(column => column.field === 'found')) {
+    // The light-source table stores the measured value under refValue.
+    const catalog = MockDatabaseEquipment.Lightbox?.reportProfile?.catalog;
+    const source = String(row.point ?? '').trim().toUpperCase();
+    const nominal = catalog?.entries[catalog.aliases?.[source] || source]?.[0];
+    return fabricInspectionConclusion(number(row.refValue), number(row.unc), number(nominal), row.tol ?? '');
+  }
   return fabricInspectionConclusion(number(row.found), number(row.unc), number(row.refValue), row.tol ?? '');
 }
 
@@ -5957,8 +5975,8 @@ function renderMeasurementEditor(config, points = []) {
           ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}</tr></thead>
         ${Array.from(groups.values(), group => `<tbody>${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
-            if (isFabricInspection && column.field === 'conf' && table.columns.some(field => field.field === 'found')) {
-              return `<td>${input(column, fabricInspectionRowConclusion(row)).replace('<input ', '<input readonly ')}</td>`;
+            if (isFabricInspection && column.field === 'conf') {
+              return `<td>${input(column, fabricInspectionRowConclusion(row, table)).replace('<input ', '<input readonly ')}</td>`;
             }
             const value = measurementReport.columnValue(column, row);
             if (table.groupBy && column.field === table.groupBy) {
@@ -6009,8 +6027,17 @@ function renderMeasurementEditor(config, points = []) {
     }
     if (row) {
       const values = readMeasurementRow(row, table, section);
-      const conclusion = row.querySelector('[data-measurement-field="conf"][readonly]');
-      if (isFabricInspection && conclusion) conclusion.value = fabricInspectionRowConclusion(values);
+      if (isFabricInspection) {
+        // A light-source name is shared by every measurement row in its group.
+        const affectedRows = table.groupBy && event.target.dataset.measurementField === table.groupBy
+          ? row.parentElement.querySelectorAll('[data-measurement-row]') : [row];
+        for (const affectedRow of affectedRows) {
+          const conclusion = affectedRow.querySelector('[data-measurement-field="conf"][readonly]');
+          if (conclusion) conclusion.value = fabricInspectionRowConclusion(
+            affectedRow === row ? values : readMeasurementRow(affectedRow, table, section), table
+          );
+        }
+      }
       if (config.martindale && ['found', 'refValue', 'unc', 'tol'].includes(event.target.dataset.measurementField) &&
           values.tol && [values.found, values.refValue].every(value => /^[-+]?\d+(?:[.,]\d+)?$/.test(value))) {
         calculateConformity(row);
