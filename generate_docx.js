@@ -1662,7 +1662,7 @@ async function main(opts) {
 
         const firstPageFooter = createFooter([
             createSignatureTable(cert, signatureWidths(tpl?.NAME, ...names)),
-            para('', { spacing: { before: 0, after: 0, line: 400, lineRule: 'exact' } })
+            para('', { spacing: { before: 0, after: 0, line: 160, lineRule: 'exact' } })
         ]);
 
         // Reset global font size to default 10pt for Table 2 and subsequent tables
