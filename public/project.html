@@ -610,6 +610,13 @@
       outline: 1px solid var(--primary);
       outline-offset: -1px;
     }
+
+    .martindale-top-left th,
+    .martindale-top-left td,
+    .martindale-top-left .martindale-value {
+      text-align: left;
+      vertical-align: top;
+    }
     
     /* Row style upgrades */
     #calibration-table-body tr {
@@ -1015,7 +1022,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=4"></script>
-    <script src="./measurement_report.js?v=9"></script>
+    <script src="./measurement_report.js?v=13"></script>
     <link rel="stylesheet" href="design.css">
 </head>
 <body>
@@ -2170,7 +2177,8 @@ function applyEquipmentCache(templates) {
     const isJis = t.NAME === 'JIS Rubbing Tester';
     const points = Array.isArray(t.formPoints) ? t.formPoints : [];
     const martindaleName = /^Martindale - [369]$/i.test(t.NAME) ? t.NAME : '';
-    const englishName = isJis ? t.NAME : martindaleName || (t.NAME_EN || t.name_en || '').trim() || (function() {
+    const martindale9 = measurementReport.isMartindale9(t.NAME) ? measurementReport.martindale9 : null;
+    const englishName = isJis ? t.NAME : martindale9?.nameEn || martindaleName || (t.NAME_EN || t.name_en || '').trim() || (function() {
       const name = t.NAME.replace(/^\d+\.\d*\s*/, '').trim();
       if (name === 'Auto Crocking Meter') return 'Auto Crocking Meter';
       if (name === 'Manual Crocking Meter' || name === 'ref_crocking' || name === 'Crocking meter') return 'Crocking meter';
@@ -2210,7 +2218,7 @@ function applyEquipmentCache(templates) {
       model: t.MODEL || '',
       instEn: englishName,
       nameEn: englishName,
-      nameVi: martindaleName || (isJis && jis ? jis.nameVi : t.NAME === 'Auto Crocking Meter'
+      nameVi: martindale9?.nameVi || martindaleName || (isJis && jis ? jis.nameVi : t.NAME === 'Auto Crocking Meter'
         ? (/tự động|tu dong/i.test(t.NAME_VI || '') ? t.NAME_VI : `${t.NAME_VI || 'Máy thử bền màu ma sát'} – Tự động`)
         : (t.NAME_VI || '')),
       equipmentId: t.EQUIPMENT_ID || '',
@@ -2221,7 +2229,7 @@ function applyEquipmentCache(templates) {
       reportProfile: measurementReport.profile(t.REPORT_PROFILE ?? t.report_profile),
       procedure: t.PROCEDURE || t.procedure || '',
       refStandard: t.REF_STANDARD || t.ref_standard || '',
-      specRange: normalizeWorkspaceSpecRange(t.SPEC_RANGE || t.spec_range),
+      specRange: martindale9?.specRange || normalizeWorkspaceSpecRange(t.SPEC_RANGE || t.spec_range),
       specResolution: t.SPEC_RESOLUTION || t.spec_resolution || '',
       nextDue: t.NEXT_DUE || t.next_due || '',
       formPoints: groupTemplatePointsToFormPoints(isJis ? measurementReport.withJisHammer?.(points) ?? points : points)
@@ -5958,7 +5966,7 @@ function renderMeasurementEditor(config, points = []) {
     const headerHeight = table.heights ? ` style="height:${table.heights[0] / 20}pt"` : '';
     return `<div data-measurement-table="${index}"${config.martindale ? ' class="martindale-results"' : ''}
       style="margin-bottom:16px;${sourceWidth ? `width:${sourceWidth / 20}pt;` : ''}">
-      ${table.heading ? `<h4>${escHtml(table.heading).replace(/\n/g, '<br>')}</h4>` : ''}
+      ${table.heading ? `<h4>${printLabelHtml(table.heading)}</h4>` : ''}
       ${choice ? select('choice', choice.label, choice.options, rows[0]?.[choice.field]) : ''}
       ${scale ? select('scale', scale.label, scale.options, scaleMax) : ''}
       ${annotations ? `<div class="field-row">${annotations.labels.map((label, i) => `<div class="field">
@@ -5970,7 +5978,7 @@ function renderMeasurementEditor(config, points = []) {
         <label for="measurement-unit-${index}">${escHtml(table.unit.label)}</label>
         <input id="measurement-unit-${index}" data-measurement-unit value="${escHtml(table.unitValue)}" maxlength="12">
       </div>` : ''}
-      <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}"><table>
+      <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}${table.topLeft ? ' martindale-top-left' : ''}"><table>
         ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
           ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}</tr></thead>
         ${Array.from(groups.values(), group => `<tbody>${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
@@ -6642,7 +6650,8 @@ function renderMeasurementPrintTable(table) {
     `<img src="img/${file}" alt="Hình Lissajous" style="width:${width / 20}pt;height:${height / 20}pt">`).join('')}</div>`).join('');
   if (!table.headers) return figures;
   const width = table.widths ? table.widths.reduce((sum, value) => sum + value, 0) / 20 + 'pt' : '100%';
-  const cellStyle = table.heights ? 'padding:0 3pt;font-size:9pt;line-height:1.15;' : '';
+  const cellStyle = (table.heights ? 'padding:0 3pt;font-size:9pt;line-height:1.15;' : '') +
+    (table.topLeft ? 'text-align:left;vertical-align:top;' : '');
   const headingStyle = table.heights ? `display:block;min-height:${table.headingHeight}pt;font-size:9pt;`
     : `display:block;margin-bottom:${measurementReport.tableHeadingGap}pt;`;
   const headingHtml = table.headingGaps ? table.heading.split('\n').map((line, index) =>
@@ -6789,10 +6798,12 @@ function buildPrintTemplateHtml() {
   if (measurementPages) {
     measurementPages.forEach((page, index) => {
       const tables = page.tables.map(renderMeasurementPrintTable).join('');
+      const titleGap = index === 0 && martindaleTables?.[0]?.topLeft
+        ? `<div aria-hidden="true" style="height:${measurementReport.martindale9.resultsTitleGap}pt"></div>` : '';
       const rawTables = page.rawTables ? buildOvenRawHtml(page.rawTables, page.includeDiagram) : '';
       html += `<div class="cert-page cert-page-results">
         ${buildCertHeaderHtml(certNo, calDate)}
-        ${tables ? '<div class="cert-sec16-title">16. Kết quả / <i>Results:</i></div>' + tables : ''}
+        ${tables ? '<div class="cert-sec16-title">16. Kết quả / <i>Results:</i></div>' + titleGap + tables : ''}
         ${rawTables}
         ${index === measurementPages.length - 1 ? buildSection17Html(hasMCMark) : ''}
         <div class="cert-footer">
@@ -7626,14 +7637,16 @@ function populateCalibrationForm(result) {
 
     const isJis = resolvedName === 'JIS Rubbing Tester' || c.EQUIPMENT_ID === 'EQ-000005';
     const martindaleName = /^Martindale - [369]$/i.test(resolvedName) ? resolvedName : '';
-    setVal('f-inst-vi',   martindaleName || (isJis ? measurementReport.jis?.nameVi : '') || c.INSTRUMENT_NAME || eq?.nameVi || '');
+    const martindale9 = [resolvedName, c.INSTRUMENT_NAME_EN, c.INSTRUMENT_NAME].some(measurementReport.isMartindale9)
+        ? measurementReport.martindale9 : null;
+    setVal('f-inst-vi',   martindale9?.nameVi || martindaleName || (isJis ? measurementReport.jis?.nameVi : '') || c.INSTRUMENT_NAME || eq?.nameVi || '');
     
     // Đảm bảo Tên tiếng Anh chuẩn xác theo Database Equipment nếu chưa có hoặc đang bị lưu tiếng Việt
     let instEnVal = c.INSTRUMENT_NAME_EN;
     if (!instEnVal || instEnVal.trim() === '' || instEnVal === c.INSTRUMENT_NAME) {
         instEnVal = eq ? (eq.instEn || eq.nameEn) : '';
     }
-    setVal('f-inst-en',   isJis ? 'JIS Rubbing Tester' : martindaleName || instEnVal);
+    setVal('f-inst-en',   isJis ? 'JIS Rubbing Tester' : martindale9?.nameEn || martindaleName || instEnVal);
 
     setVal('f-mfr',       c.MANUFACTURER || (eq ? eq.manufacturer : ''));
     setVal('f-model',     c.MODEL || (eq ? eq.model : ''));
@@ -7646,8 +7659,8 @@ function populateCalibrationForm(result) {
     setVal('f-caldate',   c.CAL_DATE);
     setVal('f-recaldate', c.RE_CAL_DATE || (eq ? eq.nextDue : ''));
     
-    let specRange = c.SPEC_RANGE || '';
-    let specResolution = c.SPEC_RESOLUTION || '';
+    let specRange = martindale9?.specRange || c.SPEC_RANGE || '';
+    let specResolution = martindale9 ? '' : c.SPEC_RESOLUTION || '';
     if (!specRange.trim() && eq) {
         specRange = eq.specRange || '';
         specResolution = eq.specResolution || '';
@@ -8002,7 +8015,12 @@ function renderRefEqControl(parameterName = '', value = '') {
     return isTemperatureParameter(parameterName) ? renderClockSelect(value) : renderRefEqCell(value);
 }
 
-function positionRefEqSuggestions(input, box) {
+const suggestionAnchors = new WeakMap();
+
+function positionRefEqSuggestions(input, box, revealSpace = true) {
+    if (revealSpace && window.innerHeight - input.getBoundingClientRect().bottom < 120) {
+        input.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
     const rect = input.getBoundingClientRect();
     const viewportPadding = 12;
     // Dynamic width: min 280px, max viewport minus padding
@@ -8016,24 +8034,14 @@ function positionRefEqSuggestions(input, box) {
     }
     if (left < viewportPadding) left = viewportPadding;
 
-    // Auto-position: show below if room, otherwise show above (Google-style)
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const spaceAbove = rect.top;
-    const estHeight = 240;
-
+    suggestionAnchors.set(box, input);
     box.style.position = "fixed";
     box.style.width = width + "px";
     box.style.left = left + "px";
     box.style.right = "auto";
-    box.style.maxHeight = "320px";
-
-    if (spaceBelow >= estHeight + 8 || spaceBelow > spaceAbove) {
-        box.style.top = (rect.bottom + 4) + "px";
-        box.style.bottom = "auto";
-    } else {
-        box.style.top = "auto";
-        box.style.bottom = (window.innerHeight - rect.top + 4) + "px";
-    }
+    box.style.top = (rect.bottom + 4) + "px";
+    box.style.bottom = "auto";
+    box.style.maxHeight = Math.max(0, Math.min(320, window.innerHeight - rect.bottom - 12)) + "px";
 }
 
 function checkParamForRefEq(input) {
@@ -8056,11 +8064,20 @@ document.addEventListener('click', function(e) {
   }
 });
 
-window.addEventListener('scroll', function() {
-  if (standardRowDropdown && standardRowDropdown.style.display !== 'none') {
-    standardRowDropdown.style.display = 'none';
+function updateFloatingEquipmentSuggestions() {
+  for (const box of [standardRowDropdown, refEqDropdown]) {
+    if (box?.style.display !== 'block') continue;
+    const input = suggestionAnchors.get(box);
+    const rect = input?.getBoundingClientRect();
+    if (input?.isConnected && rect.top >= 0 && rect.bottom < window.innerHeight - 12) {
+      positionRefEqSuggestions(input, box, false);
+    } else {
+      box.style.display = 'none';
+    }
   }
-}, true);
+}
+window.addEventListener('scroll', updateFloatingEquipmentSuggestions, true);
+window.addEventListener('resize', updateFloatingEquipmentSuggestions);
 
 /* ====== EVENT DELEGATION: Ref. Equipment Search ====== */
 document.addEventListener('input', function(e) {

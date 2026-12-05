@@ -1191,6 +1191,14 @@ textarea {
   margin-top: 14mm;
   page-break-inside: avoid;
 }
+.cert-page-1 .cert-sign {
+  margin-top: auto;
+  padding-top: 6mm;
+}
+.cert-page-1 .cert-sign + .cert-footer {
+  margin-top: 7mm;
+}
+.cert-sign-col { flex: 1; text-align: center; }
 .cert-sign-title { font-size: 11pt; font-weight: 700; }
 .cert-sign-en { font-size: 9pt; font-style: italic; margin-top: 1mm; }
 .cert-sign-name { margin-top: 38mm; font-size: 11pt; font-weight: 700; }

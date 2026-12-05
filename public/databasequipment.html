@@ -239,11 +239,12 @@
         position: fixed; background: var(--surface);
         border: 1px solid var(--border); border-radius: 12px;
         box-shadow: 0 12px 40px rgba(0,0,0,0.15); z-index: 99999;
-        max-height: 260px; overflow-y: auto; display: none;
-        min-width: 360px; max-width: min(620px, calc(100vw - 32px));
+        box-sizing: border-box;
+        max-height: 260px; overflow-y: auto; overscroll-behavior: contain; display: none;
         text-align: left;
     }
     .std-dropdown.open { display: block; }
+    .std-dropdown[data-placement="above"] { transform: translateY(-100%); }
     .std-dropdown-item {
         padding: 10px 14px; cursor: pointer; font-size: 13px;
         display: flex; align-items: center; gap: 8px;
@@ -415,9 +416,10 @@
     }
     </style>
     <script src="/auth.js"></script>
+    <script src="./measurement_report.js?v=13"></script>
     <link rel="stylesheet" href="design.css">
 </head>
-<body class="anim-page-in equipment-templates-page">
+<body class="equipment-templates-page">
 
 <style>
 @media (max-width: 900px) {
@@ -427,7 +429,6 @@
   .db-table { min-width: 600px; }
   .db-table-wrap { overflow-x: auto; }
   .db-admin-grid { grid-template-columns: 1fr; }
-  .std-dropdown { min-width: 280px !important; max-width: calc(100vw - 32px) !important; }
   .modal-content { max-width: 96vw !important; padding: 20px; }
   #edit-view .btn-add-row-group { flex-direction: column; }
   #edit-view .btn-add-row-group .btn-add-row { 
@@ -1083,7 +1084,8 @@ function swrFetch(key, fetcher, ttlMs) {
 
         const dropdown = document.createElement('div');
         dropdown.className = 'std-dropdown';
-        dropdown._stdWrapper = wrapper; 
+        dropdown._stdWrapper = wrapper;
+        dropdown._stdInput = input;
 
         wrapper.appendChild(input);
         wrapper.appendChild(dropdown);
@@ -1122,7 +1124,7 @@ function swrFetch(key, fetcher, ttlMs) {
                 try {
                     await renderDropdown(input, dropdown, q, abortController.signal);
                     if (!abortController.signal.aborted) {
-                        openDropdown(input, dropdown);
+                        if (input.value.trim() === q) openDropdown(input, dropdown);
                     }
                 } catch (e) {
                     if (e.name !== 'AbortError') {
@@ -1150,13 +1152,6 @@ function swrFetch(key, fetcher, ttlMs) {
                 e.preventDefault();
                 if (idx >= 0) items[idx].click();
             } else if (e.key === 'Escape') {
-                closeDropdown(dropdown);
-            }
-        });
-
-        // ── Đóng dropdown khi click ra ngoài ──
-        document.addEventListener('click', (e) => {
-            if (!wrapper.contains(e.target) && dropdown.classList.contains('open')) {
                 closeDropdown(dropdown);
             }
         });
@@ -1200,7 +1195,6 @@ function swrFetch(key, fetcher, ttlMs) {
     async function renderDropdown(input, dropdown, query, signal) {
         const q = (query || '').trim();
         dropdown.innerHTML = '<div class="std-dropdown-empty" style="padding:10px;text-align:center;color:#a0aec0;">⏳ Đang tìm...</div>';
-        dropdown.classList.add('open');
         
         try {
             if (!clockEquipmentList.length) await loadClockEquipmentForSearch();
@@ -1275,27 +1269,69 @@ function swrFetch(key, fetcher, ttlMs) {
     }
 
     function openDropdown(input, dropdown) {
-        // Đóng dropdown cũ nếu có
+        if (!input.isConnected || document.activeElement !== input) return;
         if (activeDropdown && activeDropdown !== dropdown) closeDropdown(activeDropdown);
         activeDropdown = dropdown;
+        if (dropdown.parentNode !== document.body) document.body.appendChild(dropdown);
+        dropdown.classList.add('open');
+        positionStdDropdown();
+    }
 
-        // Đặt vị trí dropdown theo vị trí ô input (fixed-position để thoát overflow table)
+    function positionStdDropdown() {
+        const dropdown = activeDropdown;
+        if (!dropdown) return;
+        const input = dropdown._stdInput;
+        if (!input.isConnected) {
+            closeDropdown(dropdown);
+            return;
+        }
+        const viewport = window.visualViewport;
         const rect = input.getBoundingClientRect();
         const viewportPadding = 16;
-        const width = Math.min(Math.max(rect.width, 520), window.innerWidth - viewportPadding * 2);
-        let left = rect.left;
-        if (left + width > window.innerWidth - viewportPadding) {
-            left = window.innerWidth - viewportPadding - width;
+        const viewportLeft = viewport?.offsetLeft ?? 0;
+        const viewportTop = viewport?.offsetTop ?? 0;
+        const viewportWidth = viewport?.width ?? window.innerWidth;
+        const viewportBottom = viewportTop + (viewport?.height ?? window.innerHeight);
+        const tableBounds = input.closest('#calibration-table')?.parentElement.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0 ||
+            rect.bottom <= Math.max(viewportTop, tableBounds?.top ?? viewportTop) ||
+            rect.top >= Math.min(viewportBottom, tableBounds?.bottom ?? viewportBottom) ||
+            rect.right <= Math.max(viewportLeft, tableBounds?.left ?? viewportLeft) ||
+            rect.left >= Math.min(viewportLeft + viewportWidth, tableBounds?.right ?? viewportLeft + viewportWidth)) {
+            closeDropdown(dropdown);
+            return;
         }
-        if (left < viewportPadding) left = viewportPadding;
 
-        dropdown.style.top    = (rect.bottom + 4) + 'px';
-        dropdown.style.left   = left + 'px';
-        dropdown.style.width  = width + 'px';
-        dropdown.classList.add('open');
-        // Đưa vào body để thoát stacking context của table
-        document.body.appendChild(dropdown);
+        const spaceBelow = viewportBottom - rect.bottom;
+        const spaceAbove = rect.top - viewportTop;
+        const above = spaceBelow < 220 && spaceAbove > spaceBelow;
+        const top = above ? rect.top - 4 : rect.bottom + 4;
+        const height = Math.max(0, Math.min(260, (above ? spaceAbove : spaceBelow) - 12));
+        const width = Math.max(0, Math.min(Math.max(rect.width, 520), viewportWidth - viewportPadding * 2));
+        const left = Math.max(viewportLeft + viewportPadding,
+            Math.min(rect.left, viewportLeft + viewportWidth - viewportPadding - width));
+
+        dropdown.style.top = top + 'px';
+        dropdown.style.left = left + 'px';
+        dropdown.style.width = width + 'px';
+        dropdown.style.maxHeight = height + 'px';
+        dropdown.dataset.placement = above ? 'above' : 'below';
     }
+
+    let stdDropdownFrame = null;
+    function scheduleStdDropdownPosition(event) {
+        if (!activeDropdown || stdDropdownFrame !== null ||
+            (event.target instanceof Node && activeDropdown.contains(event.target))) return;
+        stdDropdownFrame = requestAnimationFrame(() => {
+            stdDropdownFrame = null;
+            positionStdDropdown();
+        });
+    }
+
+    window.addEventListener('scroll', scheduleStdDropdownPosition, true);
+    window.addEventListener('resize', scheduleStdDropdownPosition);
+    window.visualViewport?.addEventListener('scroll', scheduleStdDropdownPosition);
+    window.visualViewport?.addEventListener('resize', scheduleStdDropdownPosition);
 
     function closeDropdown(dropdown) {
         dropdown.classList.remove('open');
@@ -1611,7 +1647,7 @@ async function fetchEquipmentTemplates(searchQuery = '') {
         const points = eq.formPoints || [];
         if (points.length > 0) {
             const dataForTable = points.map(p => ({
-                paramName: p.PARAMETER_NAME || '',
+                paramName: measurementReport.templateParameterName(eq.NAME, p),
                 calPoint: p.CAL_POINT || '',
                 asFound: p.AS_FOUND_VALUE || '',
                 uncertainty: p.UNCERTAINTY || '',
@@ -1728,7 +1764,8 @@ async function fetchEquipmentTemplates(searchQuery = '') {
       while (i < data.length) {
         var paramName = data[i].paramName;
         var j = i;
-        while (j < data.length && data[j].paramName === paramName) j++;
+        while (j < data.length && data[j].paramName === paramName &&
+            (paramName !== measurementReport.lissajousLabel || data[j].refValue === data[i].refValue)) j++;
         var groupSize = j - i;
 
         // Find first non-empty standardEquipment in group

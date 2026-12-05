@@ -12,7 +12,7 @@ const QRCode = require('qrcode');
 // Database connection (centralized) — Postgres via db.js
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
-const { signatureWidths, signatureClearance, signatureTopGap } = require('./signature_layout');
+const { signatureWidths, signatureClearance } = require('./signature_layout');
 const { displayStandardDueDate, excelStandardFields, resolveStoredStandards } = require('./public/standard_report_fields');
 
 // Adapter: SQLite ? → PostgreSQL $1, $2 for backward-compatible queries
@@ -229,10 +229,10 @@ function t1Cell(children, width, colSpan = 1, opts = {}) {
     });
 }
 
-function specificationRows(range, resolution, procedure, reference, accreditedMethods) {
+function specificationRows(range, resolution, procedure, reference, accreditedMethods, wideLabels = false) {
     const showResolution = measurementReport.hasSpecResolution(resolution);
-    const widths = [2132, 1676, 1320, 1257, 2268, 2551];
-    const spans = [2, 1, 2, 2, 4, 4];
+    const widths = wideLabels ? [2132, 2996, 0, 1257, 2268, 2551] : [2132, 1676, 1320, 1257, 2268, 2551];
+    const spans = wideLabels ? [2, 3, 0, 2, 4, 4] : [2, 1, 2, 2, 4, 4];
     const cell = (content, column, extraColumns = 0) => t1Cell(content,
         widths.slice(column, column + extraColumns + 1).reduce((sum, width) => sum + width, 0),
         spans.slice(column, column + extraColumns + 1).reduce((sum, span) => sum + span, 0), {
@@ -406,7 +406,7 @@ const certificatePageWidth = 11907;
 const certificateSideMargin = 720;
 
 function createResultTables(tables, fixedLayout = false) {
-    return tables.flatMap((table, index) => {
+    return tables.flatMap((table, tableIndex) => {
         if (!table.headers) return createResultFigures(table.images, fixedLayout, table.imageGap);
         const contentWidth = certificatePageWidth - 2 * certificateSideMargin;
         const widths = table.widths || table.weights.map(weight => Math.round(weight * contentWidth / 100));
@@ -416,6 +416,8 @@ function createResultTables(tables, fixedLayout = false) {
         const tableWidth = widths.reduce((sum, width) => sum + width, 0);
         const height = value => value ? { value, rule: HeightRule.AT_LEAST } : undefined;
         const fontSize = table.widths ? 10 : 9;
+        const alignment = table.topLeft ? AlignmentType.LEFT : AlignmentType.CENTER;
+        const vAlign = table.topLeft ? 'top' : 'center';
         const cellSpacing = fixedLayout ? { before: 0, after: 0, line: 240, lineRule: 'auto' } : undefined;
         const cellMargins = fixedLayout ? { top: 0, bottom: 0, left: 65, right: 65 } : undefined;
         const rows = [
@@ -423,10 +425,10 @@ function createResultTables(tables, fixedLayout = false) {
                 height: height(table.heights?.[0]),
                 tableHeader: true,
                 children: table.headers.map(([vi, en, unit], col) => t2Cell([
-                    para(vi, { fontSize, bold: true, alignment: AlignmentType.CENTER, keepNext: !!table.widths, spacing: cellSpacing }),
-                    para(en, { fontSize, bold: !!table.widths, italics: true, alignment: AlignmentType.CENTER, keepNext: !!table.widths, spacing: cellSpacing }),
-                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths, alignment: AlignmentType.CENTER, keepNext: !!table.widths, spacing: cellSpacing })] : [])
-                ], widths[col], 1, { keepNext: true, margins: cellMargins }))
+                    para(vi, { fontSize, bold: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
+                    para(en, { fontSize, bold: !!table.widths, italics: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
+                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths, alignment, keepNext: !!table.widths, spacing: cellSpacing })] : [])
+                ], widths[col], 1, { keepNext: true, margins: cellMargins, vAlign }))
             }),
             ...(table.rows.length ? table.rows : [Array(table.headers.length).fill('')]).map((row, index) => new TableRow({
                 cantSplit: fixedLayout,
@@ -436,10 +438,10 @@ function createResultTables(tables, fixedLayout = false) {
                     const verticalMerge = span > 1 ? VerticalMergeType.RESTART : span === 0 ? VerticalMergeType.CONTINUE : undefined;
                     const paragraphs = String(value ?? '').split('\n').map(line => para(
                         table.labelColumns?.includes(col) ? measurementReport.labelRuns(line) : line, {
-                        fontSize, alignment: AlignmentType.CENTER, spacing: cellSpacing,
+                        fontSize, alignment, spacing: cellSpacing,
                         keepNext: Boolean(table.widths) && index < table.rows.length - 1
                     }));
-                    return t2Cell(span ? paragraphs : [], widths[col], 1, { verticalMerge, margins: cellMargins });
+                    return t2Cell(span ? paragraphs : [], widths[col], 1, { verticalMerge, margins: cellMargins, vAlign });
                 })
             }))
         ];
@@ -450,10 +452,11 @@ function createResultTables(tables, fixedLayout = false) {
                 spacing: {
                     ...cellSpacing,
                     ...(table.headingGaps ? { line: line.startsWith('(*') ? 324 : 259, lineRule: 'auto' } : {}),
+                    ...(table.topLeft && tableIndex > 0 && index === 0 ? { before: 240 } : {}),
                     after: (table.headingGaps?.[index] ?? (index === headingLines.length - 1 ? measurementReport.tableHeadingGap : 0)) * 20
                 }
             })) :
-                index ? [para('', { keepNext: true, spacing: { before: 0, after: 0, line: 150 } })] : []),
+                tableIndex ? [para('', { keepNext: true, spacing: { before: 0, after: 0, line: 150 } })] : []),
             new Table({ rows, columnWidths: widths, width: { size: tableWidth, type: WidthType.DXA },
                 layout: fixedLayout ? TableLayoutType.FIXED : undefined, borders: TABLE_BORDER_GRID }),
             ...createResultFigures(table.images, fixedLayout)
@@ -471,7 +474,8 @@ function createSignatureTable(cert, widths) {
         cantSplit: true,
         height: height ? { value: height, rule: HeightRule.AT_LEAST } : undefined,
         children: texts.map((lines, index) => t1Cell(lines.map((text, line) => para(text, {
-            fontSize: 11, bold: true, italics: line === 1, alignment: AlignmentType.CENTER, spacing, keepNext
+            fontSize: 11, bold: true, italics: line === 1,
+            alignment: AlignmentType.CENTER, spacing, keepNext
         })), widths[index]))
     });
     return new Table({
@@ -1166,7 +1170,8 @@ async function main(opts) {
         let tpl = null;
         const names = [eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME];
         const isMartindale = names.some(name => /\bmartindale\b/i.test(name || ''));
-        const numberedName = names.find(name => /^Martindale - [369]$/i.test(name || ''));
+        const numberedName = names.find(name => /^Martindale - [369]$/i.test(name || ''))
+            || (names.some(measurementReport.isMartindale9) ? measurementReport.martindale9.name : undefined);
         if (isMartindale && cert.EQUIPMENT_ID) {
             tpl = await dbGet('SELECT * FROM EQUIPMENT_TEMPLATES WHERE EQUIPMENT_ID = ?', [cert.EQUIPMENT_ID]);
         }
@@ -1292,8 +1297,9 @@ async function main(opts) {
         //  FOOTER
         // ═══════════════════════════════════════════════════════════════
         // Footer (giống file mẫu: bảng 3 cột không border + 1 line ngang bên dưới)
-        const footer = new Footer({
+        const createFooter = (leadingContent = []) => new Footer({
             children: [
+                ...leadingContent,
                 new Paragraph({
                     border: {
                         bottom: {
@@ -1402,9 +1408,12 @@ async function main(opts) {
 
         // Determine instDisplay early for dynamic line estimation
         const martindaleName = /^Martindale - [369]$/i.test(tpl?.NAME || '') ? tpl.NAME : numberedName;
-        let instVi = martindaleName || cert.INSTRUMENT_NAME || (tpl && tpl.NAME_VI) || '–';
+        const martindale9 = measurementReport.isMartindale9(martindaleName) ? measurementReport.martindale9 : null;
+        const bodyCell = (content, width, span, options) => t1Cell(content, width, span,
+            martindale9 ? { ...options, vAlign: 'top' } : options);
+        let instVi = martindale9?.nameVi || martindaleName || cert.INSTRUMENT_NAME || (tpl && tpl.NAME_VI) || '–';
         if (tpl && tpl.NAME === 'Auto Crocking Meter' && !/tự động|tu dong/i.test(instVi)) instVi += ' – Tự động';
-        let instEn = martindaleName || cert.INSTRUMENT_NAME_EN || '';
+        let instEn = martindale9?.nameEn || martindaleName || cert.INSTRUMENT_NAME_EN || '';
         if (!instEn && tpl) {
             instEn = tpl.NAME_EN || tpl.name_en || (tpl.NAME ? tpl.NAME.replace(/^\d+\.\d*\s*/, '').trim() : '');
         }
@@ -1423,7 +1432,7 @@ async function main(opts) {
         const displayInstVi = truncateText(instVi, MAX_INST_LEN);
         const displayInstEn = truncateText(instEn, MAX_INST_LEN);
         const specsTemp = specs;
-        const specRangeText = specsTemp.range || '';
+        const specRangeText = martindale9?.specRange || specsTemp.range || '';
         const procedureText = truncateText(cert.PROCEDURE || '', MAX_PROC_LEN);
         const refStandardText = truncateText(cert.REF_STANDARD || '', MAX_REF_LEN);
 
@@ -1453,11 +1462,11 @@ async function main(opts) {
         t1Rows.push(new TableRow({
             height: { value: 979, rule: HeightRule.AT_LEAST },
             children: [
-                t1Cell([
+                bodyCell([
                     para('1. Khách hàng:', { fontSize: 10 }),
                     para('Customer', { fontSize: 10, italics: true }),
                 ], 2132, 2, { vAlign: 'top' }),
-                t1Cell([
+                bodyCell([
                     para(displayCustomerName, { fontSize: 10, bold: true, alignment: AlignmentType.LEFT }),
                     para(displayCustomerAddress, { fontSize: 10, bold: true, alignment: AlignmentType.LEFT }),
                 ], 9072, 13, { vAlign: 'top' }),
@@ -1468,11 +1477,11 @@ async function main(opts) {
         t1Rows.push(new TableRow({
             height: { value: 695, rule: HeightRule.AT_LEAST },
             children: [
-                t1Cell([
+                bodyCell([
                     para('2. Tên thiết bị:', { fontSize: 10 }),
                     para('Instrument', { fontSize: 10, italics: true }),
                 ], 2132, 2),
-                t1Cell([
+                bodyCell([
                     para(displayInstVi, { fontSize: 10, bold: true }),
                     displayInstEn ? para(displayInstEn, { fontSize: 10, bold: true }) : null,
                 ].filter(Boolean), 9072, 13),
@@ -1483,18 +1492,18 @@ async function main(opts) {
         t1Rows.push(new TableRow({
             height: { value: 558, rule: HeightRule.AT_LEAST },
             children: [
-                t1Cell([
+                bodyCell([
                     para('3. Nhà sản xuất:', { fontSize: 10 }),
                     para('Manufacturer', { fontSize: 10, italics: true }),
                 ], 2132, 2),
-                t1Cell([
+                bodyCell([
                     para(cert.MANUFACTURER || '–', { fontSize: 10 }),
                 ], 4536, 6),
-                t1Cell([
+                bodyCell([
                     para('5. Kiểu:', { fontSize: 10 }),
                     para('Model', { fontSize: 10, italics: true }),
                 ], 1838, 2),
-                t1Cell([
+                bodyCell([
                     para(cert.MODEL || '–', { fontSize: 10 }),
                 ], 2698, 5),
             ]
@@ -1504,33 +1513,33 @@ async function main(opts) {
         t1Rows.push(new TableRow({
             height: { value: 650, rule: HeightRule.AT_LEAST },
             children: [
-                t1Cell([
+                bodyCell([
                     para('4. Mã quản lý ID', { fontSize: 10 }),
                 ], 2132, 2),
-                t1Cell([
+                bodyCell([
                     para(cert.EQUIPMENT_ID || '–', { fontSize: 10 }),
                 ], 4536, 6),
-                t1Cell([
+                bodyCell([
                     para('6. Số sản xuất:', { fontSize: 10 }),
                     para('Serial No.', { fontSize: 10, italics: true }),
                 ], 1838, 2),
-                t1Cell([
+                bodyCell([
                     para(cert.SERIAL_NUMBER || '–', { fontSize: 10 }),
                 ], 2698, 5),
             ]
         }));
 
-        t1Rows.push(...specificationRows(specRangeText, specs.resolution, displayProcedure, displayRefStandard, accMethods));
+        t1Rows.push(...specificationRows(specRangeText, martindale9 ? '' : specs.resolution, displayProcedure, displayRefStandard, accMethods, Boolean(martindale9)));
 
         // Row 7: Place of Performance
         t1Rows.push(new TableRow({
             height: { value: 1033, rule: HeightRule.AT_LEAST },
             children: [
-                t1Cell([
+                bodyCell([
                     para('11. Nơi thực hiện:', { fontSize: 10 }),
                     para('Place of Performance', { fontSize: 10, italics: true }),
                 ], 2132, 2),
-                t1Cell([
+                bodyCell([
                     para(displayCustomerName, { fontSize: 10, bold: true }),
                     para(displayCustomerAddress, { fontSize: 10, bold: true }),
                 ], 9072, 13),
@@ -1541,18 +1550,18 @@ async function main(opts) {
         t1Rows.push(new TableRow({
             height: { value: 450, rule: HeightRule.AT_LEAST },
             children: [
-                t1Cell([
+                bodyCell([
                     para('12. Ngày thực hiện:', { fontSize: 10 }),
                     para('Date of performance', { fontSize: 10, italics: true }),
                 ], 2132, 2),
-                t1Cell([
+                bodyCell([
                     para(parseDate(cert.CAL_DATE || ''), { fontSize: 10, bold: true }),
                 ], 4536, 6),
-                t1Cell([
+                bodyCell([
                     para('13. Ngày thực hiện tiếp theo:', { fontSize: 10 }),
                     para('Date of next performance', { fontSize: 10, italics: true }),
                 ], 2830, 5),
-                t1Cell([
+                bodyCell([
                     para(parseDate(cert.RE_CAL_DATE || ''), { fontSize: 10, bold: true }),
                 ], 1706, 2),
             ]
@@ -1562,22 +1571,22 @@ async function main(opts) {
         t1Rows.push(new TableRow({
             height: { value: 450, rule: HeightRule.AT_LEAST },
             children: [
-                t1Cell([
+                bodyCell([
                     para('14. Điều kiện môi trường :', { fontSize: 10 }),
                     para('Environment', { fontSize: 10, italics: true }),
                 ], 2132, 2),
-                t1Cell([
+                bodyCell([
                     para('Nhiệt độ: ', { fontSize: 10 }),
                     para('Temperature', { fontSize: 10, italics: true }),
                 ], 2263, 1),
-                t1Cell([
+                bodyCell([
                     para(cert.TEMP_ENV || '–', { fontSize: 10 }),
                 ], 2273, 5),
-                t1Cell([
+                bodyCell([
                     para('Độ ẩm: ', { fontSize: 10 }),
                     para('Humidity', { fontSize: 10, italics: true }),
                 ], 1838, 2),
-                t1Cell([
+                bodyCell([
                     para(cert.HUMI_ENV || '–', { fontSize: 10 }),
                 ], 2698, 5),
             ]
@@ -1587,7 +1596,7 @@ async function main(opts) {
         t1Rows.push(new TableRow({
             height: { value: 378, rule: HeightRule.AT_LEAST },
             children: [
-                t1Cell([
+                bodyCell([
                     para([
                         { text: '15. Chuẩn sử dụng / ', fontSize: 10 },
                         { text: 'Standards Used :', fontSize: 10, italics: true },
@@ -1599,23 +1608,23 @@ async function main(opts) {
         // Row 11: Standards Column Headers
         t1Rows.push(new TableRow({
             children: [
-                t1Cell([
+                bodyCell([
                     para('Tên thiết bị', { fontSize: 10 }),
                     para('Name of Standard', { fontSize: 10, italics: true }),
                 ], 2132, 2, { shading: { fill: 'F2F2F2' } }),
-                t1Cell([
+                bodyCell([
                     para('Số quản lý', { fontSize: 10 }),
                     para('ID', { fontSize: 10, italics: true }),
                 ], 2349, 2, { shading: { fill: 'F2F2F2' } }),
-                t1Cell([
+                bodyCell([
                     para('Số chứng nhận', { fontSize: 10 }),
                     para('Certificate No.', { fontSize: 10, italics: true }),
                 ], 2241, 5, { shading: { fill: 'F2F2F2' } }),
-                t1Cell([
+                bodyCell([
                     para('Liên kết chuẩn', { fontSize: 10 }),
                     para('Traceable to', { fontSize: 10, italics: true }),
                 ], 2241, 3, { shading: { fill: 'F2F2F2' } }),
-                t1Cell([
+                bodyCell([
                     para('Hiệu lực', { fontSize: 10 }),
                     para('Due date', { fontSize: 10, italics: true }),
                 ], 2241, 3, { shading: { fill: 'F2F2F2' } }),
@@ -1630,11 +1639,11 @@ async function main(opts) {
             const { name, certNo, trace, due } = excelStandardFields(std?.EQ_CODE);
             t1Rows.push(new TableRow({
                 children: [
-                    t1Cell(std ? para(name, { fontSize: 10 }) : [], 2132, 2),
-                    t1Cell(std ? para(std.EQ_CODE || '', { fontSize: 10 }) : [], 2349, 2),
-                    t1Cell(std ? para(certNo, { fontSize: 10 }) : [], 2241, 5),
-                    t1Cell(std ? para(trace, { fontSize: 10 }) : [], 2241, 3),
-                    t1Cell(std ? para(displayStandardDueDate(due), { fontSize: 10 }) : [], 2241, 3),
+                    bodyCell(std ? para(name, { fontSize: 10 }) : [], 2132, 2),
+                    bodyCell(std ? para(std.EQ_CODE || '', { fontSize: 10 }) : [], 2349, 2),
+                    bodyCell(std ? para(certNo, { fontSize: 10 }) : [], 2241, 5),
+                    bodyCell(std ? para(trace, { fontSize: 10 }) : [], 2241, 3),
+                    bodyCell(std ? para(displayStandardDueDate(due), { fontSize: 10 }) : [], 2241, 3),
                 ]
             }));
         }
@@ -1651,8 +1660,10 @@ async function main(opts) {
             })
         );
 
-        children.push(new Paragraph({ spacing: { before: 0, after: 0, line: signatureTopGap * 20, lineRule: 'exact' }, keepNext: true }),
-            createSignatureTable(cert, signatureWidths(tpl?.NAME, ...names)));
+        const firstPageFooter = createFooter([
+            createSignatureTable(cert, signatureWidths(tpl?.NAME, ...names)),
+            para('', { spacing: { before: 0, after: 0, line: 400, lineRule: 'exact' } })
+        ]);
 
         // Reset global font size to default 10pt for Table 2 and subsequent tables
         globalT1FontSize = 10;
@@ -1665,7 +1676,7 @@ async function main(opts) {
                     new TextRun({ text: '16. Kết quả/ ', font: 'Arial', size: 20, bold: true }),
                     new TextRun({ text: 'Results:', font: 'Arial', size: 20, bold: true, italics: true }),
                 ],
-                spacing: { after: 0, line: 276, lineRule: 'auto' }
+                spacing: { after: (martindale9?.resultsTitleGap ?? 0) * 20, line: 276, lineRule: 'auto' }
             })
         );
 
@@ -2019,14 +2030,14 @@ async function main(opts) {
         // Row 1: Ghi chú/ Note:
         t3Rows.push(new TableRow({
             children: [
-                t1Cell(para('Ghi chú/ Note:', { fontSize: 8, bold: true }), 11483)
+                bodyCell(para('Ghi chú/ Note:', { fontSize: 8, bold: true }), 11483)
             ]
         }));
 
         // Row 2: Note 1
         t3Rows.push(new TableRow({
             children: [
-                t1Cell(para([
+                bodyCell(para([
                     { text: '*        Đánh giá theo thông số kỹ thuật của nhà sản xuất/ ', fontSize: 8, bold: true },
                     { text: "Acceptance limit base on Manufacturer's specifications.", fontSize: 8, italics: true }
                 ]), 11483)
@@ -2036,7 +2047,7 @@ async function main(opts) {
         // Row 3: Note 2
         t3Rows.push(new TableRow({
             children: [
-                t1Cell(para([
+                bodyCell(para([
                     { text: '*        Đánh giá theo yêu cầu kỹ thuật của khách hàng/ ', fontSize: 8, bold: true },
                     { text: 'Acceptance limit base on Customer request.', fontSize: 8, italics: true }
                 ]), 11483)
@@ -2046,7 +2057,7 @@ async function main(opts) {
         // Row 4: 17. Thông tin khác
         t3Rows.push(new TableRow({
             children: [
-                t1Cell(para([
+                bodyCell(para([
                     { text: '17. Thông tin khác/ ', fontSize: 8, bold: true },
                     { text: 'Other information:', fontSize: 8, bold: true, italics: true }
                 ]), 11483)
@@ -2056,7 +2067,7 @@ async function main(opts) {
         // Row 5: 17.1 Độ không đảm bảo đo
         t3Rows.push(new TableRow({
             children: [
-                t1Cell([
+                bodyCell([
                     para([
                         { text: '17.1 Độ không đảm bảo đo ', fontSize: 8, bold: true },
                         { text: '/ Uncertainty:', fontSize: 8, bold: true, italics: true }
@@ -2072,7 +2083,7 @@ async function main(opts) {
         // Row 6: 17.2 Công bố sự phù hợp
         t3Rows.push(new TableRow({
             children: [
-                t1Cell(para([
+                bodyCell(para([
                     { text: '17.2. Công bố về sự phù hợp ', fontSize: 8, bold: true },
                     { text: '/ Statements of conformity:', fontSize: 8, bold: true, italics: true }
                 ]), 11483)
@@ -2106,7 +2117,7 @@ async function main(opts) {
         confTexts.forEach(item => {
             t3Rows.push(new TableRow({
                 children: [
-                    t1Cell(para([
+                    bodyCell(para([
                         { text: item.prefix, fontSize: 8, bold: true },
                         { text: item.vn, fontSize: 8 },
                         { text: item.en, fontSize: 8, italics: true }
@@ -2118,7 +2129,7 @@ async function main(opts) {
         // Row 11: 17.3 Khác
         t3Rows.push(new TableRow({
             children: [
-                t1Cell(para([
+                bodyCell(para([
                     { text: '17.3 Khác/', fontSize: 8, bold: true },
                     { text: ' Other:', fontSize: 8, bold: true, italics: true }
                 ]), 11483)
@@ -2128,7 +2139,7 @@ async function main(opts) {
         // Row 12: ISO warning
         t3Rows.push(new TableRow({
             children: [
-                t1Cell(para([
+                bodyCell(para([
                     { text: 'Các thông số được đánh dấu (*) là không đạt công nhận ISO/IEC 17025 ', fontSize: 8 },
                     { text: 'The characteristics marked with (*) is not accredited to comply with ISO/IEC 17025', fontSize: 8, italics: true }
                 ]), 11483)
@@ -2149,7 +2160,7 @@ async function main(opts) {
         if (hasMCMark) {
             t3Rows.push(new TableRow({
                 children: [
-                    t1Cell(para([
+                    bodyCell(para([
                         { text: 'Các thông số đánh dấu (C) là kết quả hiệu chuẩn, các thông số đánh dấu (M) là kết quả đo thử nghiệm ', fontSize: 8 },
                         { text: 'The characteristics marked with (C) are results of calibration, (M) are results of measurement', fontSize: 8, italics: true }
                     ]), 11483)
@@ -2160,14 +2171,14 @@ async function main(opts) {
         // Row 13: Empty
         t3Rows.push(new TableRow({
             children: [
-                t1Cell([], 11483)
+                bodyCell([], 11483)
             ]
         }));
 
         // Row 14: Legal disclaimer paragraph
         t3Rows.push(new TableRow({
             children: [
-                t1Cell([
+                bodyCell([
                     para([
                         { text: 'Giấy chứng nhận này không được sao chép dưới bất kỳ hình thức nào nếu không có sự đồng ý bằng văn bản của LabMaster./', fontSize: 8, bold: true },
                         { text: ' This form shall not be reproduced, without the expressed written consent of LabMaster.', fontSize: 8, italics: true }
@@ -2183,7 +2194,7 @@ async function main(opts) {
         // Row 15: Traceability statement
         t3Rows.push(new TableRow({
             children: [
-                t1Cell(para([
+                bodyCell(para([
                     { text: 'Chứng chỉ cung cấp khả năng truy xuất nguồn gốc phép đo theo các tiêu chuẩn quốc gia được công nhận hoặc các phòng thí nghiệm tiêu chuẩn quốc gia được công nhận khác./', fontSize: 8, bold: true },
                     { text: 'This certificate provides traceability of measurement to recognised national standards or other national standards laboratories.', fontSize: 8, italics: true }
                 ]), 11483)
@@ -2203,6 +2214,7 @@ async function main(opts) {
                 new TableCell({
                     children: [notesTable],
                     width: { size: 11483, type: WidthType.DXA },
+                    verticalAlign: martindale9 ? 'top' : undefined,
                     borders: TABLE_BORDER_NONE,
                     margins: { top: 0, bottom: 0, left: 0, right: 0 }
                 })
@@ -2236,6 +2248,7 @@ async function main(opts) {
             },
             sections: [{
                 properties: {
+                    titlePage: true,
                     page: {
                         size: { width: certificatePageWidth, height: 16840 },
                         margin: { top: 669, bottom: 426, left: certificateSideMargin, right: certificateSideMargin, header: 742, footer: 0 },
@@ -2250,9 +2263,11 @@ async function main(opts) {
                 },
                 headers: {
                     default: headerCommon,
+                    first: headerCommon,
                 },
                 footers: {
-                    default: footer,
+                    default: createFooter(),
+                    first: firstPageFooter,
                 },
                 children: children,
             }],

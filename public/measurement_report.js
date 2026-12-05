@@ -5,6 +5,16 @@ const measurementReport = (() => {
   const martindaleHeadingGap = 8; // 160 twips after a heading in the Word samples.
   const martindaleNoteGap = 6; // Inherited 120 twips after the load note.
   const tableHeadingGap = 3; // Points between a result-table heading and its grid.
+  const martindale9 = {
+    resultsTitleGap: 12,
+    name: 'Martindale - 9',
+    nameVi: 'Thiết bị thử nghiệm mài mòn và xù lồng Martindale – 9 vị trí',
+    nameEn: 'Martindale – 9 heads',
+    specRange: 'Khối lượng tải trọng/ Load: (150~2500) g\nKích thước/ Dimension: (24~121) mm\nĐường kính/ Diameter: 127 mm\nTốc độ/ Speed: 47.5 rpm'
+  };
+  const isMartindale9 = name => /\bMartindale\s*[-–—]\s*9\b/i.test(name || '');
+  const decimalComma = value => String(value ?? '').replace(/(\d)\.(?=\d)/g, '$1,');
+  const lissajousLabel = 'Kích thước hình Lissajous/ Lissajous figure';
   const jis = {
     name: 'JIS Rubbing Tester',
     nameVi: 'Thiết bị thử nghiệm bền màu ma sát - JIS L08011',
@@ -156,25 +166,43 @@ const measurementReport = (() => {
     };
   }
 
+  const martindaleReference = value => String(value).replace(/\s+/g, '').replace(/,/g, '.').replace(/×/g, 'x').toLowerCase();
+
+  function martindaleLissajousIndex(parameter, reference) {
+    if (!/stroke length|lissajous/i.test(parameter)) return -1;
+    const referenceIndex = ['60.5x60.5', '24x24'].indexOf(reference);
+    return referenceIndex < 0 ? -1 : referenceIndex + 1;
+  }
+
+  function templateParameterName(equipmentName, point) {
+    const { param, refValue } = read(point);
+    if (!/^Martindale\s*[-–—]\s*[369]$/i.test(equipmentName || '')) return param;
+    if ([1, 2].some(index => martindaleLayout[index].heading[0].normalize('NFC') === param.normalize('NFC'))) return lissajousLabel;
+    if (!/\/\s*stroke length\s*\(mm\)\s*$/i.test(param)) return param;
+    const index = martindaleLissajousIndex(param, martindaleReference(refValue));
+    return index > 0 ? lissajousLabel : param;
+  }
+
   function martindaleTables(names, points, editor = false) {
     if (!names.some(name => /\bmartindale\b/i.test(name || ''))) return null;
+    const topLeft = names.some(isMartindale9);
     const readings = martindaleLayout.map(() => []);
-    const strokeReferences = ['60.5x60.5', '24x24', '121', '127', '1.05'];
-    const strokeTables = [1, 2, 8, 9, 10];
+    const strokeReferences = ['121', '127', '1.05'];
     const loadReferences = ['795', '595', '155', '260'];
     const unclassified = [];
     let previousParallelPoint = 0;
     let parallelTable = 11;
     for (const point of points) {
       const row = read(point);
-      const reference = String(row.refValue).replace(/\s+/g, '').replace(/,/g, '.').replace(/×/g, 'x').toLowerCase();
+      const reference = martindaleReference(row.refValue);
       // The editor saves the section name so a changed reference cannot move a reading.
       let index = martindaleLayout.findIndex(table => table.heading.join(' ').normalize('NFC') === row.param.normalize('NFC'));
+      if (index < 0) index = martindaleLissajousIndex(row.param, reference);
       if (index < 0) {
         if (/rotation speed/i.test(row.param)) index = 0;
         else if (/\/\s*(mass|diameter)\s*\(/i.test(row.param)) index = 3;
         else if (/\/\s*load\s*\(/i.test(row.param) && loadReferences.includes(reference)) index = 4 + loadReferences.indexOf(reference);
-        else if (/stroke length|lissajous/i.test(row.param) && strokeReferences.includes(reference)) index = strokeTables[strokeReferences.indexOf(reference)];
+        else if (/stroke length|lissajous/i.test(row.param) && strokeReferences.includes(reference)) index = 8 + strokeReferences.indexOf(reference);
         else if (/stroke length|parallelism/i.test(row.param) && reference === '≤0.05') {
           // Older records use station numbering to distinguish the two parallelism checks.
           const station = Number(row.point);
@@ -184,15 +212,17 @@ const measurementReport = (() => {
         }
       }
       const found = index === 1 || index === 2 ? (point.found || point.AS_FOUND_VALUE || point.asFoundValue || row.found) : row.found;
-      const values = [String(row.point), found, row.unc, row.refValue, row.tol, row.conf];
+      const measurements = [found, row.unc, row.refValue, row.tol];
+      const [displayFound, unc, refValue, tol] = topLeft ? measurements.map(decimalComma) : measurements;
+      const values = [String(row.point), displayFound, unc, refValue, tol, row.conf];
       if (index < 0) {
-        unclassified.push(editor ? row : [row.param, ...values]);
+        unclassified.push(editor ? { ...row, found: displayFound, unc, refValue, tol } : [row.param, ...values]);
         continue;
       }
       if (index === 3) values[0] = /diameter/i.test(row.param) ? 'Đường kính/ Diameter\n(mm)' : 'Khối lượng/ Mass\n(g)';
       if (index >= 11) values.splice(4, 1);
       readings[index].push(editor ? {
-        ...row, found, label: values[0], param: index === 3 ? row.param : martindaleLayout[index].heading.join(' ')
+        ...row, found: displayFound, unc, refValue, tol, label: values[0], param: index === 3 ? row.param : martindaleLayout[index].heading.join(' ')
       } : values);
     }
     const tables = martindaleLayout.map(({ heading, widths, heights, images }, index) => {
@@ -202,10 +232,13 @@ const measurementReport = (() => {
       if (index < 11) headers.push(['Dung sai', 'Tolerance', unit]);
       headers.push(['Sự phù hợp', 'Conformity']);
       const width = widths.reduce((sum, value) => sum + value, 0);
-      return { heading: heading.join('\n'), headingGaps: heading.map(line => line.startsWith('(*') ? martindaleNoteGap : martindaleHeadingGap), headers, widths, weights: widths.map(value => value * 100 / width),
+      const title = index === 1 || index === 2 ? lissajousLabel : heading.join('\n');
+      const displayHeading = topLeft ? `16.${index + 1} ${decimalComma(title)}` : title;
+      return { topLeft, heading: displayHeading, headingGaps: heading.map(line => line.startsWith('(*') ? martindaleNoteGap : martindaleHeadingGap), headers, widths, weights: widths.map(value => value * 100 / width),
         heights, images, rows: readings[index], groupColumn: -1 };
     });
     if (unclassified.length) tables.push({
+      topLeft,
       headers: [['Thông số', 'Parameter'], ['Điểm đo', 'Point'], ...tables[3].headers.slice(1)],
       weights: [28, 8, 13, 13, 14, 12, 12], rows: unclassified, groupColumn: -1
     });
@@ -383,7 +416,8 @@ const measurementReport = (() => {
   function martindalePages(tables, notesHeight, equipmentName) {
     // Keep complete tables together at the page breaks nearest the Word samples.
     const pageStarts = equipmentName === 'Martindale - 9' ? [2, 3, 5, 7, 9, 11] : equipmentName === 'Martindale - 6' ? [4, 6, 11] : [];
-    const pages = [{ tables: [], end: 160.3, showResultsTitle: true }];
+    const titleGap = isMartindale9(equipmentName) ? martindale9.resultsTitleGap : 0;
+    const pages = [{ tables: [], end: 160.3 + titleGap, showResultsTitle: true }];
     const nextPage = () => pages.push({ tables: [], end: 146.1, showResultsTitle: false });
     for (const [index, table] of tables.entries()) {
       const rows = table.rows.length ? table.rows : [Array(table.headers.length).fill('')];
@@ -392,9 +426,10 @@ const measurementReport = (() => {
       const rowHeights = rows.map((_, index) => (table.heights?.[index + 1] || table.heights?.[1] || 432) / 20);
       const rowsHeight = rowHeights.reduce((sum, height) => sum + height, 0);
       if (headingHeight + headerHeight + rowsHeight > 635) return pagesFromTables(tables, notesHeight);
-      if (pageStarts.includes(index) || pages.at(-1).end + headingHeight + headerHeight + rowsHeight + 5 > 800) nextPage();
+      const sectionGap = table.topLeft ? 12 : 5;
+      if (pageStarts.includes(index) || pages.at(-1).end + headingHeight + headerHeight + rowsHeight + sectionGap > 800) nextPage();
       const page = pages.at(-1);
-      const headingY = page.end + (page.tables.length ? 5 : 0);
+      const headingY = page.end + (page.tables.length ? sectionGap : 0);
       const headerY = headingY + headingHeight;
       page.tables.push({ ...table, headingY, headerY, headerHeight, rowHeights, rows, images: undefined });
       page.end = headerY + headerHeight + rowsHeight;
@@ -414,7 +449,8 @@ const measurementReport = (() => {
   }
 
   function pagesFromTables(resultTables, notesHeight) {
-    const result = [{ tables: [], end: 160.3 }];
+    const titleGap = resultTables[0]?.topLeft ? martindale9.resultsTitleGap : 0;
+    const result = [{ tables: [], end: 160.3 + titleGap }];
     for (const table of resultTables) {
       const rows = table.rows.length ? table.rows : [Array(table.headers.length).fill('')];
       const headerHeight = table.heights ? table.heights[0] / 20 : 43;
@@ -494,7 +530,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;
