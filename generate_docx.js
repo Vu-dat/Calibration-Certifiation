@@ -114,12 +114,58 @@ function getImageType(imgPath) {
     return 'png';
 }
 
-function createImageParagraph(imgPath, widthPx, heightPx, spacingBefore = 200, spacingAfter = 200) {
+// Đọc kích thước ảnh (naturalWidth/naturalHeight) trực tiếp từ buffer PNG/JPEG
+// mà không cần thư viện ngoài. PNG: offset 16..23 (IHDR). JPEG: tìm marker SOF.
+function readImageSize(buf) {
+    if (!buf || !buf.length) return null;
+    if (buf.length >= 24 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+        const width = buf.readUInt32BE(16);
+        const height = buf.readUInt32BE(20);
+        if (width > 0 && height > 0) return { width, height };
+        return null;
+    }
+    if (buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+        const sofMarkers = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
+        for (let i = 0; i + 9 < buf.length; i++) {
+            if (buf[i] === 0xff && sofMarkers.has(buf[i + 1])) {
+                const height = buf.readUInt16BE(i + 5);
+                const width = buf.readUInt16BE(i + 7);
+                if (width > 0 && height > 0) return { width, height };
+            }
+        }
+    }
+    return null;
+}
+
+// Tạo Paragraph chứa ảnh, GIỮ NGUYÊN TỶ LỆ GỐC (không bóp méo).
+// - Chỉ truyền maxWidth (và/hoặc maxHeight): chiều còn lại tự tính theo tỉ lệ gốc.
+// - Truyền cả 2: scale theo tỉ lệ vừa khung CẢ HAI (không bao giờ bóp méo).
+// - Không truyền gì: dùng kích thước gốc.
+function createImageParagraph(imgPath, maxWidth, maxHeight, spacingBefore = 200, spacingAfter = 200) {
     if (!fs.existsSync(imgPath)) {
         console.error("Image file not found for docx:", imgPath);
         return new Paragraph({ text: "" });
     }
     const imgData = fs.readFileSync(imgPath);
+    const natural = readImageSize(imgData) || { width: 100, height: 100 };
+    const nW = natural.width;
+    const nH = natural.height;
+
+    let width = maxWidth;
+    let height = maxHeight;
+    if (width && height) {
+        const scale = Math.min(width / nW, height / nH);
+        width = Math.round(nW * scale);
+        height = Math.round(nH * scale);
+    } else if (width) {
+        height = Math.round(nH * (width / nW));
+    } else if (height) {
+        width = Math.round(nW * (height / nH));
+    } else {
+        width = nW;
+        height = nH;
+    }
+
     return new Paragraph({
         alignment: AlignmentType.CENTER,
         spacing: { before: spacingBefore, after: spacingAfter },
@@ -128,8 +174,8 @@ function createImageParagraph(imgPath, widthPx, heightPx, spacingBefore = 200, s
                 data: imgData,
                 type: getImageType(imgPath),
                 transformation: {
-                    width: widthPx,
-                    height: heightPx
+                    width: width,
+                    height: height
                 }
             })
         ]
@@ -234,8 +280,17 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
         ...options, fontSize: Math.max(8.5, options.fontSize - (10 - fit.fontSize)),
         spacing: { before: 0, after: 0, line: fit.tableLine, lineRule: 'auto' }
     });
-    const showResolution = measurementReport.hasSpecResolution(resolution);
-    const widths = wideLabels ? [2132, 2996, 0, 1257, 2268, 2551] : [2132, 1676, 1320, 1257, 2268, 2551];
+        const showResolution = measurementReport.hasSpecResolution(resolution);
+    // Không có cột Resolution và không bật nhãn rộng: tách bớt độ rộng Resolution (1257) cho cột nhãn
+    // Phạm vi đo để nhãn kiểu "Kích thước hộp / Box size:" nằm gọn 1 dòng (trước đây bị bó trong 1676).
+    const widths = wideLabels
+        ? [2132, 2996, 0, 1257, 2268, 2551]
+        : (showResolution
+            ? [2132, 1676, 1320, 1257, 2268, 2551]
+            // Không có Resolution: cột nhãn (1) nâng 1676 → 2400 để nhãn như
+            // "Kích thước hộp / Box size:" nằm gọn 1 dòng; phần trừ dồn vào giá trị
+            // (cột 2+3 = 920+933 = 1853, vẫn là 1 cột giá trị liền nhau).
+            : [2132, 2400, 920, 933, 2268, 2551]);
     const spans = wideLabels ? [2, 3, 0, 2, 4, 4] : [2, 1, 2, 2, 4, 4];
     const cell = (content, column, extraColumns = 0) => t1Cell(content,
         widths.slice(column, column + extraColumns + 1).reduce((sum, width) => sum + width, 0),
@@ -314,7 +369,7 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
 }
 
 function fitCertificateFirstPage(measure, maxGap) {
-    const available = 9600; // A4 body between the letterhead and first-page signature footer, in DXA.
+    const available = 9200; // A4 body between the letterhead and first-page signature footer (safety margin so 1 row never spills).
     const minGap = 70;
     const lines = (text, width, size) => String(text ?? '').split(/\r?\n/).reduce((total, line) => {
         let used = 0;
@@ -334,8 +389,8 @@ function fitCertificateFirstPage(measure, maxGap) {
         return total + 1;
     }, 0);
     let fit, measured;
-    for (const [fontSize, tableLine, bodyLine] of [[10, 276, 276], [10, 240, 276],
-        [9.5, 240, 260], [9, 240, 250], [8.5, 240, 240]]) {
+        for (const [fontSize, tableLine, bodyLine] of [[10, 276, 276], [10, 240, 240],
+        [9.5, 240, 240], [9, 240, 240], [8.5, 240, 240]]) {
         const lineHeight = (count, size, spacing) => Math.ceil(count * size * 23.5 * spacing / 240);
         fit = { fontSize, tableLine, bodyLine, lines,
             bodyHeight: count => lineHeight(count, fontSize, bodyLine),
@@ -343,7 +398,11 @@ function fitCertificateFirstPage(measure, maxGap) {
         measured = measure(fit);
         if (measured.height + measured.gapCount * minGap <= available) break;
     }
-    const gap = Math.max(minGap, Math.min(maxGap, Math.floor((available - measured.height) / measured.gapCount)));
+    // Giữ một dư an toàn (SAFETY_MARGIN) để lỗi ước lượng của bộ đếm không khiến 1 dòng bị đẩy sang trang sau.
+    const SAFETY_MARGIN = 240; // DXA (~0.17 inch)
+    const gap = Math.max(minGap,
+        Math.min(maxGap,
+            Math.floor((available - measured.height - SAFETY_MARGIN) / measured.gapCount)));
     return { ...fit, gap, rowHeight: count => ({ value: fit.bodyHeight(count) + gap, rule: HeightRule.AT_LEAST }) };
 }
 
@@ -1344,8 +1403,7 @@ async function main(opts) {
                 new Paragraph({
                     spacing: { after: 0, line: 276, lineRule: 'auto' }
                 }),
-                createHeaderTable2(cNo, cert.CAL_DATE),
-                new Paragraph({})
+                createHeaderTable2(cNo, cert.CAL_DATE)
             ];        }
 
         const headerCommon = new Header({
@@ -1754,8 +1812,7 @@ async function main(opts) {
 
         globalT1FontSize = 10;
         const firstPageFooter = createFooter([
-            createSignatureTable(cert, signatureWidths(tpl?.NAME, ...names)),
-            para('', { spacing: { before: 0, after: 0, line: 160, lineRule: 'exact' } })
+            createSignatureTable(cert, signatureWidths(tpl?.NAME, ...names))
         ]);
 
         children.push(
@@ -2067,10 +2124,12 @@ async function main(opts) {
             const hexCellChildren = [];
             const chamberCellChildren = [];
             if (fs.existsSync(snagHexPath)) {
-                hexCellChildren.push(createImageParagraph(snagHexPath, 220, 220, 0, 0));
+                // maxWidth-only -> chiều cao tự tính theo tỉ lệ gốc (613x587), không bóp méo
+                hexCellChildren.push(createImageParagraph(snagHexPath, 220, undefined, 0, 0));
             }
             if (fs.existsSync(snagChamberPath)) {
-                chamberCellChildren.push(createImageParagraph(snagChamberPath, 220, 220, 0, 0));
+                // Ảnh dọc 2390x2500: width ~340px -> height ~356px, giữ nguyên tỉ lệ
+                chamberCellChildren.push(createImageParagraph(snagChamberPath, 340, undefined, 0, 0));
             }
             
             const imgTableRows = [
@@ -2078,14 +2137,14 @@ async function main(opts) {
                     children: [
                         new TableCell({
                             children: hexCellChildren.length > 0 ? hexCellChildren : [new Paragraph({})],
-                            width: { size: 5741, type: WidthType.DXA },
+                            width: { size: 4190, type: WidthType.DXA },
                             borders: TABLE_BORDER_NONE,
                             margins: { top: 0, bottom: 0, left: 120, right: 120 },
                             verticalAlign: 'center'
                         }),
                         new TableCell({
                             children: chamberCellChildren.length > 0 ? chamberCellChildren : [new Paragraph({})],
-                            width: { size: 5742, type: WidthType.DXA },
+                            width: { size: 7293, type: WidthType.DXA },
                             borders: TABLE_BORDER_NONE,
                             margins: { top: 0, bottom: 0, left: 120, right: 120 },
                             verticalAlign: 'center'
@@ -2097,7 +2156,7 @@ async function main(opts) {
             const imgTable = new Table({
                 rows: imgTableRows,
                 width: { size: 11483, type: WidthType.DXA },
-                columnWidths: [5741, 5742],
+                columnWidths: [4190, 7293],
                 indent: { size: -426, type: WidthType.DXA },
                 alignment: AlignmentType.CENTER,
                 borders: TABLE_BORDER_NONE
@@ -2110,7 +2169,8 @@ async function main(opts) {
             
             // Centered Pin bar image below
             if (fs.existsSync(snagPinPath)) {
-                children.push(createImageParagraph(snagPinPath, 460, 110, 0, 0));
+                // Pin bar 2500x1351: maxWidth 460 -> height ~249px, giữ nguyên tỉ lệ
+                children.push(createImageParagraph(snagPinPath, 460, undefined, 0, 0));
             }
         }
 

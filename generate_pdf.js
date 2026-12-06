@@ -2215,13 +2215,16 @@ async function main(opts) {
       } catch(e) { console.error("Error loading snagpod diagrams:", e.message); }
       
       if (snagHexagon) {
-        doc.image(snagHexagon, 45, 160, { width: 240 });
+        // 613x587: width-only -> pdfkit giữ nguyên tỉ lệ (h ~191.5)
+        doc.image(snagHexagon, 45, 160, { width: 200 });
       }
       if (snagChamber) {
-        doc.image(snagChamber, 310, 160, { width: 240 });
+        // 2390x2500 (dọc): width-only -> pdfkit giữ nguyên tỉ lệ (h ~313.8); nằm gọn 1 trang
+        doc.image(snagChamber, 255, 150, { width: 300 });
       }
       if (snagPin) {
-        doc.image(snagPin, ML + (CW - 420) / 2, 430, { width: 420 });
+        // 2500x1351: width-only -> h ~227; xếp dưới giữa, không tràn trang
+        doc.image(snagPin, ML + (CW - 420) / 2, 500, { width: 420 });
       }
       drawFooter(doc, lastTablePage + 1, totalPages);
       

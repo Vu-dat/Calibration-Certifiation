@@ -3483,7 +3483,7 @@ const templates = [
         "value": "Pin bar 1",
         "asFound": "20",
         "ref": "20",
-        "unc": "0.1",
+        "unc": "--",
         "tol": "± 1.0",
         "conf": "A",
         "std": "LAB-ANGLE.01"
@@ -3493,7 +3493,7 @@ const templates = [
         "value": "Pin bar 2",
         "asFound": "20",
         "ref": "20",
-        "unc": "0.1",
+        "unc": "--",
         "tol": "± 1.0",
         "conf": "A",
         "std": "LAB-ANGLE.01"
@@ -3503,7 +3503,7 @@ const templates = [
         "value": "Pin bar 3",
         "asFound": "20",
         "ref": "20",
-        "unc": "0.1",
+        "unc": "--",
         "tol": "± 1.0",
         "conf": "A",
         "std": "LAB-ANGLE.01"
@@ -3513,7 +3513,7 @@ const templates = [
         "value": "Pin bar 4",
         "asFound": "20",
         "ref": "20",
-        "unc": "0.1",
+        "unc": "--",
         "tol": "± 1.0",
         "conf": "A",
         "std": "LAB-ANGLE.01"
@@ -3523,7 +3523,7 @@ const templates = [
         "value": "Pin bar 5",
         "asFound": "20",
         "ref": "20",
-        "unc": "0.1",
+        "unc": "--",
         "tol": "± 1.0",
         "conf": "A",
         "std": "LAB-ANGLE.01"
@@ -3533,7 +3533,7 @@ const templates = [
         "value": "Pin bar 6",
         "asFound": "20",
         "ref": "20",
-        "unc": "0.1",
+        "unc": "--",
         "tol": "± 1.0",
         "conf": "A",
         "std": "LAB-ANGLE.01"
