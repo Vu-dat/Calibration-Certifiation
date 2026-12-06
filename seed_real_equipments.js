@@ -485,7 +485,7 @@ const templates = [
     "spec_resolution": "--------\n--------\n--------\n--------",
     "standards_used": "[\"LAB-CALIPER.01\", \"LAB-F01:2023\", \"LAB-PRESSURE.01\", \"LAB-TACHO.01\", \"LAB-TIME-01\"]",
     "name_vi": "Thiết bị thử nghiệm xù lông ASTM D3512",
-    "name_en": "Random Tumble Pilling Tester",
+    "name_en": "Random Tumble Pilling Tester - 2",
     "points": [
       {
         "parameter": "Tốc độ quay Spin speed of roller (rpm)",
@@ -703,7 +703,7 @@ const templates = [
     "spec_resolution": "--------\n--------\n--------\n--------",
     "standards_used": "[\"LAB-CALIPER.01\", \"LAB-F01:2023\", \"LAB-PRESSURE.01\", \"LAB-TACHO.01\", \"LAB-TIME-01\"]",
     "name_vi": "Thiết bị thử nghiệm xù lông ASTM D3512",
-    "name_en": "Random Tumble Pilling Tester",
+    "name_en": "Random Tumble Pilling Tester - 4",
     "points": [
       {
         "parameter": "Tốc độ quay Spin speed of roller (rpm)",

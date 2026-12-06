@@ -1022,7 +1022,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=4"></script>
-    <script src="./measurement_report.js?v=13"></script>
+    <script src="./measurement_report.js?v=14"></script>
     <link rel="stylesheet" href="design.css">
 </head>
 <body>
@@ -2178,13 +2178,13 @@ function applyEquipmentCache(templates) {
     const points = Array.isArray(t.formPoints) ? t.formPoints : [];
     const martindaleName = /^Martindale - [369]$/i.test(t.NAME) ? t.NAME : '';
     const martindale9 = measurementReport.isMartindale9(t.NAME) ? measurementReport.martindale9 : null;
-    const englishName = isJis ? t.NAME : martindale9?.nameEn || martindaleName || (t.NAME_EN || t.name_en || '').trim() || (function() {
+    const englishName = isJis ? t.NAME : martindale9?.nameEn || martindaleName ||
+      measurementReport.randomTumbleName(t.NAME, t.EQUIPMENT_ID) || (t.NAME_EN || t.name_en || '').trim() || (function() {
       const name = t.NAME.replace(/^\d+\.\d*\s*/, '').trim();
       if (name === 'Auto Crocking Meter') return 'Auto Crocking Meter';
       if (name === 'Manual Crocking Meter' || name === 'ref_crocking' || name === 'Crocking meter') return 'Crocking meter';
       if (name === 'Rotary Crocking Meter') return 'Rotary crocking meter';
       if (name === 'Veslic Rubbing Tester') return 'Veslic Rub Fastness Tester';
-      if (name === 'Random Tumble Pilling Tester - 2' || name === 'Random Tumble Pilling Tester - 4') return 'Random Tumble Pilling Tester';
       if (name === 'ICI Pilling and Snagging Tester') return 'ICI Pilling and Snagging Tester';
       if (name === 'Snagging box') return 'ICI Pilling Box';
       if (name === 'BS 8479 Snagging Test Box') return 'BS 8479 Snagging Test Box';
@@ -2322,7 +2322,9 @@ function resolveEquipmentName(idOrName) {
     if (MockDatabaseEquipment['Tensile Strength Tester']) return 'Tensile Strength Tester';
   }
   if (queryNorm.includes('random tumble') || queryNorm.includes('d3512') || (queryNorm.includes('thiet bi') && queryNorm.includes('xu long astm'))) {
-    if (queryNorm.includes('4') && MockDatabaseEquipment['Random Tumble Pilling Tester - 4']) return 'Random Tumble Pilling Tester - 4';
+    const numberedName = measurementReport.randomTumbleName(str);
+    if (numberedName && MockDatabaseEquipment[numberedName]) return numberedName;
+    if (/(?:^|\s)4$/.test(queryNorm) && MockDatabaseEquipment['Random Tumble Pilling Tester - 4']) return 'Random Tumble Pilling Tester - 4';
     if (MockDatabaseEquipment['Random Tumble Pilling Tester - 2']) return 'Random Tumble Pilling Tester - 2';
   }
   if (queryNorm.includes('tearing') || queryNorm.includes('xe rach')) {
@@ -5358,19 +5360,19 @@ function formatParamNameHtml(rawName) {
     str = str.replace(/(\([MC*]\))\s*[\/]?\s*([A-Za-z])/g, '$1\n$2');
   }
 
-  const lines = str.split('\n');
+  const lines = str.split(/\r?\n/).flatMap(measurementReport.splitLabelTranslation);
   const formatMarker = (text) => {
     return escHtml(text).replace(/\s*(\([mc*]\))/gi, function(match, p1) {
       return '<sup class="cert-sup">' + p1.toUpperCase() + '</sup>';
     });
   };
 
-  const firstLine = formatMarker(lines[0] || '');
-  if (lines.length > 1) {
-    const restLines = lines.slice(1).map(l => formatMarker(l.trim())).filter(Boolean).join('<br>');
-    return firstLine + (restLines ? `<br><span class="param-sub-en" style="font-weight:400;font-style:italic;color:var(--text-muted);font-size:11.5px;">${restLines}</span>` : '');
-  }
-  return firstLine;
+  return lines.map((line, index) => {
+    const label = formatMarker(line.trim());
+    if (!measurementReport.isEnglishLabel(line)) return label;
+    return index === 0 ? `<i>${label}</i>`
+      : `<i class="param-sub-en" style="font-weight:400;color:var(--text-muted);font-size:11.5px;">${label}</i>`;
+  }).join('<br>');
 }
 
 // Render cell TD for group-header in Card 7 calibration table
@@ -5988,12 +5990,12 @@ function renderMeasurementEditor(config, points = []) {
             }
             const value = measurementReport.columnValue(column, row);
             if (table.groupBy && column.field === table.groupBy) {
-              return rowIndex === 0 ? `<td rowspan="${group.length}">${column.field === 'param' ? escHtml(value) : input(column, value)}
+              return rowIndex === 0 ? `<td rowspan="${group.length}">${column.field === 'param' ? formatParamNameHtml(value) : input(column, value)}
                 ${groups.size > 1 && table.removeGroupLabel ? `<button type="button" class="btn-rm" data-measurement-remove aria-label="${escHtml(table.removeGroupLabel)}">×</button>` : ''}
               </td>` : '';
             }
             if (column.formula) return `<td data-measurement-formula="${col}">${escHtml(value)}</td>`;
-            if (column.field === 'param') return `<td>${escHtml(value)}</td>`;
+            if (column.field === 'param') return `<td>${formatParamNameHtml(value)}</td>`;
             if (config.martindale && ['point', 'label'].includes(column.field)) return `<td>${escHtml(value).replace(/\n/g, '<br>')}</td>`;
             if (table.catalogColumn !== undefined && column.field === 'point') {
               return `<td>${input(column, value).replace('<input ', '<input readonly ')}</td>`;
@@ -6266,7 +6268,11 @@ function buildSpecTableHtml() {
     ['param', 'value', 'res', 'proc', 'ref'].map(field => (tr.querySelector(`.spec-${field}-input`)?.value || '').trim())
   ).filter(row => row.some(Boolean));
   const showResolution = measurementReport.hasSpecResolution(rows.map(row => row[2]));
-  const columns = [2113, 1676, showResolution ? 1320 : 2645, ...(showResolution ? [1325] : []), 2241, 2529];
+  const randomTumble = Boolean(measurementReport.randomTumbleName(
+    document.getElementById('f-inst-en')?.value, window._currentWorkingEquipment
+  ));
+  const labelWidth = randomTumble ? 1860 : 1676;
+  const columns = [2113, labelWidth, (showResolution ? 2996 : 4321) - labelWidth, ...(showResolution ? [1325] : []), 2241, 2529];
   const header = (vi, en, attributes = '') => `<th${attributes}>${vi}<br><i>${en}</i></th>`;
   const specValue = value => {
     const text = escHtml(measurementReport.keepCelsiusWithValue(value));
@@ -6274,18 +6280,26 @@ function buildSpecTableHtml() {
       ? `<span style="display:inline-block;white-space:nowrap">${text}</span>` : text;
   };
   const cells = rows.map(([param, value, resolution, procedure, reference]) => `<tr><td></td>
-    <td>${specRangeHtml(param)}${param && value ? ':' : ''}</td>
+    <td>${randomTumble ? randomTumbleSpecLabelHtml(param, value) : specRangeHtml(param) + (param && value ? ':' : '')}</td>
     <td>${specValue(value)}</td>
     ${showResolution ? `<td class="spec-resolution">${measurementReport.hasSpecResolution([resolution]) ? specValue(resolution) : ''}</td>` : ''}
     <td>${escHtml(procedure)}</td><td>${escHtml(reference)}</td></tr>`).join('');
   return `<table class="cert-spec-table">
     <colgroup>${columns.map(width => `<col style="width:${width / 11204 * 100}%">`).join('')}</colgroup>
     <thead><tr>${header('7. Đặc trưng kĩ thuật', 'Specification')}
-      ${header('Phạm vi đo:', 'Range', ' colspan="2"')}
+      ${randomTumble ? '<th colspan="2" style="vertical-align:middle">Phạm vi đo: <i>Range</i></th>' : header('Phạm vi đo:', 'Range', ' colspan="2"')}
       ${showResolution ? header('Độ phân giải:', 'Resolution', ' class="spec-resolution-heading"') : ''}
       ${header('8. Quy trình thực hiện', 'Procedure')}
       ${header('9. Tiêu chuẩn tham khảo', 'Reference Standard')}</tr></thead>
     <tbody>${cells}</tbody></table>`;
+}
+
+function randomTumbleSpecLabelHtml(param, value) {
+  const lines = measurementReport.randomTumbleSpecLines(normalizeWorkspaceSpecRange(param), Boolean(value));
+  if (!lines) return specRangeHtml(param) + (param && value ? ':' : '');
+  return lines.map(line => line.map(({ text, italics }) =>
+    italics ? '<i>' + escHtml(text) + '</i>' : escHtml(text)
+  ).join('')).join('<br>');
 }
 
 function buildOvenResultsTableHtml() {
@@ -6661,7 +6675,8 @@ function renderMeasurementPrintTable(table) {
         <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
         <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeight}pt"` : ''}>${row.map((value, col) => {
           const span = measurementReport.cellSpan(table, rowIndex, col);
-          return span ? `<td style="${cellStyle}"${span > 1 ? ` rowspan="${span}"` : ''}>${table.labelColumns?.includes(col) ? printLabelHtml(value) : escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
+          const style = cellStyle + (col === table.pointColumn ? 'font-size:10pt;' : '');
+          return span ? `<td style="${style}"${span > 1 ? ` rowspan="${span}"` : ''}>${table.labelColumns?.includes(col) ? printLabelHtml(value) : escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
         }).join('')}</tr>`).join('')}</tbody>
       </table>${figures}`;
 }
@@ -7646,7 +7661,8 @@ function populateCalibrationForm(result) {
     if (!instEnVal || instEnVal.trim() === '' || instEnVal === c.INSTRUMENT_NAME) {
         instEnVal = eq ? (eq.instEn || eq.nameEn) : '';
     }
-    setVal('f-inst-en',   isJis ? 'JIS Rubbing Tester' : martindale9?.nameEn || martindaleName || instEnVal);
+    const randomTumbleName = measurementReport.randomTumbleName(c.EQUIPMENT_ID, c.INSTRUMENT_NAME_EN, resolvedName);
+    setVal('f-inst-en',   isJis ? 'JIS Rubbing Tester' : martindale9?.nameEn || martindaleName || randomTumbleName || instEnVal);
 
     setVal('f-mfr',       c.MANUFACTURER || (eq ? eq.manufacturer : ''));
     setVal('f-model',     c.MODEL || (eq ? eq.model : ''));

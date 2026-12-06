@@ -229,7 +229,10 @@ function t1Cell(children, width, colSpan = 1, opts = {}) {
     });
 }
 
-function specificationRows(range, resolution, procedure, reference, accreditedMethods, wideLabels = false) {
+function specificationRows(range, resolution, procedure, reference, accreditedMethods, wideLabels = false, randomTumble = false) {
+    const specPara = (text, options) => para(text, randomTumble ? {
+        spacing: { before: 0, after: 0, line: 240, lineRule: 'auto' }, ...options
+    } : options);
     const showResolution = measurementReport.hasSpecResolution(resolution);
     const widths = wideLabels ? [2132, 2996, 0, 1257, 2268, 2551] : [2132, 1676, 1320, 1257, 2268, 2551];
     const spans = wideLabels ? [2, 3, 0, 2, 4, 4] : [2, 1, 2, 2, 4, 4];
@@ -240,12 +243,16 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
             margins: { top: 0, bottom: 0, left: column === 0 ? 120 : 60, right: 40 }
         });
     const header = (vi, en, column, fontSize = 10) => cell([
-        para(vi, { fontSize }),
-        para(en, { fontSize, italics: true })
+        specPara(vi, { fontSize }),
+        specPara(en, { fontSize, italics: true })
     ], column, column === 1 ? (showResolution ? 1 : 2) : 0);
     const rows = [new TableRow({ children: [
         header('7. Đặc trưng kĩ thuật', 'Specification', 0),
-        header('Phạm vi đo:', 'Range', 1, 9),
+        randomTumble
+            ? cell(para([{ text: 'Phạm vi đo: ' }, { text: 'Range', italics: true }], {
+                fontSize: 9, spacing: { before: 120, after: 0, line: 240, lineRule: 'auto' }
+            }), 1, showResolution ? 1 : 2)
+            : header('Phạm vi đo:', 'Range', 1, 9),
         ...(showResolution ? [header('Độ phân giải:', 'Resolution', 3, 9)] : []),
         header('8. Quy trình thực hiện', 'Procedure', 4),
         header('9. Tiêu chuẩn tham khảo', 'Reference Standard', 5)
@@ -271,17 +278,18 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
         const runs = [{ text: vi }];
         if (en) runs.push({ text: en, italics: true });
         if (colon >= 0) runs.push({ text: ':' });
+        const tumbleLines = randomTumble && measurementReport.randomTumbleSpecLines(label, Boolean(value));
         const res = resolutions[index] || '';
         const ref = references[index] || '';
         rows.push(new TableRow({ children: [
             cell([], 0),
-            cell(para(runs, { fontSize: 9 }), 1),
-            cell(para(measurementReport.keepCelsiusWithValue(value), { fontSize: 9 }), 2, showResolution ? 0 : 1),
-            ...(showResolution ? [cell(para(measurementReport.hasSpecResolution([res]) ? measurementReport.keepCelsiusWithValue(res) : '', {
+            cell((tumbleLines || [runs]).map(line => specPara(line, { fontSize: 9 })), 1),
+            cell(specPara(measurementReport.keepCelsiusWithValue(value), { fontSize: 9 }), 2, showResolution ? 0 : 1),
+            ...(showResolution ? [cell(specPara(measurementReport.hasSpecResolution([res]) ? measurementReport.keepCelsiusWithValue(res) : '', {
                 fontSize: 9, alignment: AlignmentType.CENTER
             }), 3)] : []),
-            cell(para(procedures[index] || '', { fontSize: 9 }), 4),
-            cell(para(/^[-–—]+$/.test(ref) ? '' : ref, { fontSize: 10 }), 5)
+            cell(specPara(procedures[index] || '', { fontSize: 9 }), 4),
+            cell(specPara(/^[-–—]+$/.test(ref) ? '' : ref, { fontSize: 10 }), 5)
         ] }));
     }
     return rows;
@@ -438,7 +446,7 @@ function createResultTables(tables, fixedLayout = false) {
                     const verticalMerge = span > 1 ? VerticalMergeType.RESTART : span === 0 ? VerticalMergeType.CONTINUE : undefined;
                     const paragraphs = String(value ?? '').split('\n').map(line => para(
                         table.labelColumns?.includes(col) ? measurementReport.labelRuns(line) : line, {
-                        fontSize, alignment, spacing: cellSpacing,
+                        fontSize: col === table.pointColumn ? 10 : fontSize, alignment, spacing: cellSpacing,
                         keepNext: Boolean(table.widths) && index < table.rows.length - 1
                     }));
                     return t2Cell(span ? paragraphs : [], widths[col], 1, { verticalMerge, margins: cellMargins, vAlign });
@@ -1413,7 +1421,8 @@ async function main(opts) {
             martindale9 ? { ...options, vAlign: 'top' } : options);
         let instVi = martindale9?.nameVi || martindaleName || cert.INSTRUMENT_NAME || (tpl && tpl.NAME_VI) || '–';
         if (tpl && tpl.NAME === 'Auto Crocking Meter' && !/tự động|tu dong/i.test(instVi)) instVi += ' – Tự động';
-        let instEn = martindale9?.nameEn || martindaleName || cert.INSTRUMENT_NAME_EN || '';
+        const randomTumbleName = measurementReport.randomTumbleName(cert.EQUIPMENT_ID, tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN);
+        let instEn = martindale9?.nameEn || martindaleName || randomTumbleName || cert.INSTRUMENT_NAME_EN || '';
         if (!instEn && tpl) {
             instEn = tpl.NAME_EN || tpl.name_en || (tpl.NAME ? tpl.NAME.replace(/^\d+\.\d*\s*/, '').trim() : '');
         }
@@ -1457,18 +1466,21 @@ async function main(opts) {
 
         // ─── TABLE 1: Information, Specifications, Standards Used, and Signatures ───
         const t1Rows = [];
+        const firstPagePara = (text, options) => para(text, randomTumbleName ? {
+            spacing: { before: 0, after: 0, line: 240, lineRule: 'auto' }, ...options
+        } : options);
 
         // Row 1: Customer Name & Address
         t1Rows.push(new TableRow({
-            height: { value: 979, rule: HeightRule.AT_LEAST },
+            height: { value: randomTumbleName ? 720 : 979, rule: HeightRule.AT_LEAST },
             children: [
                 bodyCell([
                     para('1. Khách hàng:', { fontSize: 10 }),
                     para('Customer', { fontSize: 10, italics: true }),
                 ], 2132, 2, { vAlign: 'top' }),
                 bodyCell([
-                    para(displayCustomerName, { fontSize: 10, bold: true, alignment: AlignmentType.LEFT }),
-                    para(displayCustomerAddress, { fontSize: 10, bold: true, alignment: AlignmentType.LEFT }),
+                    firstPagePara(displayCustomerName, { fontSize: 10, bold: true, alignment: AlignmentType.LEFT }),
+                    firstPagePara(displayCustomerAddress, { fontSize: 10, bold: true, alignment: AlignmentType.LEFT }),
                 ], 9072, 13, { vAlign: 'top' }),
             ]
         }));
@@ -1529,19 +1541,20 @@ async function main(opts) {
             ]
         }));
 
-        t1Rows.push(...specificationRows(specRangeText, martindale9 ? '' : specs.resolution, displayProcedure, displayRefStandard, accMethods, Boolean(martindale9)));
+        t1Rows.push(...specificationRows(specRangeText, martindale9 ? '' : specs.resolution,
+            displayProcedure, displayRefStandard, accMethods, Boolean(martindale9), Boolean(randomTumbleName)));
 
         // Row 7: Place of Performance
         t1Rows.push(new TableRow({
-            height: { value: 1033, rule: HeightRule.AT_LEAST },
+            height: { value: randomTumbleName ? 720 : 1033, rule: HeightRule.AT_LEAST },
             children: [
                 bodyCell([
                     para('11. Nơi thực hiện:', { fontSize: 10 }),
                     para('Place of Performance', { fontSize: 10, italics: true }),
                 ], 2132, 2),
                 bodyCell([
-                    para(displayCustomerName, { fontSize: 10, bold: true }),
-                    para(displayCustomerAddress, { fontSize: 10, bold: true }),
+                    firstPagePara(displayCustomerName, { fontSize: 10, bold: true }),
+                    firstPagePara(displayCustomerAddress, { fontSize: 10, bold: true }),
                 ], 9072, 13),
             ]
         }));
@@ -1609,24 +1622,24 @@ async function main(opts) {
         t1Rows.push(new TableRow({
             children: [
                 bodyCell([
-                    para('Tên thiết bị', { fontSize: 10 }),
-                    para('Name of Standard', { fontSize: 10, italics: true }),
+                    firstPagePara('Tên thiết bị', { fontSize: 10 }),
+                    firstPagePara('Name of Standard', { fontSize: 10, italics: true }),
                 ], 2132, 2, { shading: { fill: 'F2F2F2' } }),
                 bodyCell([
-                    para('Số quản lý', { fontSize: 10 }),
-                    para('ID', { fontSize: 10, italics: true }),
+                    firstPagePara('Số quản lý', { fontSize: 10 }),
+                    firstPagePara('ID', { fontSize: 10, italics: true }),
                 ], 2349, 2, { shading: { fill: 'F2F2F2' } }),
                 bodyCell([
-                    para('Số chứng nhận', { fontSize: 10 }),
-                    para('Certificate No.', { fontSize: 10, italics: true }),
+                    firstPagePara('Số chứng nhận', { fontSize: 10 }),
+                    firstPagePara('Certificate No.', { fontSize: 10, italics: true }),
                 ], 2241, 5, { shading: { fill: 'F2F2F2' } }),
                 bodyCell([
-                    para('Liên kết chuẩn', { fontSize: 10 }),
-                    para('Traceable to', { fontSize: 10, italics: true }),
+                    firstPagePara('Liên kết chuẩn', { fontSize: 10 }),
+                    firstPagePara('Traceable to', { fontSize: 10, italics: true }),
                 ], 2241, 3, { shading: { fill: 'F2F2F2' } }),
                 bodyCell([
-                    para('Hiệu lực', { fontSize: 10 }),
-                    para('Due date', { fontSize: 10, italics: true }),
+                    firstPagePara('Hiệu lực', { fontSize: 10 }),
+                    firstPagePara('Due date', { fontSize: 10, italics: true }),
                 ], 2241, 3, { shading: { fill: 'F2F2F2' } }),
             ]
         }));
@@ -1639,11 +1652,11 @@ async function main(opts) {
             const { name, certNo, trace, due } = excelStandardFields(std?.EQ_CODE);
             t1Rows.push(new TableRow({
                 children: [
-                    bodyCell(std ? para(name, { fontSize: 10 }) : [], 2132, 2),
-                    bodyCell(std ? para(std.EQ_CODE || '', { fontSize: 10 }) : [], 2349, 2),
-                    bodyCell(std ? para(certNo, { fontSize: 10 }) : [], 2241, 5),
-                    bodyCell(std ? para(trace, { fontSize: 10 }) : [], 2241, 3),
-                    bodyCell(std ? para(displayStandardDueDate(due), { fontSize: 10 }) : [], 2241, 3),
+                    bodyCell(std ? firstPagePara(name, { fontSize: 10 }) : [], 2132, 2),
+                    bodyCell(std ? firstPagePara(std.EQ_CODE || '', { fontSize: 10 }) : [], 2349, 2),
+                    bodyCell(std ? firstPagePara(certNo, { fontSize: 10 }) : [], 2241, 5),
+                    bodyCell(std ? firstPagePara(trace, { fontSize: 10 }) : [], 2241, 3),
+                    bodyCell(std ? firstPagePara(displayStandardDueDate(due), { fontSize: 10 }) : [], 2241, 3),
                 ]
             }));
         }
@@ -1852,7 +1865,7 @@ async function main(opts) {
                             height: { value: exactHeight || 312, rule: HeightRule.AT_LEAST },
                             children: [
                                 t2Cell(ri > 0 ? [] : formatParamParagraphs(paramName, AlignmentType.LEFT, pageBreakBefore, keepNext), 2557, 1, { verticalMerge: paramMerge, keepNext }),
-                                t2Cell([para(calPt, { fontSize: 9, alignment: AlignmentType.CENTER, keepNext })], 1200, 1, { keepNext, margins: { top: 130, bottom: 130, left: 60, right: 60 } }),
+                                t2Cell([para(calPt, { fontSize: 10, alignment: AlignmentType.CENTER, keepNext })], 1200, 1, { keepNext, margins: { top: 130, bottom: 130, left: 60, right: 60 } }),
                                 t2Cell([para(asFound, { fontSize: 10, alignment: AlignmentType.CENTER, keepNext })], 1463, 2, { keepNext }),
                                 t2Cell([para(unc, { fontSize: 10, alignment: AlignmentType.CENTER, keepNext })], 1312, 1, { keepNext }),
                                 t2Cell([para(refVal, { fontSize: 10, alignment: AlignmentType.CENTER, keepNext })], 1918, 1, { keepNext }),

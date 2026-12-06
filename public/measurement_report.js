@@ -13,6 +13,15 @@ const measurementReport = (() => {
     specRange: 'Khối lượng tải trọng/ Load: (150~2500) g\nKích thước/ Dimension: (24~121) mm\nĐường kính/ Diameter: 127 mm\nTốc độ/ Speed: 47.5 rpm'
   };
   const isMartindale9 = name => /\bMartindale\s*[-–—]\s*9\b/i.test(name || '');
+  function randomTumbleName(...identifiers) {
+    for (const value of identifiers) {
+      const match = /^Random Tumble Pilling(?: Tester)?(?:\s*[-–—]\s*|\s+)([24])$/i.exec(String(value ?? '').trim());
+      if (match) return `Random Tumble Pilling Tester - ${match[1]}`;
+      if (value === 'EQ-000008') return 'Random Tumble Pilling Tester - 2';
+      if (value === 'EQ-000010') return 'Random Tumble Pilling Tester - 4';
+    }
+    return '';
+  }
   const decimalComma = value => String(value ?? '').replace(/(\d)\.(?=\d)/g, '$1,');
   const lissajousLabel = 'Kích thước hình Lissajous/ Lissajous figure';
   const jis = {
@@ -57,29 +66,56 @@ const measurementReport = (() => {
     return [label.slice(0, slash).trim() + ' / ', label.slice(slash + 1).trim()];
   }
 
+  function randomTumbleSpecLines(label, hasValue) {
+    const [vi, en] = splitRangeLabel(label);
+    if (!en) return null;
+    const name = vi.replace(/\s*\/\s*$/, '');
+    const colon = hasValue ? ':' : '';
+    if (/^(?:Chamber length|Air pressure)$/i.test(en)) {
+      const translation = /^Air pressure$/i.test(en) ? 'AIR PRESSURE' : en;
+      return [[{ text: name + colon }], [{ text: translation, italics: true }]];
+    }
+    const words = /^Timer$/i.test(en) ? name.match(/^(.+)\s+(\S+)$/) : null;
+    const translatedLine = [{ text: (words ? words[2] : name) + '/' }, { text: en, italics: true }, { text: colon }];
+    return words ? [[{ text: words[1] }], translatedLine] : [translatedLine];
+  }
+
   function isEnglishLabel(text) {
     const label = String(text ?? '').trim().normalize('NFC').replace(/°[CF]\b/g, '');
     if (/^\(?(?:mm|cm|kg|rpm|cpm|kPa|m\/s|mm\/s)\)?$/i.test(label)) return false;
     return /[A-Za-z]{2}/.test(label) && !/[\p{L}\p{M}]/u.test(label.replace(/[\x00-\x7f]/g, ''));
   }
 
+  const formatLabelCase = line => line.replace(/\bAir pressure\b/gi, 'AIR PRESSURE');
+
   function splitLabelTranslation(line) {
+    line = formatLabelCase(line);
     for (const match of line.matchAll(/\/\s*(?=[A-Za-z]{2})/g)) {
       const first = line.slice(0, match.index).trim();
       const second = line.slice(match.index + match[0].length).trim();
       if (first && !isEnglishLabel(first) && isEnglishLabel(second)) return [first, second];
     }
-    const marked = line.match(/^(.+\([MC*]\))\s+(.+)$/);
+    const marked = line.match(/^(.+\([MC*]\))\s+(.+)$/i);
     if (marked && !isEnglishLabel(marked[1]) && isEnglishLabel(marked[2])) return marked.slice(1);
+    // Older templates join these translations to the Vietnamese name with a space.
+    const legacy = line.match(/^(.+?)\s+((?:Spin speed of roller|Diameter of Test room|Depth of Test room|Timer|Air pressure|Crosshead speed|Crosshead\s+Displacement|Number of pins on pin bar|Pull force)\b.*)$/i);
+    if (legacy && !isEnglishLabel(legacy[1])) {
+      const [translation, note] = legacy[2].split(/\s+(?=Loadcell:)/i, 2);
+      if (isEnglishLabel(translation)) return [legacy[1], translation, ...(note ? [note] : [])];
+    }
     return [line];
   }
 
   function labelRuns(line) {
-    line = line.trim();
+    line = formatLabelCase(line.trim());
     const [first, translation] = splitLabelTranslation(line);
     if (translation) {
-      const separator = line.slice(first.length, line.lastIndexOf(translation));
-      return [{ text: first + separator }, { text: translation, italics: true }];
+      const start = line.indexOf(translation, first.length);
+      const tail = line.slice(start + translation.length);
+      return [
+        { text: line.slice(0, start) }, { text: translation, italics: true },
+        ...(tail ? [{ text: tail }] : [])
+      ];
     }
     return [{ text: first, italics: isEnglishLabel(first) }];
   }
@@ -388,6 +424,7 @@ const measurementReport = (() => {
         heading: table.heading,
         headers: headers(table),
         labelColumns: table.columns.flatMap((column, index) => column.field === 'param' ? [index] : []),
+        pointColumn: table.columns.findIndex(column => column.field === 'point'),
         weights: table.columns.map(column => column.width * 100 / width),
         groupColumn: table.columns.findIndex(column => table.groupBy && column.field === table.groupBy),
         rows: table.rows.map(row => table.columns.map(column => {
@@ -530,7 +567,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { randomTumbleName, randomTumbleSpecLines, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

@@ -198,7 +198,7 @@ var VN = {
   sec4: "4. Mã quản lý  ", sec4En: "ID ",
   sec5: "5. Kiểu: ", sec5En: "Model ",
   sec6: "6. Số sản xuất: ", sec6En: "Serial No. ",
-  sec7: "7. Đặc trưng kĩ thuật", sec7En: "Spectification",
+  sec7: "7. Đặc trưng kĩ thuật", sec7En: "Specification",
   sec7Range: "Phạm vi đo:", sec7RangeEn: "Range",
   sec7Res: "Độ phân giải:", sec7ResEn: "Resolution",
   sec8: "8. Quy trình thực hiện", sec8En: "Procedure",
@@ -465,7 +465,7 @@ function drawPage1Body(doc, cert, pts, stds, accM, tpl) {
 
   // ---- Section 15: Standards ----
   const standardsBottom = drawStandardsTable(doc, stds, dy, cert);
-  return Math.max(Y1.sig + dy, standardsBottom + signatureTopGap);
+  return { preferred: Y1.sig + dy, minimum: standardsBottom + signatureTopGap };
 }
 
 // Spec table (sections 7-9). Reference: single header line at y=303.9
@@ -501,6 +501,7 @@ function drawSpecValue(doc, value, x, y, width, size, align = 'left') {
 }
 
 function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
+  const randomTumble = measurementReport.randomTumbleName(cert?.EQUIPMENT_ID, tpl?.NAME, cert?.INSTRUMENT_NAME, cert?.INSTRUMENT_NAME_EN);
   var normalizedEqName = String((tpl && tpl.NAME) || (cert && cert.INSTRUMENT_NAME) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   var isLightbox = normalizedEqName.indexOf('lightbox') >= 0 || normalizedEqName.indexOf('tu den so mau') >= 0;
   const resolution = cert?.SPEC_RANGE ? cert.SPEC_RESOLUTION : cert?.SPEC_RESOLUTION || tpl?.SPEC_RESOLUTION;
@@ -521,10 +522,15 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     sizes = [10, 9, 10, 10];
   }
 
-  var valX = is5Col ? 216.45 : 258.0;
+  var valX = randomTumble ? 227 : is5Col ? 216.45 : 258.0;
 
   for (var i = 0; i < H1.length; i++) {
     sf(doc, false); doc.fontSize(sizes[i]).fillColor('#000000');
+    if (randomTumble && i === 1) {
+      drawLabelRuns(doc, [{ text: H1[i] + ' ' }, { text: H2[i], italics: true }],
+        SPEC_X[i], (Y1.spec + Y1.specEn) / 2, SPEC_X[i + 1] - SPEC_X[i] - 5, false);
+      continue;
+    }
     doc.text(H1[i], SPEC_X[i], Y1.spec, {lineGap: 0});
     sf(doc, false, true); doc.fontSize(sizes[i]).fillColor('#000000');
     doc.text(H2[i], SPEC_X[i], Y1.specEn, {lineGap: 0});
@@ -630,10 +636,11 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     var rangeValW = SPEC_X[2] - valX - 5;
     // Calculate label text height within the label column width
     var lblW = valX - SPEC_X[1] - 5;
+    const tumbleLines = randomTumble && colon > 0 && measurementReport.randomTumbleSpecLines(labelPart, Boolean(valPart));
     if (colon > 0) {
       sf(doc, false); doc.fontSize(specFontSize);
       var hLbl = doc.heightOfString(labelPart + ':', { width: lblW, lineGap: 0 });
-      hRange = Math.max(hRange, hLbl);
+      hRange = tumbleLines ? tumbleLines.length * Y1.specRowSp : Math.max(hRange, hLbl);
       sf(doc, false); doc.fontSize(specFontSize);
       var hVal = doc.heightOfString(valPart, { width: rangeValW, lineGap: 0 });
       hRange = Math.max(hRange, hVal);
@@ -659,7 +666,10 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     } else if (colon > 0) {
       const [firstLabel, englishLabel] = measurementReport.splitRangeLabel(labelPart);
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
-      if (englishLabel) {
+      if (tumbleLines) {
+        tumbleLines.forEach((runs, index) =>
+          drawLabelRuns(doc, runs, SPEC_X[1], y + index * Y1.specRowSp, lblW, false));
+      } else if (englishLabel) {
         doc.text(firstLabel, SPEC_X[1], y, { width: lblW, continued: true, lineGap: 0 });
         sf(doc, false, true); doc.fontSize(specFontSize);
         doc.text(englishLabel, { width: lblW, continued: true, lineGap: 0 });
@@ -736,7 +746,7 @@ function drawStandardsTable(doc, stds, dy, cert) {
 }
 
 // Signature - NO lines (per user: match reference, no signature lines)
-function signatureBlock(doc, cert, tpl, extraLines = 0) {
+function signatureBlock(doc, cert, tpl, extraLines = 0, availableHeight = Infinity) {
   var headLab = (cert.HEAD_OF_LAB && cert.HEAD_OF_LAB !== 'null') ? cert.HEAD_OF_LAB : '';
   var director = (cert.DIRECTOR && cert.DIRECTOR !== 'null') ? cert.DIRECTOR : '';
   const [leftWidth, rightWidth] = signatureWidths(tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME)
@@ -747,8 +757,10 @@ function signatureBlock(doc, cert, tpl, extraLines = 0) {
   const leftOptions = {width: leftWidth, align: 'center', lineGap: 0};
   const rightOptions = {width: rightWidth, align: 'center', lineGap: 0};
   const englishOffset = Y1.sigEn - Y1.sig;
-  const nameOffset = Math.max(Y1.sigName - Y1.sig, englishOffset + signatureClearance / 20) + extraLines * englishOffset;
   const nameHeight = Math.max(doc.heightOfString(headLab, leftOptions), doc.heightOfString(director, rightOptions));
+  const minimumNameOffset = englishOffset + signatureClearance / 20 + extraLines * englishOffset;
+  const preferredNameOffset = Y1.sigName - Y1.sig + extraLines * englishOffset;
+  const nameOffset = Math.max(minimumNameOffset, Math.min(preferredNameOffset, availableHeight - nameHeight));
   return {
     height: nameOffset + nameHeight,
     draw(top) {
@@ -995,7 +1007,7 @@ function drawConfiguredResultsPage(doc, page) {
         });
       }
       sf(doc, false);
-      doc.fontSize(fontSize);
+      doc.fontSize(col === table.pointColumn ? 10 : fontSize);
       let top = y + headerHeight;
       table.rows.forEach((row, index) => {
         const span = measurementReport.cellSpan(table, index, col);
@@ -2132,9 +2144,13 @@ async function main(opts) {
     // ═══ PAGE 1 ═══
     doc.addPage();
     drawH(doc, logo, cNo, pd(cert.CAL_DATE), qr);
-    const signatureTop = drawPage1Body(doc, cert, pts, stds, accM, tpl);
-    const signature = signatureBlock(doc, cert, tpl, opts?.signatureNameExtraLines);
-    const signatureOnNextPage = signatureTop + signature.height > 805;
+    const signaturePosition = drawPage1Body(doc, cert, pts, stds, accM, tpl);
+    const signatureBottomLimit = 805;
+    const signature = signatureBlock(doc, cert, tpl, opts?.signatureNameExtraLines,
+      signatureBottomLimit - signaturePosition.minimum);
+    const latestSignatureTop = signatureBottomLimit - signature.height;
+    const signatureTop = Math.max(signaturePosition.minimum, Math.min(signaturePosition.preferred, latestSignatureTop));
+    const signatureOnNextPage = signaturePosition.minimum > latestSignatureTop;
     const firstResultsPage = signatureOnNextPage ? 3 : 2;
     if (signatureOnNextPage) totalPages++;
     else signature.draw(signatureTop);

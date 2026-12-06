@@ -416,7 +416,7 @@
     }
     </style>
     <script src="/auth.js"></script>
-    <script src="./measurement_report.js?v=13"></script>
+    <script src="./measurement_report.js?v=14"></script>
     <link rel="stylesheet" href="design.css">
 </head>
 <body class="equipment-templates-page">
@@ -1530,7 +1530,7 @@ async function fetchEquipmentTemplates(searchQuery = '') {
             
             const eqCode = eq.EQUIPMENT_ID || eq.NAME || eq.equipment_id || eq.ID || eq.id || `EQ${String(i + 1).padStart(3, '0')}`;
             const eqName = eq.NAME || eq.standard_name || '';
-            const eqNameEn = eq.NAME_EN || eq.name_en || '';
+            const eqNameEn = measurementReport.randomTumbleName(eq.NAME, eq.EQUIPMENT_ID) || eq.NAME_EN || eq.name_en || '';
             const eqManu = eq.MANUFACTURER || eq.manufacturer || '-';
             const eqDue = eq.NEXT_DUE || eq.next_due || '-';
 
@@ -1638,7 +1638,8 @@ async function fetchEquipmentTemplates(searchQuery = '') {
 
         document.getElementById('edit-title').innerText = "Detail: " + eq.NAME;
         if (document.getElementById('in-name')) document.getElementById('in-name').value = eq.NAME || eq.standard_name || '';
-        if (document.getElementById('in-name-en')) document.getElementById('in-name-en').value = eq.NAME_EN || eq.name_en || '';
+        if (document.getElementById('in-name-en')) document.getElementById('in-name-en').value =
+            measurementReport.randomTumbleName(eq.NAME, eq.EQUIPMENT_ID) || eq.NAME_EN || eq.name_en || '';
         if (document.getElementById('in-nsx')) document.getElementById('in-nsx').value = eq.MANUFACTURER || '';
         if (document.getElementById('in-due')) document.getElementById('in-due').value = eq.NEXT_DUE || '';
         if (document.getElementById('in-procedure')) document.getElementById('in-procedure').value = eq.PROCEDURE || eq.procedure || '';
