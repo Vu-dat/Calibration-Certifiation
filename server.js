@@ -87,6 +87,8 @@ function readSession(req) {
 // Database connection (centralized) - Gọi file db.js mới của bạn
 const sql = require('./db');
 const { standardDueDate, standardCertificateNumber, resolveStoredStandards } = require('./public/standard_report_fields');
+const { nextCalibrationDate } = require('./public/measurement_report');
+const snaggingBoxNames = { vi: 'Hộp thử nghiệm xước móc', en: 'Snagging Box' };
 const balanceLookup = require('./public/data/balance_matrix.json');
 
 function summarizeStartupError(error) {
@@ -786,7 +788,8 @@ app.get('/api/init', async (req, res) => {
             const formPoints = pointsByTemplate[t.name] || [];
             return {
                 NAME: t.name,
-                NAME_VI: t.name_vi,
+                NAME_VI: t.equipment_id === 'EQ-000009' ? snaggingBoxNames.vi : t.name_vi,
+                NAME_EN: t.equipment_id === 'EQ-000009' ? snaggingBoxNames.en : t.name_en || t.name,
                 MANUFACTURER: t.manufacturer,
                 NEXT_DUE: t.next_due,
                 EQUIPMENT_ID: t.equipment_id,
@@ -1189,7 +1192,7 @@ app.post('/api/calibration/clone/:srcCertNo/:destCertNo', async (req, res) => {
             await sql`
                 INSERT INTO CERTIFICATES 
                 (CERT_NO, INSTRUMENT_NAME, INSTRUMENT_NAME_EN, MANUFACTURER, MANUFACTURER_ID, MODEL, MODEL_SERIAL, EQUIPMENT_ID, SERIAL_NUMBER, CUSTOMER_NAME, CUSTOMER_ADDRESS, CAL_DATE, RE_CAL_DATE, PROCEDURE, REF_STANDARD, TEMP_ENV, HUMI_ENV, HEAD_OF_LAB, DIRECTOR, SPEC_RANGE, SPEC_RESOLUTION)
-                VALUES (${newCertNo}, ${cert.instrument_name || ''}, ${cert.instrument_name_en || ''}, ${cert.manufacturer || ''}, ${cert.manufacturer_id || ''}, ${cert.model || ''}, ${cert.model_serial || ''}, ${cert.equipment_id || ''}, ${cert.serial_number || ''}, ${cert.customer_name || ''}, ${cert.customer_address || ''}, ${cert.cal_date || ''}, ${cert.re_cal_date || ''}, ${cert.procedure || ''}, ${cert.ref_standard || ''}, ${cert.temp_env || ''}, ${cert.humi_env || ''}, ${cert.head_of_lab || ''}, ${cert.director || ''}, ${cert.spec_range || ''}, ${cert.spec_resolution || ''})
+                VALUES (${newCertNo}, ${cert.instrument_name || ''}, ${cert.instrument_name_en || ''}, ${cert.manufacturer || ''}, ${cert.manufacturer_id || ''}, ${cert.model || ''}, ${cert.model_serial || ''}, ${cert.equipment_id || ''}, ${cert.serial_number || ''}, ${cert.customer_name || ''}, ${cert.customer_address || ''}, ${cert.cal_date || ''}, ${nextCalibrationDate(cert.cal_date)}, ${cert.procedure || ''}, ${cert.ref_standard || ''}, ${cert.temp_env || ''}, ${cert.humi_env || ''}, ${cert.head_of_lab || ''}, ${cert.director || ''}, ${cert.spec_range || ''}, ${cert.spec_resolution || ''})
                 ON CONFLICT (CERT_NO) DO UPDATE SET 
                     INSTRUMENT_NAME = EXCLUDED.INSTRUMENT_NAME, INSTRUMENT_NAME_EN = EXCLUDED.INSTRUMENT_NAME_EN, MANUFACTURER = EXCLUDED.MANUFACTURER, MANUFACTURER_ID = EXCLUDED.MANUFACTURER_ID, MODEL = EXCLUDED.MODEL, MODEL_SERIAL = EXCLUDED.MODEL_SERIAL, EQUIPMENT_ID = EXCLUDED.EQUIPMENT_ID, SERIAL_NUMBER = EXCLUDED.SERIAL_NUMBER, CUSTOMER_NAME = EXCLUDED.CUSTOMER_NAME, CUSTOMER_ADDRESS = EXCLUDED.CUSTOMER_ADDRESS, CAL_DATE = EXCLUDED.CAL_DATE, RE_CAL_DATE = EXCLUDED.RE_CAL_DATE, PROCEDURE = EXCLUDED.PROCEDURE, REF_STANDARD = EXCLUDED.REF_STANDARD, TEMP_ENV = EXCLUDED.TEMP_ENV, HUMI_ENV = EXCLUDED.HUMI_ENV, HEAD_OF_LAB = EXCLUDED.HEAD_OF_LAB, DIRECTOR = EXCLUDED.DIRECTOR, SPEC_RANGE = EXCLUDED.SPEC_RANGE, SPEC_RESOLUTION = EXCLUDED.SPEC_RESOLUTION
             `;
@@ -1323,7 +1326,7 @@ app.post('/api/calibration/save', async (req, res) => {
         CUSTOMER_NAME: data.customerName || data.customer_name || '',
         CUSTOMER_ADDRESS: data.customerAddress || data.customer_address || '',
         CAL_DATE: data.calDate || data.cal_date || '',
-        RE_CAL_DATE: data.reCalDate || data.re_cal_date || '',
+        RE_CAL_DATE: nextCalibrationDate(data.calDate || data.cal_date),
         PROCEDURE: data.procedure || '',
         REF_STANDARD: data.refStandard || data.ref_standard || '',
         TEMP_ENV: data.tempEnv || data.temp_env || '',
@@ -1383,7 +1386,8 @@ async function getEquipmentTemplatesHelper(req, res) {
         const whereClause = searchTerm 
             ? sql`WHERE LOWER(name) LIKE ${searchTerm} OR LOWER(name_vi) LIKE ${searchTerm}
                 OR LOWER(name_en) LIKE ${searchTerm} OR LOWER(equipment_id) LIKE ${searchTerm}
-                OR LOWER(manufacturer) LIKE ${searchTerm} OR LOWER(model) LIKE ${searchTerm}`
+                OR LOWER(manufacturer) LIKE ${searchTerm} OR LOWER(model) LIKE ${searchTerm}
+                OR (equipment_id = 'EQ-000009' AND LOWER(${snaggingBoxNames.vi}::text) LIKE ${searchTerm})`
             : sql``;
 
         const templates = await sql`SELECT * FROM EQUIPMENT_TEMPLATES ${whereClause} ORDER BY equipment_id ASC`;
@@ -1422,6 +1426,10 @@ async function getEquipmentTemplatesHelper(req, res) {
         for (let template of templates) {
             const templateName = template.name || template.NAME;
             const formPoints = pointsByTemplate[templateName] || [];
+            if (template.equipment_id === 'EQ-000009') {
+                template.name_vi = snaggingBoxNames.vi;
+                template.name_en = snaggingBoxNames.en;
+            }
 
             // Map sang key IN HOA cho frontend cũ nhận diện đúng
             template.NAME = template.name;
@@ -1754,7 +1762,7 @@ async function saveCalibrationDataToDBHelper(data, cert_no) {
     const certPromise = sql`
         INSERT INTO CERTIFICATES 
         (CERT_NO, INSTRUMENT_NAME, INSTRUMENT_NAME_EN, MANUFACTURER, MANUFACTURER_ID, MODEL, MODEL_SERIAL, EQUIPMENT_ID, SERIAL_NUMBER, CUSTOMER_NAME, CUSTOMER_ADDRESS, CAL_DATE, RE_CAL_DATE, PROCEDURE, REF_STANDARD, TEMP_ENV, HUMI_ENV, HEAD_OF_LAB, DIRECTOR, SPEC_RANGE, SPEC_RESOLUTION)
-        VALUES (${compositeCertNo}, ${data.instrumentName || data.instrument_name || ''}, ${data.instrumentNameEn || data.instrument_name_en || ''}, ${data.manufacturer || ''}, ${data.manufacturerId || data.manufacturer_id || ''}, ${data.model || ''}, ${data.modelSerial || data.model_serial || ''}, ${data.equipmentId || data.equipment_id || ''}, ${data.serialNumber || data.serial_number || ''}, ${data.customerName || data.customer_name || ''}, ${data.customerAddress || data.customer_address || ''}, ${data.calDate || data.cal_date || ''}, ${data.reCalDate || data.re_cal_date || ''}, ${data.procedure || ''}, ${data.refStandard || data.ref_standard || ''}, ${data.tempEnv || data.temp_env || ''}, ${data.humiEnv || data.humi_env || ''}, ${data.headOfLab || data.head_of_lab || ''}, ${data.director || ''}, ${data.specRange || ''}, ${data.specResolution || ''})
+        VALUES (${compositeCertNo}, ${data.instrumentName || data.instrument_name || ''}, ${data.instrumentNameEn || data.instrument_name_en || ''}, ${data.manufacturer || ''}, ${data.manufacturerId || data.manufacturer_id || ''}, ${data.model || ''}, ${data.modelSerial || data.model_serial || ''}, ${data.equipmentId || data.equipment_id || ''}, ${data.serialNumber || data.serial_number || ''}, ${data.customerName || data.customer_name || ''}, ${data.customerAddress || data.customer_address || ''}, ${data.calDate || data.cal_date || ''}, ${nextCalibrationDate(data.calDate || data.cal_date)}, ${data.procedure || ''}, ${data.refStandard || data.ref_standard || ''}, ${data.tempEnv || data.temp_env || ''}, ${data.humiEnv || data.humi_env || ''}, ${data.headOfLab || data.head_of_lab || ''}, ${data.director || ''}, ${data.specRange || ''}, ${data.specResolution || ''})
         ON CONFLICT (CERT_NO) DO UPDATE SET INSTRUMENT_NAME = EXCLUDED.INSTRUMENT_NAME, INSTRUMENT_NAME_EN = EXCLUDED.INSTRUMENT_NAME_EN, MANUFACTURER = EXCLUDED.MANUFACTURER, MANUFACTURER_ID = EXCLUDED.MANUFACTURER_ID, MODEL = EXCLUDED.MODEL, MODEL_SERIAL = EXCLUDED.MODEL_SERIAL, EQUIPMENT_ID = EXCLUDED.EQUIPMENT_ID, SERIAL_NUMBER = EXCLUDED.SERIAL_NUMBER, CUSTOMER_NAME = EXCLUDED.CUSTOMER_NAME, CUSTOMER_ADDRESS = EXCLUDED.CUSTOMER_ADDRESS, CAL_DATE = EXCLUDED.CAL_DATE, RE_CAL_DATE = EXCLUDED.RE_CAL_DATE, PROCEDURE = EXCLUDED.PROCEDURE, REF_STANDARD = EXCLUDED.REF_STANDARD, TEMP_ENV = EXCLUDED.TEMP_ENV, HUMI_ENV = EXCLUDED.HUMI_ENV, HEAD_OF_LAB = EXCLUDED.HEAD_OF_LAB, DIRECTOR = EXCLUDED.DIRECTOR, SPEC_RANGE = EXCLUDED.SPEC_RANGE, SPEC_RESOLUTION = EXCLUDED.SPEC_RESOLUTION
     `;
 
@@ -2388,8 +2396,8 @@ async function prewarmServerCache() {
 
         const templates = templatesResult.map(t => ({
             NAME: t.name,
-            NAME_VI: t.name_vi,
-            NAME_EN: t.name_en || t.NAME_EN || t.name,
+            NAME_VI: t.equipment_id === 'EQ-000009' ? snaggingBoxNames.vi : t.name_vi,
+            NAME_EN: t.equipment_id === 'EQ-000009' ? snaggingBoxNames.en : t.name_en || t.NAME_EN || t.name,
             MANUFACTURER: t.manufacturer,
             NEXT_DUE: t.next_due,
             EQUIPMENT_ID: t.equipment_id,

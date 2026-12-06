@@ -334,46 +334,7 @@ function drawFooter(doc, pg, totalPg) {
   doc.text(t3, px + w1 + w2, 816.1, {lineGap: 0});
 }
 
-// ── PAGE 1 BODY ──────────────────────────────────────────────────────
-// Reference measured Y positions (fixed layout)
-var Y1 = { // row start Y positions on page 1
-  s1: 146.0, s1En: 157.5, s1Val2: 157.5, s1Val3: 172.5,
-  s2: 195.0, s2En: 206.5, s2ValEn: 206.5,
-  row35: 229.8, row35En: 241.3,
-  row46: 257.6, row46En: 269.1,
-  spec: 290.0, specEn: 300.3, specRow1: 315.6, specRowSp: 11.9,
-  s11: 386.6, s11En1: 398.1, s11En2: 409.6, s11Val2: 398.1, s11Val3: 413.1,
-  row1213: 438.4, row1213En: 449.9,
-  s14: 480.7, s14En: 492.2, s14Env: 503.7,
-  s15: 523.2, stdH: 542.0, stdHE: 553.5, stdRow1: 565.1, stdRowSp: 13.2,
-  sig: 636.3, sigEn: 649.1, sigName: 769.7
-};
-
-// value wrapping helper: returns { lines, totalH } and draws text
-function wrapText(doc, text, x, y, width, size, bold, ital, gap) {
-  if (text === undefined || text === null || text === 'null') text = '';
-  text = String(text);
-  sf(doc, bold, ital); doc.fontSize(size).fillColor('#000000');
-  var lines = [];
-  var words = text.split(' ');
-  var cur = '';
-  for (var i = 0; i < words.length; i++) {
-    var t = cur ? cur + ' ' + words[i] : words[i];
-    if (doc.widthOfString(t) > width && cur) { lines.push(cur); cur = words[i]; }
-    else cur = t;
-  }
-  if (cur) lines.push(cur);
-  if (lines.length === 0) lines = [''];
-  var yy = y;
-  for (var li = 0; li < lines.length; li++) {
-    sf(doc, bold, ital); doc.fontSize(size).fillColor('#000000');
-    doc.text(lines[li], x, yy, {lineGap: 0});
-    yy += (gap || 13.2);
-  }
-  return lines.length;
-}
-
-function drawPage1Body(doc, cert, pts, stds, accM, tpl) {
+function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limit) {
   var name = (cert.CUSTOMER_NAME && cert.CUSTOMER_NAME !== 'null') ? cert.CUSTOMER_NAME : '';
   var addr = (cert.CUSTOMER_ADDRESS && cert.CUSTOMER_ADDRESS !== 'null') ? cert.CUSTOMER_ADDRESS : '';
   var inst = (cert.INSTRUMENT_NAME && cert.INSTRUMENT_NAME !== 'null') ? cert.INSTRUMENT_NAME : ((tpl && tpl.NAME_VI) ? tpl.NAME_VI : '');
@@ -389,83 +350,86 @@ function drawPage1Body(doc, cert, pts, stds, accM, tpl) {
   var eid = (cert.EQUIPMENT_ID && cert.EQUIPMENT_ID !== 'null') ? cert.EQUIPMENT_ID : '';
   var serial = (cert.SERIAL_NUMBER && cert.SERIAL_NUMBER !== 'null') ? cert.SERIAL_NUMBER : '';
   var calDate = cert.CAL_DATE ? pd(cert.CAL_DATE) : '';
-  var reCal = cert.RE_CAL_DATE ? pd(cert.RE_CAL_DATE) : '';
+  var reCal = pd(measurementReport.nextCalibrationDate(cert.CAL_DATE));
   var temp = (cert.TEMP_ENV && cert.TEMP_ENV !== 'null') ? cert.TEMP_ENV : '';
   var humi = (cert.HUMI_ENV && cert.HUMI_ENV !== 'null') ? cert.HUMI_ENV : '';
   var proc = (cert.PROCEDURE && cert.PROCEDURE !== 'null') ? cert.PROCEDURE : '';
   var refStd = (cert.REF_STANDARD && cert.REF_STANDARD !== 'null') ? cert.REF_STANDARD : '';
 
-  // ---- Section 1: Customer ----
-  sf(doc, false); doc.fontSize(10).fillColor('#000000');
-  doc.text(VN.sec1, LBL_X, Y1.s1, {lineGap: 0});
-  sf(doc, true); doc.fontSize(10);
-  doc.text(name, VAL_X, Y1.s1, {lineGap: 0});
-  sf(doc, false, true); doc.fontSize(10);
-  doc.text(VN.sec1En, LBL_X, Y1.s1En, {lineGap: 0});
-  if (addr) { wrapText(doc, addr, VAL_X, Y1.s1Val2, 427.4, 10, true, false, 15); }
-
-  // ---- Section 2: Instrument ----
-  sf(doc, false); doc.fontSize(10); doc.text(VN.sec2, LBL_X, Y1.s2, {lineGap: 0});
-  sf(doc, true); doc.fontSize(11); doc.text(inst, VAL_X, Y1.s2, {lineGap: 0});
-  sf(doc, false, true); doc.fontSize(10); doc.text(VN.sec2En, LBL_X, Y1.s2En, {lineGap: 0});
-  sf(doc, true); doc.fontSize(11); doc.text(instEn, VAL_X, Y1.s2ValEn, {lineGap: 0});
-
-  // ---- Row 3 & 5: Manufacturer / Model ----
-  sf(doc, false); doc.fontSize(10); doc.text(VN.sec3, LBL_X, Y1.row35, {lineGap: 0});
-  sf(doc, false); doc.text(manuf, VAL_X, Y1.row35, {lineGap: 0});
-  sf(doc, false); doc.text(VN.sec5, R_LBL_X, Y1.row35, {lineGap: 0});
-  sf(doc, false);
-  doc.text(model, 481.4, Y1.row35, {lineGap: 0});
-  sf(doc, false, true); doc.fontSize(10); doc.text(VN.sec3En, LBL_X, Y1.row35En, {lineGap: 0});
-  sf(doc, false, true); doc.text(VN.sec5En, R_LBL_X, Y1.row35En, {lineGap: 0});
-
-  // ---- Row 4 & 6: ID / Serial ----
-  sf(doc, false); doc.fontSize(10); doc.text(VN.sec4, LBL_X, Y1.row46, {lineGap: 0});
-  sf(doc, false); doc.text(eid, VAL_X, Y1.row46, {lineGap: 0});
-  sf(doc, false); doc.text(VN.sec6, R_LBL_X, Y1.row46, {lineGap: 0});
-  sf(doc, false);
-  doc.text(serial, 481.4, Y1.row46, {width: 93, lineGap: 0});
-  sf(doc, false, true); doc.text(VN.sec4En, LBL_X, Y1.row46En, {lineGap: 0});
-  sf(doc, false, true); doc.text(VN.sec6En, R_LBL_X, Y1.row46En, {lineGap: 0});
-
-  // ---- Section 7-9: Spec table ----
-  // drawSpecTable trả về cạnh dưới của bảng; đẩy các mục phía dưới xuống nếu bảng cao hơn layout chuẩn 5 dòng
-  var specBottom = drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert);
-  var dy = Math.max(0, specBottom - (Y1.specRow1 + 5 * Y1.specRowSp));
-
-  // ---- Section 11: Place ----
-  sf(doc, false); doc.fontSize(10); doc.text(VN.sec11, LBL_X, Y1.s11 + dy, {lineGap: 0});
-  sf(doc, true); doc.text(name, VAL_X, Y1.s11 + dy, {lineGap: 0});
-  sf(doc, false, true); doc.text('Place of', LBL_X, Y1.s11En1 + dy, {lineGap: 0});
-  sf(doc, false, true); doc.text('Performance', LBL_X, Y1.s11En2 + dy, {lineGap: 0});
-  if (addr) {
-    sf(doc, true); doc.fontSize(10);
-    var aLines = wrapText(doc, addr, VAL_X, Y1.s11Val2 + dy, 427.4, 10, true, false, 15);
+  const bodyTop = 146;
+  const minGap = 4;
+  const maxGap = compactFirstPage ? 27 : 29;
+  const valueWidth = CONTENT_R - VAL_X;
+  const rightValueX = 481.4;
+  const leftLabelWidth = VAL_X - LBL_X - 5;
+  const entry = (text, bold = false, italics = false) => ({ text, bold, italics });
+  const labels = (vi, en) => [entry(vi), entry(en, false, true)];
+  const columns = (...cells) => (top, settings, render, place) => {
+    const heights = cells.map(([x, width, lines]) => {
+      return lines.reduce((height, { text, bold, italics }) => {
+        sf(doc, bold, italics); doc.fontSize(settings.fontSize);
+        return height + doc.heightOfString(String(text), { width, lineGap: 0 });
+      }, 0);
+    });
+    top = place(top, Math.max(...heights));
+    if (render) cells.forEach(([x, width, lines]) => {
+      let y = top;
+      for (const { text, bold, italics } of lines) {
+        sf(doc, bold, italics); doc.fontSize(settings.fontSize).fillColor('#000000');
+        const options = { width, lineGap: 0 };
+        doc.text(String(text), x, y, options);
+        y += doc.heightOfString(String(text), options);
+      }
+    });
+    return top + Math.max(...heights);
+  };
+  const party = (label) => columns(
+    [LBL_X, leftLabelWidth, label],
+    [VAL_X, valueWidth, [entry(name, true), ...(addr ? [entry(addr, true)] : [])]]
+  );
+  const pair = (left, leftValue, right, rightValue, bold = false, rightX = rightValueX) => columns(
+    [LBL_X, leftLabelWidth, left],
+    [VAL_X, R_LBL_X - VAL_X - 5, [entry(leftValue, bold)]],
+    [R_LBL_X, rightX - R_LBL_X - 5, right],
+    [rightX, CONTENT_R - rightX, [entry(rightValue, bold)]]
+  );
+  const blocks = [
+    party(labels(VN.sec1, VN.sec1En)),
+    columns([LBL_X, leftLabelWidth, labels(VN.sec2, VN.sec2En)],
+      [VAL_X, valueWidth, [entry(inst, true), ...(instEn ? [entry(instEn, true)] : [])]]),
+    pair(labels(VN.sec3, VN.sec3En), manuf, labels(VN.sec5, VN.sec5En), model),
+    pair(labels(VN.sec4, VN.sec4En), eid, labels(VN.sec6, VN.sec6En), serial),
+    (top, settings, render, place) => drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place),
+    party(labels(VN.sec11, 'Place of Performance')),
+    pair(labels(VN.sec12, VN.sec12En), calDate, labels(VN.sec13, VN.sec13En), reCal, true, 526.4),
+    columns([LBL_X, leftLabelWidth, labels('14. Điều kiện môi trường:', VN.sec14En)],
+      [VAL_X, 106, labels(VN.temp, VN.tempEn)], [246.8, 105, [entry(normalizeDegree(temp))]],
+      [360.4, 88, labels(VN.humi, VN.humiEn)], [452.4, CONTENT_R - 452.4, [entry(humi)]]),
+    (top, settings, render, place) => drawStandardsTable(doc, stds, top, settings, render, place)
+  ];
+  const noBreak = (y) => y;
+  const measure = settings => blocks.reduce((height, block) => height + block(0, settings, false, noBreak), 0);
+  const availableHeight = limit - bodyTop;
+  let settings = { fontSize: 10, tablePad: 2 };
+  let height = measure(settings);
+  if (height + minGap * (blocks.length - 1) > availableHeight) {
+    settings = { fontSize: 10, tablePad: 0 };
+    height = measure(settings);
+    for (const fontSize of [9.5, 9, 8.5]) {
+      if (height + minGap * (blocks.length - 1) <= availableHeight) break;
+      settings = { ...settings, fontSize };
+      height = measure(settings);
+    }
   }
-
-  // ---- Row 12 & 13: Dates ----
-  sf(doc, false); doc.fontSize(10); doc.text(VN.sec12, LBL_X, Y1.row1213 + dy, {lineGap: 0});
-  sf(doc, true); doc.text(calDate, VAL_X, Y1.row1213 + dy, {lineGap: 0});
-  sf(doc, false); doc.text(VN.sec13, R_LBL_X, Y1.row1213 + dy, {lineGap: 0});
-  sf(doc, true);
-  doc.text(reCal, 526.4, Y1.row1213 + dy, {lineGap: 0});
-  sf(doc, false, true); doc.text(VN.sec12En, LBL_X, Y1.row1213En + dy, {lineGap: 0});
-  sf(doc, false, true); doc.text(VN.sec13En, R_LBL_X, Y1.row1213En + dy, {lineGap: 0});
-
-  // ---- Section 14: Environment ----
-  sf(doc, false); doc.fontSize(10); doc.text('14. Điều kiện môi ', LBL_X, Y1.s14 + dy, {lineGap: 0});
-  sf(doc, false); doc.text('trường: ', LBL_X, Y1.s14En + dy, {lineGap: 0});
-  sf(doc, false); doc.text(VN.temp + '  ', VAL_X, Y1.s14 + dy, {lineGap: 0});
-  sf(doc, false); drawTextWithDegree(doc, temp, 246.8, Y1.s14 + dy, {lineGap: 0});
-  sf(doc, false); doc.text(VN.humi + '  ', 360.4, Y1.s14 + dy, {lineGap: 0});
-  sf(doc, false); doc.text(humi, 452.4, Y1.s14 + dy, {lineGap: 0});
-  sf(doc, false, true); doc.text(VN.tempEn + ' ', VAL_X, Y1.s14En + dy, {lineGap: 0});
-  sf(doc, false, true); doc.text(VN.humiEn, 360.4, Y1.s14En + dy, {lineGap: 0});
-  sf(doc, false, true); doc.text(VN.sec14En, LBL_X, Y1.s14Env + dy, {lineGap: 0});
-
-  // ---- Section 15: Standards ----
-  const standardsBottom = drawStandardsTable(doc, stds, dy, cert);
-  return { preferred: Y1.sig + dy, minimum: standardsBottom + signatureTopGap };
+  const fits = height + minGap * (blocks.length - 1) <= availableHeight;
+  const gap = Math.max(minGap, Math.min(maxGap, (availableHeight - height) / (blocks.length - 1)));
+  return {
+    fits,
+    flow(render, place) {
+      return blocks.reduce((y, block, index) =>
+        block(y + (index ? gap : 0), settings, render, place), bodyTop);
+    }
+  };
 }
 
 // Spec table (sections 7-9). Reference: single header line at y=303.9
@@ -500,7 +464,7 @@ function drawSpecValue(doc, value, x, y, width, size, align = 'left') {
   doc.fontSize(size);
 }
 
-function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
+function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place) {
   const randomTumble = measurementReport.randomTumbleName(cert?.EQUIPMENT_ID, tpl?.NAME, cert?.INSTRUMENT_NAME, cert?.INSTRUMENT_NAME_EN);
   var normalizedEqName = String((tpl && tpl.NAME) || (cert && cert.INSTRUMENT_NAME) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   var isLightbox = normalizedEqName.indexOf('lightbox') >= 0 || normalizedEqName.indexOf('tu den so mau') >= 0;
@@ -523,18 +487,29 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   }
 
   var valX = randomTumble ? 227 : is5Col ? 216.45 : 258.0;
-
-  for (var i = 0; i < H1.length; i++) {
-    sf(doc, false); doc.fontSize(sizes[i]).fillColor('#000000');
-    if (randomTumble && i === 1) {
-      drawLabelRuns(doc, [{ text: H1[i] + ' ' }, { text: H2[i], italics: true }],
-        SPEC_X[i], (Y1.spec + Y1.specEn) / 2, SPEC_X[i + 1] - SPEC_X[i] - 5, false);
-      continue;
+  const tableSize = size => Math.max(8.5, size - (10 - settings.fontSize));
+  const headings = H1.map((label, index) => {
+    const size = tableSize(sizes[index]);
+    const options = { width: (SPEC_X[index + 1] ?? CONTENT_R) - SPEC_X[index] - 5, lineGap: 0 };
+    sf(doc, false); doc.fontSize(size);
+    const viHeight = doc.heightOfString(label, options);
+    sf(doc, false, true);
+    return { label, size, options, viHeight, height: viHeight + doc.heightOfString(H2[index], options) };
+  });
+  const headingHeight = Math.max(...headings.map(heading => heading.height)) + settings.tablePad;
+  let y = place(top, headingHeight);
+  if (render) headings.forEach(({ label, size, options, viHeight }, index) => {
+    sf(doc, false); doc.fontSize(size).fillColor('#000000');
+    if (randomTumble && index === 1) {
+      drawLabelRuns(doc, [{ text: label + ' ' }, { text: H2[index], italics: true }],
+        SPEC_X[index], y + viHeight / 2, options.width, false);
+    } else {
+      doc.text(label, SPEC_X[index], y, options);
+      sf(doc, false, true);
+      doc.text(H2[index], SPEC_X[index], y + viHeight, options);
     }
-    doc.text(H1[i], SPEC_X[i], Y1.spec, {lineGap: 0});
-    sf(doc, false, true); doc.fontSize(sizes[i]).fillColor('#000000');
-    doc.text(H2[i], SPEC_X[i], Y1.specEn, {lineGap: 0});
-  }
+  });
+  y += headingHeight;
 
   // Data rows: range column = 'VN/EN: value' mixed style; proc/ref lines
   var trimTrailingEmptyLines = function(lines) {
@@ -568,7 +543,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     resLines = splitResolution(cert.SPEC_RESOLUTION);
   } else if (accM && accM.length && !isLightbox) {
     procSize = 10;
-    for (var ai = 0; ai < accM.length && ai < 4; ai++) {
+    for (var ai = 0; ai < accM.length; ai++) {
       var m = accM[ai] || {};
       var rngVal = m.phamViDo || m.pham_vi_do || '--';
       var procVal = m.quyTrinh || m.quy_trinh || '--';
@@ -607,10 +582,8 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
   var refLines = splitRef(refStd);
   var rows = Math.max(rangeLines.length, procLines.length, refLines.length, resLines.length);
   if (rows === 0) rows = 1;
-  if (accM && accM.length && rows > 7) rows = 7; // cùng giới hạn an toàn cho mọi cột khi có accM
-  const specFontSize = isLightbox ? 10 : 9;
+  const specFontSize = tableSize(isLightbox ? 10 : 9);
   procSize = specFontSize;
-  var y = Y1.specRow1;
   for (var r = 0; r < rows; r++) {
     var rl = measurementReport.normalizeBilingualRange(rangeLines[r]);
     var pl = procLines[r] || '';
@@ -630,6 +603,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     }
     // Calculate dynamic height for this row (AFTER labelPart is defined)
     sf(doc, false); doc.fontSize(specFontSize);
+    const lineHeight = doc.currentLineHeight(true);
     var hRange = doc.heightOfString(rl, {
       width: (isLightbox ? SPEC_X[1] - SPEC_X[0] : SPEC_X[2] - SPEC_X[1]) - 5, lineGap: 0
     });
@@ -640,7 +614,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     if (colon > 0) {
       sf(doc, false); doc.fontSize(specFontSize);
       var hLbl = doc.heightOfString(labelPart + ':', { width: lblW, lineGap: 0 });
-      hRange = tumbleLines ? tumbleLines.length * Y1.specRowSp : Math.max(hRange, hLbl);
+      hRange = tumbleLines ? tumbleLines.length * lineHeight : Math.max(hRange, hLbl);
       sf(doc, false); doc.fontSize(specFontSize);
       var hVal = doc.heightOfString(valPart, { width: rangeValW, lineGap: 0 });
       hRange = Math.max(hRange, hVal);
@@ -650,6 +624,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
     var hProc = pl ? doc.heightOfString(pl, { width: procWidth, lineGap: 0 }) : 0;
     
     sf(doc, false); doc.fontSize(specFontSize);
+    doc.fontSize(settings.fontSize);
     var hRef = rfl ? doc.heightOfString(rfl, { width: CONTENT_R - (is5Col ? SPEC_X[4] : SPEC_X[3]) - 5, lineGap: 0 }) : 0;
 
     sf(doc, false); doc.fontSize(specFontSize);
@@ -657,7 +632,12 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
       width: (isLightbox ? SPEC_X[2] - SPEC_X[1] : SPEC_X[3] - SPEC_X[2]) - 5, lineGap: 0
     }) : 0;
 
-    var rowHeight = Math.max(Y1.specRowSp, hRange, hProc, hRef, hRes);
+    var rowHeight = Math.max(lineHeight, hRange, hProc, hRef, hRes) + settings.tablePad;
+    y = place(y, rowHeight);
+    if (!render) {
+      y += rowHeight;
+      continue;
+    }
 
     if (isLightbox) {
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
@@ -668,7 +648,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
       if (tumbleLines) {
         tumbleLines.forEach((runs, index) =>
-          drawLabelRuns(doc, runs, SPEC_X[1], y + index * Y1.specRowSp, lblW, false));
+          drawLabelRuns(doc, runs, SPEC_X[1], y + index * lineHeight, lblW, false));
       } else if (englishLabel) {
         doc.text(firstLabel, SPEC_X[1], y, { width: lblW, continued: true, lineGap: 0 });
         sf(doc, false, true); doc.fontSize(specFontSize);
@@ -704,7 +684,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
 
     sf(doc, false); doc.fontSize(procSize);
     doc.text(pl, procX, y, { width: procWidth, lineGap: 0 });
-    sf(doc, false); doc.fontSize(10);
+    sf(doc, false); doc.fontSize(settings.fontSize);
     doc.text(rfl, is5Col ? SPEC_X[4] : SPEC_X[3], y, { width: CONTENT_R - (is5Col ? SPEC_X[4] : SPEC_X[3]) - 5, lineGap: 0 });
     y += rowHeight;
   }
@@ -712,33 +692,38 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert) {
 }
 
 // Standards table (section 15)
-function drawStandardsTable(doc, stds, dy, cert) {
-  dy = dy || 0;
+function drawStandardsTable(doc, stds, top, settings, render, place) {
   var STD_X = [27.0, 133.6, 251.1, 363.1, 475.2];
-  sf(doc, false); doc.fontSize(10).fillColor('#000000');
-  doc.text(VN.sec15, LBL_X, Y1.s15 + dy, {lineGap: 0});
-  sf(doc, false, true);
-  doc.text(VN.sec15En, 121.0, Y1.s15 + dy, {lineGap: 0});
-  doc.rect(27.0, Y1.stdH + dy - 3, 547.3, 23.0).fillColor('#F2F2F2').fill();
-  sf(doc, false); doc.fillColor('#000000');
-  for (var i = 0; i < 5; i++) {
-    doc.text(VN.stdH[i], STD_X[i], Y1.stdH + dy, {lineGap: 0});
-    sf(doc, false, true); doc.fillColor('#000000');
-    doc.text(VN.stdHE[i], STD_X[i], Y1.stdHE + dy, {lineGap: 0});
-    sf(doc, false);
+  sf(doc, false); doc.fontSize(settings.fontSize);
+  const lineHeight = doc.currentLineHeight(true);
+  const pad = settings.tablePad;
+  const headerHeight = lineHeight * 3 + pad * 3;
+  let y = place(top, headerHeight);
+  if (render) {
+    doc.fillColor('#000000');
+    drawLabelRuns(doc, [{ text: VN.sec15 + ' ' }, { text: VN.sec15En, italics: true }],
+      LBL_X, y, CONTENT_R - LBL_X, false);
+    const headerY = y + lineHeight + pad;
+    doc.rect(27, headerY, CONTENT_R - 27, lineHeight * 2 + pad).fill('#F2F2F2');
+    for (let i = 0; i < 5; i++) {
+      sf(doc, false); doc.fillColor('#000000');
+      doc.text(VN.stdH[i], STD_X[i], headerY, { lineGap: 0 });
+      sf(doc, false, true);
+      doc.text(VN.stdHE[i], STD_X[i], headerY + lineHeight, { lineGap: 0 });
+    }
   }
-  doc.fillColor('#000000');
-  var y = Y1.stdRow1 + dy;
+  y += headerHeight;
   const widths = STD_X.map((x, index) => (STD_X[index + 1] ?? CONTENT_R) - x - 5);
   if (stds && stds.length) {
     for (var si = 0; si < stds.length; si++) {
       var s = stds[si];
       const { name, certNo, trace, due } = excelStandardFields(s.EQ_CODE);
       var vs = [name, s.EQ_CODE || '', certNo, trace, displayStandardDueDate(due)];
-      sf(doc, false); doc.fontSize(10).fillColor('#000000');
-      const rowHeight = Math.max(Y1.stdRowSp, ...vs.map((value, index) =>
-        doc.heightOfString(String(value), {width: widths[index], lineGap: 0}) + 2));
-      for (var ci = 0; ci < 5; ci++) doc.text(String(vs[ci]), STD_X[ci], y, {width: widths[ci], lineGap: 0});
+      sf(doc, false); doc.fontSize(settings.fontSize).fillColor('#000000');
+      const rowHeight = Math.max(lineHeight, ...vs.map((value, index) =>
+        doc.heightOfString(String(value), {width: widths[index], lineGap: 0}))) + pad;
+      y = place(y, rowHeight);
+      if (render) for (var ci = 0; ci < 5; ci++) doc.text(String(vs[ci]), STD_X[ci], y, {width: widths[ci], lineGap: 0});
       y += rowHeight;
     }
   }
@@ -746,7 +731,7 @@ function drawStandardsTable(doc, stds, dy, cert) {
 }
 
 // Signature - NO lines (per user: match reference, no signature lines)
-function signatureBlock(doc, cert, tpl, extraLines = 0, availableHeight = Infinity) {
+function signatureBlock(doc, cert, tpl, extraLines = 0) {
   var headLab = (cert.HEAD_OF_LAB && cert.HEAD_OF_LAB !== 'null') ? cert.HEAD_OF_LAB : '';
   var director = (cert.DIRECTOR && cert.DIRECTOR !== 'null') ? cert.DIRECTOR : '';
   const [leftWidth, rightWidth] = signatureWidths(tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME)
@@ -756,11 +741,11 @@ function signatureBlock(doc, cert, tpl, extraLines = 0, availableHeight = Infini
   sf(doc, true); doc.fontSize(11);
   const leftOptions = {width: leftWidth, align: 'center', lineGap: 0};
   const rightOptions = {width: rightWidth, align: 'center', lineGap: 0};
-  const englishOffset = Y1.sigEn - Y1.sig;
+  const englishOffset = 12.8;
   const nameHeight = Math.max(doc.heightOfString(headLab, leftOptions), doc.heightOfString(director, rightOptions));
   const minimumNameOffset = englishOffset + signatureClearance / 20 + extraLines * englishOffset;
-  const preferredNameOffset = Y1.sigName - Y1.sig + extraLines * englishOffset;
-  const nameOffset = Math.max(minimumNameOffset, Math.min(preferredNameOffset, availableHeight - nameHeight));
+  const preferredNameOffset = 133.4 + extraLines * englishOffset;
+  const nameOffset = Math.max(minimumNameOffset, preferredNameOffset);
   return {
     height: nameOffset + nameHeight,
     draw(top) {
@@ -873,12 +858,12 @@ function getParamNameHeight(doc, paramTxt, textWidth) {
   return totalH;
 }
 
-function getGroupRowHeights(doc, grp, tpl) {
+function getGroupRowHeights(doc, grp, tpl, hidePointColumn) {
   var isMulti = grp.rows.length > 1;
   var heights = [];
   
   if (isMulti) {
-    var mRH_textW = 168.0 - 34.2;
+    var mRH_textW = (hidePointColumn ? 216.6 : 168.0) - 34.2;
     var mTestTxt = cleanParamName(grp.name);
     if (mTestTxt && !mTestTxt.includes('\n')) {
       mTestTxt = mTestTxt.replace(/(\([MC*]\))\s+/g, '$1\n');
@@ -1037,6 +1022,7 @@ function drawResultsTable(doc, pts, pageContext) {
   var calDate = pageContext.calDate;
   var qr = pageContext.qr;
   var tpl = pageContext.tpl;
+  const hidePointColumn = pageContext.hidePointColumn;
   
   // Title
   sf(doc, true); doc.fontSize(11).fillColor('#000000');
@@ -1082,7 +1068,7 @@ function drawResultsTable(doc, pts, pageContext) {
   for (var gi = 0; gi < groups.length; gi++) {
     var grp = groups[gi];
     var isMulti = grp.rows.length > 1;
-    var rowHeights = getGroupRowHeights(doc, grp, tpl);
+    var rowHeights = getGroupRowHeights(doc, grp, tpl, hidePointColumn);
     var groupH = rowHeights.reduce((a, b) => a + b, 0);
     var pageBreakBefore = false;
     
@@ -1143,10 +1129,10 @@ function drawResultsTable(doc, pts, pageContext) {
       if (ri === grp.rows.length - 1) {
         doc.moveTo(dcols[0], y + rowH).lineTo(dR[6], y + rowH).stroke();
       } else {
-        doc.moveTo(dcols[1], y + rowH).lineTo(dR[6], y + rowH).stroke();
+        doc.moveTo(dcols[hidePointColumn ? 2 : 1], y + rowH).lineTo(dR[6], y + rowH).stroke();
       }
       for (var g2 = 0; g2 < 7; g2++) {
-        if (g2 === 1 && !isMulti) continue;
+        if (g2 === 1 && (!isMulti || hidePointColumn)) continue;
         doc.moveTo(dcols[g2], y).lineTo(dcols[g2], y + rowH).stroke();
       }
       doc.moveTo(dR[6], y).lineTo(dR[6], y + rowH).stroke();
@@ -1169,7 +1155,7 @@ function drawResultsTable(doc, pts, pageContext) {
       
       sf(doc, false); doc.fontSize(10).fillColor('#000000');
       
-      var rightBoundary = isMulti ? 168.0 : 216.6;
+      var rightBoundary = isMulti && !hidePointColumn ? 168.0 : 216.6;
       var textWidth = rightBoundary - 34.2;
       
       if (paramTxt) {
@@ -1190,7 +1176,7 @@ function drawResultsTable(doc, pts, pageContext) {
         sf(doc, false);
       }
       
-      if (isMulti && pointTxt) drawCell(doc, pointTxt, dcols[1], y, dR[1] - dcols[1], rowH);
+      if (isMulti && !hidePointColumn && pointTxt) drawCell(doc, pointTxt, dcols[1], y, dR[1] - dcols[1], rowH);
       if (foundTxt) drawCell(doc, foundTxt, dcols[2], y, dR[2] - dcols[2], rowH);
       if (uncTxt) drawCell(doc, uncTxt, dcols[3], y, dR[3] - dcols[3], rowH);
       if (refTxt) drawCell(doc, refTxt, dcols[4], y, dR[4] - dcols[4], rowH);
@@ -1717,7 +1703,7 @@ function estimateSection17Height(doc, pts) {
 }
 
 // Estimate total pages dynamically based on results table splitting and Section 17 height
-function determinePages(doc, pts, tpl, sec17EstH) {
+function determinePages(doc, pts, tpl, sec17EstH, hidePointColumn, isSnagpod) {
   var T = 160.3, TH = 38.8;
   var currentPage = 2;
   var y = T + TH;
@@ -1737,7 +1723,7 @@ function determinePages(doc, pts, tpl, sec17EstH) {
   } else {
     for (var gi = 0; gi < groups.length; gi++) {
       var grp = groups[gi];
-      var rowHeights = getGroupRowHeights(doc, grp, tpl);
+      var rowHeights = getGroupRowHeights(doc, grp, tpl, hidePointColumn);
       var groupH = rowHeights.reduce((a, b) => a + b, 0);
       var pageBreakBefore = false;
       
@@ -1781,11 +1767,6 @@ function determinePages(doc, pts, tpl, sec17EstH) {
   // Section 17 placement check
   var lastPage = currentPage;
   
-  var isSnagpod = tpl && (
-    (tpl.NAME || '').toLowerCase().includes('snagpod') || 
-    (tpl.NAME || '').toLowerCase().includes('snagging') || 
-    (tpl.EQUIPMENT_ID || '') === 'EQ-000015'
-  );
   if (isSnagpod) {
     lastPage += 2; // Snagpod always adds 2 pages: Page 3 for diagrams, Page 4 for Notes
   } else {
@@ -1915,7 +1896,6 @@ function mapDataToCert(data, cNo) {
     EQUIPMENT_ID: data.equipmentId || data.equipment_id || '',
     SERIAL_NUMBER: data.serialNumber || data.serial_number || '',
     CAL_DATE: data.calDate || data.cal_date || '',
-    RE_CAL_DATE: data.reCalDate || data.re_cal_date || '',
     TEMP_ENV: data.tempEnv || data.temp_env || '',
     HUMI_ENV: data.humiEnv || data.humi_env || '',
     PROCEDURE: data.procedure || '',
@@ -2113,6 +2093,12 @@ async function main(opts) {
 
     // Estimate heights to determine total pages dynamically
     var sec17EstH = estimateSection17Height(doc, pts);
+    const hidePointColumn = measurementReport.hideSnaggingCalibrationPoints(pts,
+      cert.EQUIPMENT_ID, tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN);
+    const compactFirstPage = measurementReport.isIciPillingAndSnaggingTester(
+      cert.EQUIPMENT_ID, tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN);
+    const isSnagpod = measurementReport.hasSnagpodDiagrams(
+      cert.EQUIPMENT_ID, tpl?.EQUIPMENT_ID, tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN);
     var totalPages;
     const martindaleName = [tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME]
       .find(name => /^Martindale - [369]$/i.test(name || ''));
@@ -2138,29 +2124,42 @@ async function main(opts) {
       }
       if (rawEnd + 8 + sec17EstH > 810) totalPages++;
     } else {
-      totalPages = determinePages(doc, pts, tpl, sec17EstH);
+      totalPages = determinePages(doc, pts, tpl, sec17EstH, hidePointColumn, isSnagpod);
     }
 
     // ═══ PAGE 1 ═══
     doc.addPage();
-    drawH(doc, logo, cNo, pd(cert.CAL_DATE), qr);
-    const signaturePosition = drawPage1Body(doc, cert, pts, stds, accM, tpl);
     const signatureBottomLimit = 805;
-    const signature = signatureBlock(doc, cert, tpl, opts?.signatureNameExtraLines,
-      signatureBottomLimit - signaturePosition.minimum);
-    const latestSignatureTop = signatureBottomLimit - signature.height;
-    const signatureTop = Math.max(signaturePosition.minimum, Math.min(signaturePosition.preferred, latestSignatureTop));
-    const signatureOnNextPage = signaturePosition.minimum > latestSignatureTop;
-    const firstResultsPage = signatureOnNextPage ? 3 : 2;
-    if (signatureOnNextPage) totalPages++;
-    else signature.draw(signatureTop);
-    drawFooter(doc, 1, totalPages);
-    if (signatureOnNextPage) {
+    const signature = signatureBlock(doc, cert, tpl, opts?.signatureNameExtraLines);
+    const signatureTop = signatureBottomLimit - signature.height;
+    const body = layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage,
+      signatureTop - signatureTopGap);
+    const bodyLimit = body.fits ? signatureTop - signatureTopGap : signatureBottomLimit;
+    const paginate = nextPage => (y, height) => {
+      if (!body.fits && y + height > bodyLimit && y > 146) {
+        nextPage();
+        return 146;
+      }
+      return y;
+    };
+    let additionalPages = 0;
+    const bodyEnd = body.flow(false, paginate(() => { additionalPages++; }));
+    const separateSignature = bodyEnd + signatureTopGap > signatureTop + 0.01;
+    if (separateSignature) additionalPages++;
+    totalPages += additionalPages;
+    const firstResultsPage = additionalPages + 2;
+    let bodyPage = 1;
+    const drawFrontHeader = () => drawH(doc, logo, cNo, pd(cert.CAL_DATE), qr);
+    const nextFrontPage = () => {
+      drawFooter(doc, bodyPage++, totalPages);
       doc.addPage();
-      const headerBottom = drawH(doc, logo, cNo, pd(cert.CAL_DATE), qr);
-      signature.draw(headerBottom + signatureTopGap);
-      drawFooter(doc, 2, totalPages);
-    }
+      drawFrontHeader();
+    };
+    drawFrontHeader();
+    body.flow(true, paginate(nextFrontPage));
+    if (separateSignature) nextFrontPage();
+    signature.draw(signatureTop);
+    drawFooter(doc, bodyPage, totalPages);
 
     if (measurementPages) {
       measurementPages.forEach((page, index) => {
@@ -2182,6 +2181,7 @@ async function main(opts) {
       qr: qr,
       currentPage: firstResultsPage,
       totalPages: totalPages,
+      hidePointColumn,
       tpl: tpl
     };
     let tableEnd;
@@ -2200,11 +2200,6 @@ async function main(opts) {
     }
     
     var lastTablePage = pageContext.currentPage;
-    var isSnagpod = tpl && (
-      (tpl.NAME || '').toLowerCase().includes('snagpod') || 
-      (tpl.NAME || '').toLowerCase().includes('snagging') || 
-      (tpl.EQUIPMENT_ID || '') === 'EQ-000015'
-    );
     
     if (isSnagpod) {
       drawFooter(doc, lastTablePage, totalPages);
@@ -2239,7 +2234,7 @@ async function main(opts) {
       var sec17FitsOnLastPage = (tableEnd + 8 + sec17EstH <= 810);
       
       if (sec17FitsOnLastPage) {
-        var sec17Y = Math.max(tableEnd + 8, 810 - sec17EstH - 10);
+        var sec17Y = compactFirstPage ? tableEnd + 8 : Math.max(tableEnd + 8, 810 - sec17EstH - 10);
         drawSection17(doc, sec17Y, cNo, pts);
         drawFooter(doc, lastTablePage, totalPages);
       } else {

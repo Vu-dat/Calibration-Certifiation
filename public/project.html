@@ -1021,8 +1021,8 @@
     }
     </style>
     <script src="/auth.js"></script>
-    <script src="./standard_report_fields.js?v=4"></script>
-    <script src="./measurement_report.js?v=14"></script>
+    <script src="./standard_report_fields.js?v=6"></script>
+    <script src="./measurement_report.js?v=17"></script>
     <link rel="stylesheet" href="design.css">
 </head>
 <body>
@@ -1383,7 +1383,7 @@ document.addEventListener("DOMContentLoaded", () => {
         </div>
         <div class="field-row">
           <div class="field"><label>Ngày hiệu chuẩn</label><input type="date" id="f-caldate" autocomplete="off"></div>
-          <div class="field"><label>Ngày hiệu chuẩn kế tiếp</label><input type="date" id="f-recaldate" autocomplete="off"></div>
+          <div class="field"><label>Ngày hiệu chuẩn kế tiếp</label><input type="date" id="f-recaldate" autocomplete="off" readonly></div>
         </div>
       </div>
 
@@ -2186,7 +2186,7 @@ function applyEquipmentCache(templates) {
       if (name === 'Rotary Crocking Meter') return 'Rotary crocking meter';
       if (name === 'Veslic Rubbing Tester') return 'Veslic Rub Fastness Tester';
       if (name === 'ICI Pilling and Snagging Tester') return 'ICI Pilling and Snagging Tester';
-      if (name === 'Snagging box') return 'ICI Pilling Box';
+      if (name === 'Snagging box') return 'Snagging Box';
       if (name === 'BS 8479 Snagging Test Box') return 'BS 8479 Snagging Test Box';
       if (name === 'Tensile Strength Tester') return 'Tensile Strength Tester';
       if (name === 'Tearing Tester') return 'Tearing Strength Tester';
@@ -2231,7 +2231,6 @@ function applyEquipmentCache(templates) {
       refStandard: t.REF_STANDARD || t.ref_standard || '',
       specRange: martindale9?.specRange || normalizeWorkspaceSpecRange(t.SPEC_RANGE || t.spec_range),
       specResolution: t.SPEC_RESOLUTION || t.spec_resolution || '',
-      nextDue: t.NEXT_DUE || t.next_due || '',
       formPoints: groupTemplatePointsToFormPoints(isJis ? measurementReport.withJisHammer?.(points) ?? points : points)
     };
     liveDbEquipmentKeys.add(t.NAME);
@@ -2297,7 +2296,7 @@ function resolveEquipmentName(idOrName) {
 
   // 3. Quy tắc ưu tiên từ khóa đặc trưng (Alias đặc thù cho các máy thực tế trong data)
   if (/\bjis\b/.test(queryNorm) && MockDatabaseEquipment['JIS Rubbing Tester']) return 'JIS Rubbing Tester';
-  if (queryNorm.includes('8479') || queryNorm.includes('xuoc moc') || queryNorm.includes('snagpod')) {
+  if (queryNorm.includes('8479') || queryNorm.includes('snagpod')) {
     if (MockDatabaseEquipment['BS 8479 Snagging Test Box']) return 'BS 8479 Snagging Test Box';
   }
   if (queryNorm.includes('veslic') || queryNorm.includes('cha xat veslic') || queryNorm.includes('fastness tester')) {
@@ -2315,9 +2314,13 @@ function resolveEquipmentName(idOrName) {
   if (queryNorm.includes('ici pilling and snagging') || queryNorm.includes('xu long va xuoc moc')) {
     if (MockDatabaseEquipment['ICI Pilling and Snagging Tester']) return 'ICI Pilling and Snagging Tester';
   }
-  if (queryNorm.includes('snagging box') || queryNorm.includes('pilling box') || (queryNorm.includes('hop') && queryNorm.includes('xu long'))) {
+  if (queryNorm.includes('snagging box') || queryNorm.includes('ici pilling box') || (queryNorm.includes('hop') && queryNorm.includes('xuoc moc'))) {
     if (MockDatabaseEquipment['Snagging box']) return 'Snagging box';
   }
+  if (queryNorm.includes('pilling box') || (queryNorm.includes('hop') && queryNorm.includes('xu long'))) {
+    if (MockDatabaseEquipment['Pilling Box']) return 'Pilling Box';
+  }
+  if (queryNorm.includes('xuoc moc') && MockDatabaseEquipment['BS 8479 Snagging Test Box']) return 'BS 8479 Snagging Test Box';
   if (queryNorm.includes('tensile') || queryNorm.includes('keo dut')) {
     if (MockDatabaseEquipment['Tensile Strength Tester']) return 'Tensile Strength Tester';
   }
@@ -2531,15 +2534,33 @@ function calculateConformity(row, isFromAvgInput) {
     // Balance uses its own decision rule and syncs a single indication value.
     if (row?.dataset?.balanceRow === '1') return;
 
+    var confEl = row.querySelector('.conformity');
+
+    var parseVal = (str) => {
+      if (str === null || str === undefined) return NaN;
+      var text = String(str).trim();
+      if (text === '') return NaN;
+      // Chấp nhận dấu phẩy thập phân (0,02), tiền tố ± / s / < / ≤ / % và dấu cách.
+      text = text.replace(/\s+/g, '');
+      // Loại bỏ ký hiệu/đơn vị đứng trước số: ±, s, <, ≤ (giữ dấu trừ nếu có)
+      text = text.replace(/^(?:[+\-]?\s*[±−]?\s*|\s*[sS]\s*)+/, '');
+      text = text.replace(/^<=/, '').replace(/^>=/, '').replace(/^</, '').replace(/^>/, '');
+      text = text.replace(/^\u2264/, '').replace(/^\u2265/, '');
+      text = text.replace(/%.*$/, '');
+      if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text.replace(',', '.'))) return NaN;
+      return Number(text.replace(',', '.'));
+    };
+
+    // So sánh không lỗi do số thực (0,28 + 0,02 = 0,30000000000000004).
+    function nearlyEqual(a, b) {
+      return Math.abs(a - b) <= Math.max(1e-9, Math.abs(a) * 1e-9, Math.abs(b) * 1e-9);
+    }
+    function withinTolerance(a, b) { return a < b || nearlyEqual(a, b); }
+
     var rawV1 = (row.querySelector('.as-found-1')||{}).value || '';
     var rawV2 = (row.querySelector('.as-found-2')||{}).value || '';
     var rawV3 = (row.querySelector('.as-found-3')||{}).value || '';
-    
-    var parseVal = (str) => {
-      if (!str) return NaN;
-      return parseFloat(String(str).trim().replace(',', '.'));
-    };
-    
+
     var v1 = parseVal(rawV1);
     var v2 = parseVal(rawV2);
     var v3 = parseVal(rawV3);
@@ -2584,27 +2605,33 @@ function calculateConformity(row, isFromAvgInput) {
     }
 
     const isFabricInspection = isFabricInspectionEquipment();
-    var conformity = '';
+    var computed = '';
     if (isFabricInspection) {
-      conformity = fabricInspectionConclusion(avg, uncert, refVal, tolVal);
+      computed = fabricInspectionConclusion(avg, uncert, refVal, tolVal);
     } else if (isNaN(T)) {
-      conformity = 'D';
+      // Không có dung sai -> D. Chỉ áp dụng khi thực sự có giá trị đo;
+      // nếu ô kết luận đã có giá trị lưu/cấu hình thì giữ nguyên.
+      if (!isNaN(avg) || !isNaN(e)) computed = 'D';
     } else if (!isNaN(e) && !isNaN(U)) {
-      if (e + U <= T) {
-        conformity = 'A';
-      } else if (e - U > T) {
-        conformity = 'B';
+      if (withinTolerance(e + U, T)) {
+        computed = 'A';
+      } else if (!withinTolerance(e - U, T)) {
+        computed = 'B';
       } else {
-        conformity = 'C';
+        computed = 'C';
       }
     } else if (!isNaN(e)) {
-      conformity = e <= T ? 'A' : 'B';
+      computed = withinTolerance(e, T) ? 'A' : 'B';
     }
 
-    if (conformity || isFabricInspection) {
-      var confEl = row.querySelector('.conformity');
-      if (confEl) confEl.value = conformity;
+    var conformity = computed;
+    if (!conformity) {
+      // Người dùng chưa nhập giá trị đo: không tự ghi đè kết luận đã có sẵn.
+      var stored = confEl ? String(confEl.value || '').trim() : '';
+      if (stored) conformity = stored;
     }
+
+    if (conformity && confEl) confEl.value = conformity;
 
     // Cập nhật ô giá trị trung bình (chỉ cập nhật khi không phải đang gõ trực tiếp vào ô TB)
     var avgEl = row.querySelector('.avg-value');
@@ -3711,10 +3738,10 @@ async function openCalibrationWorkspace(equipmentNameFromRow) {
           if (!hasRows) {
               setSpecTableFromData(eq.specRange || '', eq.specResolution || '', eq.procedure || '', eq.refStandard || '');
           }
-          if (eq.nextDue) document.getElementById('f-recaldate').value = eq.nextDue;
       }
   }
 
+  syncNextCalibrationDate();
   // Sau khi load xong dữ liệu từ DB, nếu có customer đã chọn từ project detail thì áp dụng lại
   if (window._selectedCustomer) {
     applyCustomerToWorkspace(window._selectedCustomer);
@@ -4045,7 +4072,7 @@ function selectEquipmentTemplate(key) {
     const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
     document.getElementById('f-caldate').value = today;
   }
-  document.getElementById('f-recaldate').value = addTwelveMonths(document.getElementById('f-caldate').value);
+  syncNextCalibrationDate();
 
   const tbody = document.getElementById('calibration-table-body');
   tbody.innerHTML = '';
@@ -4122,17 +4149,12 @@ function selectEquipmentTemplate(key) {
   checkAndToggleBalanceWorkspace();
 }
 
-function addTwelveMonths(dateValue) {
-  if (!dateValue) return '';
-  const [year, month, day] = dateValue.split('-').map(Number);
-  const nextYear = year + 1;
-  const lastDay = new Date(nextYear, month, 0).getDate();
-  return `${nextYear}-${String(month).padStart(2, '0')}-${String(Math.min(day, lastDay)).padStart(2, '0')}`;
+function syncNextCalibrationDate() {
+  const nextDate = measurementReport.nextCalibrationDate(document.getElementById('f-caldate').value);
+  document.getElementById('f-recaldate').value = nextDate;
+  return nextDate;
 }
-document.getElementById('f-caldate')?.addEventListener('change', event => {
-  const due = document.getElementById('f-recaldate');
-  if (due && event.target.value) due.value = addTwelveMonths(event.target.value);
-});
+document.getElementById('f-caldate')?.addEventListener('input', syncNextCalibrationDate);
 
 /* ================= OVEN (TỦ SẤY) CALIBRATION MODULE ================= */
 window._ovenData = null;
@@ -6386,11 +6408,23 @@ function buildOvenRawHtml(tables, includeDiagram) {
 }
 
 // Bảng mục 16: Kết quả (6 cột như PDF, gộp thông số rowspan, ref/dung sai/kết luận ở dòng giữa)
+function hideSnaggingPointColumn(rows) {
+  return measurementReport.hideSnaggingCalibrationPoints(rows, window._currentWorkingEquipment,
+    document.getElementById('f-id')?.value, document.getElementById('f-inst-en')?.value);
+}
+
+function isBs8479InWorkspace() {
+  return measurementReport.isBs8479SnaggingTestBox(window._currentWorkingEquipment,
+    document.getElementById('f-id')?.value, document.getElementById('f-inst-en')?.value);
+}
+
 function buildResultsTableHtml(allRes) {
   if (isOvenEquipment()) {
     return buildOvenResultsTableHtml();
   }
   const groups = [];
+  const hidePointColumn = hideSnaggingPointColumn(allRes);
+  const isBs8479 = isBs8479InWorkspace();
   let cur = null;
   allRes.forEach(function(r) {
     const cleanedName = cleanParamName(r.param);
@@ -6399,7 +6433,7 @@ function buildResultsTableHtml(allRes) {
   });
   let h = '<table class="cert-results"><thead><tr>'
     + '<th style="width:27%">Thông số<br><i>Parameter</i></th>'
-    + '<th>Điểm HC<br><i>Cal. Point</i></th>'
+    + (hidePointColumn ? '' : '<th>Điểm HC<br><i>Cal. Point</i></th>')
     + '<th>Giá trị đo được<br><i>As found value</i></th>'
     + '<th>ĐKĐBĐ<br><i>Uncertainty</i></th>'
     + '<th>Giá trị tham chiếu<br><i>Reference Value</i></th>'
@@ -6407,7 +6441,7 @@ function buildResultsTableHtml(allRes) {
     + '<th>Kết luận<br><i>Conclusion</i></th>'
     + '</tr></thead><tbody>';
   if (!groups.length) {
-    h += '<tr><td colspan="6" style="text-align:center;">Chưa có dữ liệu</td></tr>';
+    h += '<tr><td colspan="' + (hidePointColumn ? 6 : 7) + '" style="text-align:center;">Chưa có dữ liệu</td></tr>';
   } else {
     groups.forEach(function(g) {
       const n = g.rows.length;
@@ -6416,14 +6450,16 @@ function buildResultsTableHtml(allRes) {
         h += '<tr>';
         if (n > 1) {
           if (i === 0) h += '<td class="tdl" rowspan="' + n + '">' + paramCellHtml(g.name) + '</td>';
-          h += '<td>' + escHtml(r.point) + '</td>';
+          if (!hidePointColumn) h += '<td>' + escHtml(r.point) + '</td>';
         } else {
-          h += '<td class="tdl" colspan="2">' + paramCellHtml(g.name) + '</td>';
+          h += '<td class="tdl"' + (hidePointColumn ? '' : ' colspan="2"') + '>' + paramCellHtml(g.name) + '</td>';
         }
         h += '<td>' + escHtml(r.foundAvg || r.found || '') + '</td>';
         h += '<td>' + escHtml(r.unc || '') + '</td>';
-        if (i === mid) {
-          h += '<td>' + escHtml(r.refValue || '') + '</td><td>' + escHtml(r.tol || '') + '</td><td>' + escHtml(r.conf || '') + '</td>';
+        if (hidePointColumn || isBs8479 || i === mid) {
+          const conclusion = escHtml(r.conf || '');
+          h += '<td>' + escHtml(r.refValue || '') + '</td><td>' + escHtml(r.tol || '') + '</td><td>' +
+            (isBs8479 ? '<b>' + conclusion + '</b>' : conclusion) + '</td>';
         } else {
           h += '<td></td><td></td><td></td>';
         }
@@ -6681,12 +6717,42 @@ function renderMeasurementPrintTable(table) {
       </table>${figures}`;
 }
 
+function fitCertificatePrintPage() {
+  const body = document.querySelector('#print-content .cert-page-1-body');
+  if (!body || !body.offsetWidth) return;
+  const page = body.closest('.cert-page-1');
+  page.classList.remove('cert-page-overflow');
+  body.style.removeProperty('max-block-size');
+  body.style.removeProperty('--page-section-gap');
+  const blocks = [...body.querySelectorAll(':scope > :not(.cert-info-grid), :scope > .cert-info-grid > tbody > tr')];
+  const gaps = blocks.length - 1;
+  const available = body.clientHeight;
+  const minGap = parseFloat(getComputedStyle(body).rowGap);
+  let content = 0;
+  for (const mode of ['normal', 'compact', 'font-95', 'font-90', 'font-85']) {
+    body.dataset.fit = mode;
+    content = blocks.reduce((height, block) => height + block.offsetHeight, 0);
+    if (content + minGap * gaps <= available) break;
+  }
+  if (content + minGap * gaps > available) {
+    page.classList.add('cert-page-overflow');
+    return;
+  }
+  const maxGap = page.classList.contains('cert-page-compact') ? 36 : 39;
+  const gap = Math.min(maxGap, (available - content) / gaps);
+  body.style.setProperty('--page-section-gap', gap + 'px');
+  body.style.maxBlockSize = Math.ceil(content + gap * gaps) + 'px';
+}
+
+window.addEventListener('beforeprint', fitCertificatePrintPage);
+window.addEventListener('afterprint', fitCertificatePrintPage);
+
 function buildPrintTemplateHtml() {
   const allStd = collectAllStandards();
   const allRes = collectCalibrationResults();
   const certNo = txt('f-certno');
   const calDate = fmtDateSlash(txt('f-caldate'));
-  const reCal = fmtDateSlash(txt('f-recaldate'));
+  const reCal = fmtDateSlash(syncNextCalibrationDate());
   const cust = txt('f-cust');
   const addr = txt('f-cust-addr');
   const hasMCMark = allRes.some(function(r) { return /\(([MC])\)/.test(r.param || ''); });
@@ -6705,7 +6771,8 @@ function buildPrintTemplateHtml() {
 
   const instVi = (txt('f-inst-vi') || '').toLowerCase();
   const instEn = (txt('f-inst-en') || '').toLowerCase();
-  const isSnagpod = instVi.includes('snagpod') || instEn.includes('snagpod') || instVi.includes('snagging') || instEn.includes('snagging') || (txt('f-id') || '').toUpperCase() === 'EQ-000015';
+  const compactFirstPage = measurementReport.isIciPillingAndSnaggingTester(window._currentWorkingEquipment, txt('f-id'), instEn);
+  const isSnagpod = measurementReport.hasSnagpodDiagrams(window._currentWorkingEquipment, txt('f-id'), instVi, instEn);
   const isMartindale = instVi.includes('martindale') || instEn.includes('martindale');
 
   // 1. Calculate Section 17 estimated height
@@ -6733,8 +6800,9 @@ function buildPrintTemplateHtml() {
   
   // ═══ PAGE 1 ═══
   html += `
-    <div class="cert-page cert-page-1">
+    <div class="cert-page cert-page-1${compactFirstPage ? ' cert-page-compact' : ''}">
       ${buildCertHeaderHtml(certNo, calDate)}
+      <div class="cert-page-1-body">
       <table class="cert-info-grid">
         <tr>
           <td class="lbl">1. Khách hàng:<br><span class="lbl-en">Customer</span></td>
@@ -6790,6 +6858,7 @@ function buildPrintTemplateHtml() {
           <tbody>${stdRows.join('')}</tbody>
         </table>
       </div>
+      </div>
       <div class="cert-sign">
         <div class="cert-sign-col">
           <div class="cert-sign-title">PHỤ TRÁCH PHÒNG HIỆU CHUẨN</div>
@@ -6828,12 +6897,15 @@ function buildPrintTemplateHtml() {
       </div>`;
     });
     document.getElementById('print-content').innerHTML = html;
+    fitCertificatePrintPage();
     return;
   }
   const T = 160.3, TH = 38.8;
   let currentPage = 2;
   let y = T + TH;
   
+  const hidePointColumn = hideSnaggingPointColumn(allRes);
+  const isBs8479 = isBs8479InWorkspace();
   function outputResultsPage(tableRowsHtml) {
     html += `
       <div class="cert-page cert-page-results cert-page-${currentPage}">
@@ -6842,12 +6914,12 @@ function buildPrintTemplateHtml() {
         <table class="cert-results">
           <thead><tr>
             <th style="width:25%;">Thông số<br><span class="lbl-en">Parameter</span></th>
-            <th style="width:7%;">Điểm HC<br><span class="lbl-en">Point</span></th>
+            ${hidePointColumn ? '' : '<th style="width:7%;">Điểm HC<br><span class="lbl-en">Point</span></th>'}
             <th style="width:17%;">Giá trị đo được<br><span class="lbl-en">As found value</span></th>
             <th style="width:13%;">ĐKĐBĐ<br><span class="lbl-en">Uncertainty</span></th>
             <th style="width:13%;">Giá trị tham chiếu<br><span class="lbl-en">Reference Value</span></th>
             <th style="width:15%;">Dung sai<br><span class="lbl-en">Tolerance</span></th>
-            <th style="width:10%;">Sự phù hợp<br><span class="lbl-en">Conformity</span></th>
+            <th style="width:10%;">${isBs8479 ? 'Kết luận<br><span class="lbl-en">Conclusion</span>' : 'Sự phù hợp<br><span class="lbl-en">Conformity</span>'}</th>
           </tr></thead>
           <tbody>
             ${tableRowsHtml}
@@ -6917,12 +6989,12 @@ function buildPrintTemplateHtml() {
       }
       const isMulti = grp.rows.length > 1;
       rowHtml += `
-        <td style="font-weight:600;font-size:10pt;">${escHtml(isMulti ? r.point : '')}</td>
+        ${hidePointColumn ? '' : `<td style="font-weight:600;font-size:10pt;">${escHtml(isMulti ? r.point : '')}</td>`}
         <td style="font-size:10pt;">${escHtml(r.found || '')}</td>
         <td style="font-size:10pt;">${escHtml(r.unc || '--')}</td>
         <td style="font-size:10pt;">${escHtml(r.refValue || '')}</td>
         <td style="font-weight:500;font-size:10pt;">${escHtml(r.tol || '')}</td>
-        <td style="font-weight:700;color:var(--accent);font-size:10pt;">${escHtml(r.conf || '--')}</td>
+        <td style="font-weight:700;color:${isBs8479 ? '#000' : 'var(--accent)'};font-size:10pt;">${escHtml(r.conf || '--')}</td>
       </tr>`;
       pageRows.push(rowHtml);
       y += rowH;
@@ -7014,6 +7086,7 @@ function buildPrintTemplateHtml() {
   }
 
   document.getElementById('print-content').innerHTML = html;
+  fitCertificatePrintPage();
 }
 
 
@@ -7511,7 +7584,7 @@ function saveCalibrationData() {
         certNo: certNoVal,
         instrumentName: txt('f-inst-vi'), instrumentNameEn: txt('f-inst-en'), manufacturer: txt('f-mfr'), manufacturerId: txt('f-mfr-id'), model: txt('f-model'), modelSerial: txt('f-model-sn'),
         equipmentId: txt('f-id'), serialNumber: txt('f-sn'), customerName: txt('f-cust'),
-        calDate: txt('f-caldate'), reCalDate: txt('f-recaldate'), 
+        calDate: txt('f-caldate'), reCalDate: syncNextCalibrationDate(),
         procedure: getSpecProcedureTableData(),
         refStandard: getSpecRefTableData(), 
         tempEnv: txt('f-temp'), humiEnv: txt('f-humi'),
@@ -7673,7 +7746,7 @@ function populateCalibrationForm(result) {
     setVal('f-cust',      c.CUSTOMER_NAME);
     setVal('f-cust-addr', c.CUSTOMER_ADDRESS || '');
     setVal('f-caldate',   c.CAL_DATE);
-    setVal('f-recaldate', c.RE_CAL_DATE || (eq ? eq.nextDue : ''));
+    syncNextCalibrationDate();
     
     let specRange = martindale9?.specRange || c.SPEC_RANGE || '';
     let specResolution = martindale9 ? '' : c.SPEC_RESOLUTION || '';
@@ -8450,7 +8523,7 @@ function getCalibrationPayload({ forExport = false } = {}) {
     customerName:      txt('f-cust'),
     customerAddress:   txt('f-cust-addr'),
     calDate:           txt('f-caldate'),
-    reCalDate:         txt('f-recaldate'),
+    reCalDate:         syncNextCalibrationDate(),
     procedure:         getSpecProcedureTableData(),
     refStandard:       getSpecRefTableData(),
     tempEnv:           txt('f-temp'),

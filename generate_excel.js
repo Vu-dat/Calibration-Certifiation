@@ -129,7 +129,6 @@ function mapDataToCert(data, cNo) {
         EQUIPMENT_ID: data.equipmentId || data.equipment_id || '',
         SERIAL_NUMBER: data.serialNumber || data.serial_number || '',
         CAL_DATE: data.calDate || data.cal_date || '',
-        RE_CAL_DATE: data.reCalDate || data.re_cal_date || '',
         TEMP_ENV: data.tempEnv || data.temp_env || '',
         HUMI_ENV: data.humiEnv || data.humi_env || '',
         PROCEDURE: data.procedure || '',
@@ -381,7 +380,7 @@ function addBalanceWorksheet(workbook, balance) {
         ws.getRow(2).height = 22;
 
         ws.mergeCells('A3:G3');
-        var infoLineText = 'Số / No.: ' + cNo + '    ·    Ngày HC / Cal. Date: ' + parseDate(cert.CAL_DATE || '') + '    ·    HC kế tiếp / Re-cal: ' + parseDate(cert.RE_CAL_DATE || '');
+        var infoLineText = 'Số / No.: ' + cNo + '    ·    Ngày HC / Cal. Date: ' + parseDate(cert.CAL_DATE || '') + '    ·    HC kế tiếp / Re-cal: ' + parseDate(measurementReport.nextCalibrationDate(cert.CAL_DATE));
         ws.getCell('A3').font = { name: 'Arial', size: 9, color: { argb: '6b6860' } };
         ws.getCell('A3').value = { richText: infoLineText.split(/(No\.:|Cal\. Date:|Re-cal:)/).map((text, index) => ({
             text, font: { ...ws.getCell('A3').font, italic: index % 2 === 1 }

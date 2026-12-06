@@ -50,7 +50,7 @@ const standardReportFields = (() => {
     [["ICI Pilling and Snagging Tester","EQ-000006","Thiết bị thử nghiệm xù lồng và xước móc"], [
       ["Tachometer","LAB-TACHO.01","","",""]
     ]],
-    [["Snagging box","EQ-000009","Hộp thử nghiệm xù lông","ICI Pilling Box"], [
+    [["Snagging Box","EQ-000009","Hộp thử nghiệm xước móc","ICI Pilling Box"], [
       ["Calipers","LAB-CALIPER.01","","",""]
     ]],
     [["BS 8479 Snagging Test Box","EQ-000015","Hộp thử nghiệm xước móc BS 8479"], [

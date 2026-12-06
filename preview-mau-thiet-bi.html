@@ -2215,11 +2215,31 @@ async function fetchEquipmentTemplates(searchQuery = '') {
 /* ====== TINH TOAN DO PHU HOP TU DONG (Copy from project.html) ====== */
 function calculateConformity(row, isFromAvgInput) {
   try {
-    var v1 = parseFloat((row.querySelector('.v1')||{}).value || '');
-    var v2 = parseFloat((row.querySelector('.v2')||{}).value || '');
-    var v3 = parseFloat((row.querySelector('.v3')||{}).value || '');
-    var refVal = parseFloat((row.querySelector('.ref-val')||{}).value || '');
-    var uncert = parseFloat((row.querySelector('.unc')||{}).value || '');
+    var parseVal = (str) => {
+      if (str === null || str === undefined) return NaN;
+      var text = String(str).trim();
+      if (text === '') return NaN;
+      // Chấp nhận dấu phẩy thập phân (0,02), tiền tố ± / s / < / ≤ và dấu cách.
+      text = text.replace(/\s+/g, '');
+      text = text.replace(/^(?:[+\-]?\s*[\u00b1\u2212]?\s*|\s*[sS]\s*)+/, '');
+      text = text.replace(/^<=/, '').replace(/^>=/, '').replace(/^</, '').replace(/^>/, '');
+      text = text.replace(/^\u2264/, '').replace(/^\u2265/, '');
+      text = text.replace(/%.*$/, '');
+      if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text.replace(',', '.'))) return NaN;
+      return Number(text.replace(',', '.'));
+    };
+
+    // So sánh không lỗi do số thực (0,28 + 0,02 = 0,30000000000000004).
+    function nearlyEqual(a, b) {
+      return Math.abs(a - b) <= Math.max(1e-9, Math.abs(a) * 1e-9, Math.abs(b) * 1e-9);
+    }
+    function withinTolerance(a, b) { return a < b || nearlyEqual(a, b); }
+
+    var v1 = parseVal((row.querySelector('.v1')||{}).value || '');
+    var v2 = parseVal((row.querySelector('.v2')||{}).value || '');
+    var v3 = parseVal((row.querySelector('.v3')||{}).value || '');
+    var refVal = parseVal((row.querySelector('.ref-val')||{}).value || '');
+    var uncert = parseVal((row.querySelector('.unc')||{}).value || '');
     var tolVal = (row.querySelector('.tol')||{}).value || '';
 
     var vals = [];
@@ -2234,7 +2254,7 @@ function calculateConformity(row, isFromAvgInput) {
         var parts = combined.split('/');
         var nums = [];
         for (var pi = 0; pi < parts.length; pi++) {
-          var n = parseFloat(parts[pi].trim());
+          var n = parseVal(parts[pi]);
           if (!isNaN(n)) nums.push(n);
         }
         if (nums.length > 0) {
@@ -2242,7 +2262,7 @@ function calculateConformity(row, isFromAvgInput) {
         }
       }
       if (isNaN(avg)) {
-        var avgInputVal = parseFloat(((row.querySelector('.avg-val')||{}).value || '').replace(',', '.'));
+        var avgInputVal = parseVal((row.querySelector('.avg-val')||{}).value || '');
         if (!isNaN(avgInputVal)) avg = avgInputVal;
       }
     }
@@ -2254,23 +2274,29 @@ function calculateConformity(row, isFromAvgInput) {
     var trimmed = tolVal.trim();
     if (trimmed && trimmed !== 'N/A' && trimmed !== '--' && trimmed !== '-') {
       var tolClean = tolVal.replace(/[\u00b1+\/\-\s]/g, '').trim();
-      var tolNum = parseFloat(tolClean);
+      var tolNum = parseVal(tolClean);
       if (!isNaN(tolNum)) T = Math.abs(tolNum);
     }
 
     var conformity = '';
     if (isNaN(T)) {
-      conformity = 'D';
+      // Không có dung sai -> D, nhưng không ghi đè kết luận đã có sẵn khi chưa có giá trị đo.
+      if (!isNaN(avg) || !isNaN(e)) conformity = 'D';
     } else if (!isNaN(e) && !isNaN(U)) {
-      if (e + U <= T) {
+      if (withinTolerance(e + U, T)) {
         conformity = 'A';
-      } else if (e - U > T) {
+      } else if (!withinTolerance(e - U, T)) {
         conformity = 'B';
       } else {
         conformity = 'C';
       }
     } else if (!isNaN(e)) {
-      conformity = e <= T ? 'A' : 'B';
+      conformity = withinTolerance(e, T) ? 'A' : 'B';
+    }
+
+    if (!conformity) {
+      var stored = row.querySelector('.conf') ? String(row.querySelector('.conf').value || '').trim() : '';
+      if (stored) conformity = stored;
     }
 
     if (conformity) {

@@ -18,6 +18,14 @@ const { profile: validateReportProfile } = require('./public/measurement_report'
 
 const templates = [
   {
+    "name": "Pilling Box",
+    "equipment_id": "EQ-000047",
+    "name_vi": "Hộp thử nghiệm xù lông",
+    "name_en": "Pilling Box",
+    "pending_data": true,
+    "points": []
+  },
+  {
     "name": "Crocking meter",
     "manufacturer": "James Heal",
     "next_due": "2027-06-25",
@@ -593,8 +601,8 @@ const templates = [
     "spec_range": "Kích thước hộp/Box size: 235 mm",
     "spec_resolution": "--------",
     "standards_used": "[\"LAB-CALIPER.01\"]",
-    "name_vi": "Hộp thử nghiệm xù lông",
-    "name_en": "ICI Pilling Box",
+    "name_vi": "Hộp thử nghiệm xước móc",
+    "name_en": "Snagging Box",
     "points": [
       {
         "parameter": "Kích thước hộp (M) Box size  (mm)",
@@ -8308,6 +8316,12 @@ function validateTemplates(items) {
 }
 
 async function upsertTemplate(tx, item) {
+  if (item.pending_data) {
+    await tx`INSERT INTO equipment_templates (name, equipment_id, name_vi, name_en)
+      VALUES (${item.name}, ${item.equipment_id}, ${item.name_vi}, ${item.name_en})
+      ON CONFLICT (name) DO NOTHING`;
+    return;
+  }
   await tx`INSERT INTO equipment_templates (
     name,manufacturer,next_due,equipment_id,procedure,ref_standard,model,serial_number,
     model_serial,manufacturer_id,spec_range,spec_resolution,standards_used,name_vi,name_en

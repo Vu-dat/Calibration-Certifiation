@@ -23,6 +23,36 @@ const measurementReport = (() => {
     return '';
   }
   const decimalComma = value => String(value ?? '').replace(/(\d)\.(?=\d)/g, '$1,');
+  function nextCalibrationDate(value) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T ])/.exec(String(value ?? '').trim());
+    if (!match) return '';
+    const [year, month, day] = match.slice(1).map(Number);
+    if (year <= 1900 || year >= 9999 || month < 1 || month > 12) return '';
+    const daysInMonth = y => new Date(Date.UTC(y, month, 0)).getUTCDate();
+    if (day < 1 || day > daysInMonth(year)) return '';
+    return `${year + 1}-${match[2]}-${String(Math.min(day, daysInMonth(year + 1))).padStart(2, '0')}`;
+  }
+  function isIciPillingAndSnaggingTester(...identifiers) {
+    return identifiers.some(value =>
+      /^(?:EQ-000006|ICI Pilling and Snagging Tester)$/i.test(String(value ?? '').trim()));
+  }
+
+  function isBs8479SnaggingTestBox(...identifiers) {
+    return identifiers.some(value =>
+      /^(?:EQ-000015|BS 8479 Snagging Test Box|Hộp thử nghiệm xước móc BS 8479)$/i.test(String(value ?? '').trim().normalize('NFC')));
+  }
+
+  function hasSnagpodDiagrams(...identifiers) {
+    const names = identifiers.map(value => String(value ?? '').trim());
+    return !isIciPillingAndSnaggingTester(...names)
+      && !names.some(name => /^(?:EQ-000009|Snagging Box|ICI Pilling Box)$/i.test(name))
+      && names.some(name => /snagpod|snagging|^EQ-000015$/i.test(name));
+  }
+
+  function hideSnaggingCalibrationPoints(points, ...identifiers) {
+    return isIciPillingAndSnaggingTester(...identifiers) && points.length > 0 && points.every(point =>
+      /^[\s\-‐‑‒–—−]*$/.test(String(read(point).point)));
+  }
   const lissajousLabel = 'Kích thước hình Lissajous/ Lissajous figure';
   const jis = {
     name: 'JIS Rubbing Tester',
@@ -567,7 +597,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { randomTumbleName, randomTumbleSpecLines, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;
