@@ -1140,6 +1140,11 @@ textarea {
 }
 .cert-page-1-body .cert-info-grid td { width: auto !important; min-width: 0; overflow-wrap: anywhere; }
 .cert-page-1-body .cert-info-grid td[colspan="3"] { grid-column: span 3; }
+.cert-page-1-body .cert-info-grid .cert-equipment-details {
+  grid-template-columns: minmax(0, 2113fr) minmax(0, 4321fr) minmax(0, 2241fr) minmax(0, 2529fr);
+  align-items: start;
+}
+.cert-page-1-body .cert-equipment-details td:nth-child(n+3) { padding-inline: 3pt; }
 .cert-page-overflow .cert-page-1-body { flex: 0 0 auto; }
 .cert-page-1-body[data-fit="compact"],
 .cert-page-1-body[data-fit="font-95"],

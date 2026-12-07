@@ -6927,13 +6927,13 @@ function buildPrintTemplateHtml() {
           <td class="lbl">2. Tên thiết bị:<br><span class="lbl-en">Instrument</span></td>
           <td class="val" colspan="3"><span class="val-b">${escHtml(txt('f-inst-vi'))}</span><br><span class="val-b">${escHtml(txt('f-inst-en'))}</span></td>
         </tr>
-        <tr>
+        <tr class="cert-equipment-details">
           <td class="lbl">3. Nhà sản xuất:<br><span class="lbl-en">Manufacturer</span></td>
           <td class="val">${escHtml(txt('f-mfr'))}</td>
           <td class="lbl">5. Kiểu:<br><span class="lbl-en">Model</span></td>
           <td class="val">${escHtml(txt('f-model'))}</td>
         </tr>
-        <tr>
+        <tr class="cert-equipment-details">
           <td class="lbl">4. Mã quản lý<br><span class="lbl-en">ID</span></td>
           <td class="val">${escHtml(txt('f-id'))}</td>
           <td class="lbl">6. Số sản xuất:<br><span class="lbl-en">Serial No.</span></td>
@@ -7637,7 +7637,11 @@ async function exportFile(format) {
 
   try {
     if (format === 'docx') {
-      const result = await requestWordExport(getWordArtifactKey(payloadKey));
+      const artifactKey = getWordArtifactKey(payloadKey);
+      const result = await requestWordExport(artifactKey);
+      // An explicit repeat export must use the current server-side Word layout.
+      if (wordArtifact?.key === artifactKey) wordArtifact = undefined;
+      if (wordExport?.key === artifactKey) wordExport = undefined;
       downloadWordExport(result);
       showToast(result.message || 'Đã tải tệp Word.', 'success');
       if (typeof fetchProjects === 'function') fetchProjects();

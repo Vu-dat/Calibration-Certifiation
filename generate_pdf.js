@@ -361,6 +361,7 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
   const maxGap = compactFirstPage ? 27 : 29;
   const valueWidth = CONTENT_R - VAL_X;
   const rightValueX = 481.4;
+  const [procedureX, referenceX] = specificationColumns(cert, tpl).positions.slice(-2);
   const leftLabelWidth = VAL_X - LBL_X - 5;
   const entry = (text, bold = false, italics = false) => ({ text, bold, italics });
   const labels = (vi, en) => [entry(vi), entry(en, false, true)];
@@ -387,18 +388,18 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     [LBL_X, leftLabelWidth, label],
     [VAL_X, valueWidth, [entry(name, true), ...(addr ? [entry(addr, true)] : [])]]
   );
-  const pair = (left, leftValue, right, rightValue, bold = false, rightX = rightValueX) => columns(
+  const pair = (left, leftValue, right, rightValue, bold = false, rightX = rightValueX, rightLabelX = R_LBL_X) => columns(
     [LBL_X, leftLabelWidth, left],
-    [VAL_X, R_LBL_X - VAL_X - 5, [entry(leftValue, bold)]],
-    [R_LBL_X, rightX - R_LBL_X - 5, right],
+    [VAL_X, rightLabelX - VAL_X - 5, [entry(leftValue, bold)]],
+    [rightLabelX, rightX - rightLabelX - 5, right],
     [rightX, CONTENT_R - rightX, [entry(rightValue, bold)]]
   );
   const blocks = [
     party(labels(VN.sec1, VN.sec1En)),
     columns([LBL_X, leftLabelWidth, labels(VN.sec2, VN.sec2En)],
       [VAL_X, valueWidth, [entry(inst, true), ...(instEn ? [entry(instEn, true)] : [])]]),
-    pair(labels(VN.sec3, VN.sec3En), manuf, labels(VN.sec5, VN.sec5En), model),
-    pair(labels(VN.sec4, VN.sec4En), eid, labels(VN.sec6, VN.sec6En), serial),
+    pair(labels(VN.sec3, VN.sec3En), manuf, labels(VN.sec5, VN.sec5En), model, false, referenceX, procedureX),
+    pair(labels(VN.sec4, VN.sec4En), eid, labels(VN.sec6, VN.sec6En), serial, false, referenceX, procedureX),
     (top, settings, render, place) => drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place),
     party(labels(VN.sec11, 'Place of Performance')),
     pair(labels(VN.sec12, VN.sec12En), calDate, labels(VN.sec13, VN.sec13En), reCal, true, 526.4),
@@ -464,22 +465,26 @@ function drawSpecValue(doc, value, x, y, width, size, align = 'left') {
   doc.fontSize(size);
 }
 
-function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place) {
-  const randomTumble = measurementReport.randomTumbleName(cert?.EQUIPMENT_ID, tpl?.NAME, cert?.INSTRUMENT_NAME, cert?.INSTRUMENT_NAME_EN);
-  var normalizedEqName = String((tpl && tpl.NAME) || (cert && cert.INSTRUMENT_NAME) || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  var isLightbox = normalizedEqName.indexOf('lightbox') >= 0 || normalizedEqName.indexOf('tu den so mau') >= 0;
+function specificationColumns(cert, tpl) {
+  const name = String(tpl?.NAME || cert?.INSTRUMENT_NAME || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const isLightbox = name.includes('lightbox') || name.includes('tu den so mau');
   const resolution = cert?.SPEC_RANGE ? cert.SPEC_RESOLUTION : cert?.SPEC_RESOLUTION || tpl?.SPEC_RESOLUTION;
   const is5Col = !isLightbox && measurementReport.hasSpecResolution(resolution);
+  const positions = is5Col ? [27, 132.65, 282.45, 348.7, 460.75]
+    : isLightbox ? [27, 133.6, 290, 410] : [27, 133.6, 330, 450];
+  return { positions, is5Col, isLightbox };
+}
 
-  var SPEC_X, H1, H2, sizes;
+function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place) {
+  const randomTumble = measurementReport.randomTumbleName(cert?.EQUIPMENT_ID, tpl?.NAME, cert?.INSTRUMENT_NAME, cert?.INSTRUMENT_NAME_EN);
+  const { positions: SPEC_X, is5Col, isLightbox } = specificationColumns(cert, tpl);
+  var H1, H2, sizes;
   if (is5Col) {
-    SPEC_X = [27.0, 132.65, 282.45, 348.7, 460.75];
     H1 = [VN.sec7, VN.sec7Range, VN.sec7Res, VN.sec8, VN.sec9];
     H2 = [VN.sec7En, VN.sec7RangeEn, VN.sec7ResEn, VN.sec8En, VN.sec9En];
     if (isLightbox) { H1[1] = 'Nguồn sáng:'; H2[1] = 'Light sources'; H1[2] = 'Thông số đo:'; H2[2] = 'Measurement parameters'; }
     sizes = [10, 9, 9, 10, 10];
   } else {
-    SPEC_X = isLightbox ? [27.0, 133.6, 290.0, 410.0] : [27.0, 133.6, 330.0, 450.0];
     H1 = [VN.sec7, VN.sec7Range, VN.sec8, VN.sec9];
     H2 = [VN.sec7En, VN.sec7RangeEn, VN.sec8En, VN.sec9En];
     if (isLightbox) { H1[0] = '7. Nguồn sáng:'; H2[0] = 'Light sources'; H1[1] = 'Thông số đo:'; H2[1] = 'Measurement parameters'; }

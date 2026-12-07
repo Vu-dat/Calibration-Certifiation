@@ -8,6 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const QRCode = require('qrcode');
+const PDFDocument = require('pdfkit');
 
 // Database connection (centralized) — Postgres via db.js
 const db = require('./db');
@@ -524,6 +525,35 @@ function createResultFigures(images, fixedLayout, imageGap = 0) {
 const certificatePageWidth = 11907;
 const certificateSideMargin = 720;
 
+let resultLabelMetrics;
+function bilingualLabelLines(viRuns, enRuns, width, fontSize) {
+    const english = enRuns.map(run => run.text).join('');
+    if (/^Crosshead speed\b/i.test(english)) return [viRuns, enRuns];
+
+    const combined = [...viRuns, { text: ' / ' }, ...enRuns];
+    resultLabelMetrics ||= new PDFDocument({ autoFirstPage: false });
+    const actualSize = fontSize === 10 ? globalT1FontSize : fontSize;
+    const labelWidth = combined.reduce((total, run) => {
+        const font = run.italics ? 'ariali.ttf' : 'arial.ttf';
+        resultLabelMetrics.font(path.join(__dirname, 'fonts', font)).fontSize(actualSize);
+        return total + resultLabelMetrics.widthOfString(run.text);
+    }, 0);
+    return labelWidth + 2 <= width / 20 ? [combined] : [viRuns, enRuns];
+}
+
+function resultParameterLines(value, width, fontSize) {
+    const lines = String(value ?? '').split(/\r?\n/).flatMap(measurementReport.splitLabelTranslation);
+    const [vi, en, ...rest] = lines;
+    const englishRuns = en ? measurementReport.labelRuns(en) : [];
+    if (!vi || measurementReport.isEnglishLabel(vi) || !englishRuns.some(run => run.italics)) {
+        return lines.map(measurementReport.labelRuns);
+    }
+    return [
+        ...bilingualLabelLines([{ text: vi }], englishRuns, width, fontSize),
+        ...rest.map(measurementReport.labelRuns)
+    ];
+}
+
 function createResultTables(tables, fixedLayout = false) {
     return tables.flatMap((table, tableIndex) => {
         if (!table.headers) return createResultFigures(table.images, fixedLayout, table.imageGap);
@@ -555,12 +585,13 @@ function createResultTables(tables, fixedLayout = false) {
                 children: row.map((value, col) => {
                     const span = measurementReport.cellSpan(table, index, col);
                     const verticalMerge = span > 1 ? VerticalMergeType.RESTART : span === 0 ? VerticalMergeType.CONTINUE : undefined;
-                    const textLines = String(value ?? '').split('\n');
-                    const lines = table.compactLabels && table.labelColumns?.includes(col)
-                        ? textLines.flatMap(measurementReport.splitLabelTranslation) : textLines;
-                    const paragraphs = lines.map(line => para(
-                        table.labelColumns?.includes(col) ? measurementReport.labelRuns(line) : line, {
-                        fontSize: col === table.pointColumn ? 10 : fontSize, alignment, spacing: cellSpacing,
+                    const size = col === table.pointColumn ? 10 : fontSize;
+                    const horizontalMargins = cellMargins ? cellMargins.left + cellMargins.right : 200;
+                    const lines = table.labelColumns?.includes(col)
+                        ? resultParameterLines(value, widths[col] - horizontalMargins, size)
+                        : String(value ?? '').split('\n');
+                    const paragraphs = lines.map(line => para(line, {
+                        fontSize: size, alignment, spacing: cellSpacing,
                         keepNext: Boolean(table.widths) && index < table.rows.length - 1
                     }));
                     return t2Cell(span ? paragraphs : [], widths[col], 1, { verticalMerge, margins: cellMargins, vAlign });
@@ -910,7 +941,7 @@ function cleanParamName(name) {
 }
 
 // ─── English translation matcher for Table 2 parameter names ───────────
-function formatParamParagraphs(paramName, alignment = AlignmentType.LEFT, pageBreakBefore = false, keepNext = false) {
+function formatParamParagraphs(paramName, width, alignment = AlignmentType.LEFT, pageBreakBefore = false, keepNext = false) {
     const rawName = String(paramName || '');
     
     // 1. Extract unit at the end in parentheses
@@ -977,23 +1008,18 @@ function formatParamParagraphs(paramName, alignment = AlignmentType.LEFT, pageBr
     const paras = [];
     
     // Paragraph 1: Vietnamese + marker (superscript)
-    const viRuns = [txtRun(vi, { fontSize: 10, italics: measurementReport.isEnglishLabel(vi) })];
+    const viRuns = [{ text: vi, italics: measurementReport.isEnglishLabel(vi) }];
     if (marker) {
-        viRuns.push(txtRun(marker, { fontSize: 10, superScript: true }));
+        viRuns.push({ text: marker, superScript: true });
     }
-    paras.push(new Paragraph({ children: viRuns, alignment, spacing: { before: 0, after: 0 }, pageBreakBefore, keepNext }));
-    
-    // Paragraph 2: English (italics)
-    if (en) {
-        paras.push(para(en.split('\n').map((line, index) => ({
-            text: line, break: index ? 1 : undefined, italics: measurementReport.isEnglishLabel(line)
-        })), {
-            fontSize: 10,
-            alignment,
-            spacing: { before: 0, after: 0 },
-            keepNext
-        }));
-    }
+    const translations = en ? en.split('\n').map(measurementReport.labelRuns) : [];
+    const lines = translations.length
+        ? [...bilingualLabelLines(viRuns, translations[0], width - 200, 10), ...translations.slice(1)]
+        : [viRuns];
+    lines.forEach((runs, index) => paras.push(new Paragraph({
+        children: runs.map(run => txtRun(run.text, { fontSize: 10, ...run })),
+        alignment, spacing: { before: 0, after: 0 }, pageBreakBefore: index === 0 && pageBreakBefore, keepNext
+    })));
     
     // Paragraph 3: Unit
     if (unit) {
@@ -1646,23 +1672,28 @@ async function main(opts) {
         }));
 
         // Row 3: Manufacturer and Model
+        // Use the same grid boundaries and inset as sections 8 and 9.
+        const equipmentDetailCell = (content, width, span) => bodyCell(content, width, span, {
+            vAlign: 'top',
+            margins: { top: 0, bottom: 0, left: 60, right: 40 }
+        });
         t1Rows.push(new TableRow({
             height: rowHeight[2],
             children: [
                 bodyCell([
                     firstPagePara('3. Nhà sản xuất:', { fontSize: 10 }),
                     firstPagePara('Manufacturer', { fontSize: 10, italics: true }),
-                ], 2132, 2),
+                ], 2132, 2, { vAlign: 'top' }),
                 bodyCell([
                     firstPagePara(cert.MANUFACTURER || '–', { fontSize: 10 }),
-                ], 4536, 6),
-                bodyCell([
+                ], 4253, 5, { vAlign: 'top' }),
+                equipmentDetailCell([
                     firstPagePara('5. Kiểu:', { fontSize: 10 }),
                     firstPagePara('Model', { fontSize: 10, italics: true }),
-                ], 1838, 2),
-                bodyCell([
+                ], 2268, 4),
+                equipmentDetailCell([
                     firstPagePara(cert.MODEL || '–', { fontSize: 10 }),
-                ], 2698, 5),
+                ], 2551, 4),
             ]
         }));
 
@@ -1672,17 +1703,17 @@ async function main(opts) {
             children: [
                 bodyCell([
                     firstPagePara('4. Mã quản lý ID', { fontSize: 10 }),
-                ], 2132, 2),
+                ], 2132, 2, { vAlign: 'top' }),
                 bodyCell([
                     firstPagePara(cert.EQUIPMENT_ID || '–', { fontSize: 10 }),
-                ], 4536, 6),
-                bodyCell([
+                ], 4253, 5, { vAlign: 'top' }),
+                equipmentDetailCell([
                     firstPagePara('6. Số sản xuất:', { fontSize: 10 }),
                     firstPagePara('Serial No.', { fontSize: 10, italics: true }),
-                ], 1838, 2),
-                bodyCell([
+                ], 2268, 4),
+                equipmentDetailCell([
                     firstPagePara(cert.SERIAL_NUMBER || '–', { fontSize: 10 }),
-                ], 2698, 5),
+                ], 2551, 4),
             ]
         }));
 
@@ -2006,7 +2037,7 @@ async function main(opts) {
                         t2Rows.push(new TableRow({
                             height: { value: exactHeight || 312, rule: HeightRule.AT_LEAST },
                             children: [
-                                t2Cell(ri > 0 ? [] : formatParamParagraphs(paramName, AlignmentType.LEFT, pageBreakBefore, keepNext),
+                                t2Cell(ri > 0 ? [] : formatParamParagraphs(paramName, hidePointColumn ? 3757 : 2557, AlignmentType.LEFT, pageBreakBefore, keepNext),
                                     hidePointColumn ? 3757 : 2557, hidePointColumn ? 2 : 1, { verticalMerge: paramMerge, keepNext }),
                                 ...(hidePointColumn ? [] : [t2Cell([para(calPt, { fontSize: 10, alignment: AlignmentType.CENTER, keepNext })],
                                     1200, 1, { keepNext, margins: { top: 130, bottom: 130, left: 60, right: 60 } })]),
@@ -2022,7 +2053,7 @@ async function main(opts) {
                         t2Rows.push(new TableRow({
                             height: exactHeight ? { value: exactHeight, rule: HeightRule.AT_LEAST } : undefined,
                             children: [
-                                t2Cell(formatParamParagraphs(paramName, AlignmentType.LEFT, pageBreakBefore, false), 3757, 2),
+                                t2Cell(formatParamParagraphs(paramName, 3757, AlignmentType.LEFT, pageBreakBefore, false), 3757, 2),
                                 t2Cell(para(asFound, { fontSize: 10, alignment: AlignmentType.CENTER }), 1463, 2),
                                 t2Cell(para(unc, { fontSize: 10, alignment: AlignmentType.CENTER }), 1312, 1),
                                 t2Cell(para(refVal, { fontSize: 10, alignment: AlignmentType.CENTER }), 1918, 1),
