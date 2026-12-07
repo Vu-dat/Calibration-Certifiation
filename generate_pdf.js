@@ -998,15 +998,37 @@ function drawConfiguredResultsPage(doc, page) {
         const span = measurementReport.cellSpan(table, index, col);
         const currentHeight = table.rowHeights?.[index] ?? rowHeight;
         if (span) {
-          const height = currentHeight * span;
+          const height = table.rowHeights
+            ? table.rowHeights.slice(index, index + span).reduce((sum, rowHeight) => sum + rowHeight, 0)
+            : currentHeight * span;
           doc.rect(x, top, width, height).stroke();
           const value = String(row[col] ?? '');
           const labelLines = table.labelColumns?.includes(col)
             ? value.split('\n').flatMap(measurementReport.splitLabelTranslation) : [value];
+          const labelHeight = table.compactLabels && table.labelColumns?.includes(col)
+            ? Math.min(height, labelLines.length * 12) : height;
           labelLines.forEach((line, lineIndex) => {
-            sf(doc, false, table.labelColumns?.includes(col) && measurementReport.isEnglishLabel(line));
-            const lineHeight = height / labelLines.length;
-            drawCell(doc, line, x + 3, top + lineIndex * lineHeight, width - 6, lineHeight);
+            const isLabel = table.labelColumns?.includes(col);
+            const lineHeight = labelHeight / labelLines.length;
+            const lineY = top + (height - labelHeight) / 2 + lineIndex * lineHeight;
+            if (table.compactLabels && isLabel) {
+              const runs = /^(?:Loadcell|S\/N):/i.test(line)
+                ? [{ text: line }] : measurementReport.labelRuns(line);
+              if (runs.length > 1) {
+                const textWidth = runs.reduce((sum, run) => {
+                  sf(doc, false, run.italics);
+                  return sum + doc.widthOfString(run.text);
+                }, 0);
+                if (textWidth <= width - 6) {
+                  drawLabelRuns(doc, runs, x + (width - textWidth) / 2, lineY, width - 6, false);
+                  return;
+                }
+              }
+              sf(doc, false, runs[0].italics);
+            } else {
+              sf(doc, false, isLabel && measurementReport.isEnglishLabel(line));
+            }
+            drawCell(doc, line, x + 3, lineY, width - 6, lineHeight);
           });
         }
         top += currentHeight;
@@ -2033,7 +2055,10 @@ async function main(opts) {
     // No re-sorting by template — the user's arrangement is preserved.
 
     // Pre-process and expand slash values in calibration points (matching generate_docx.js)
-    const reportProfile = measurementReport.profile(tpl?.REPORT_PROFILE);
+    const isTensile = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].some(name =>
+      String(name || '').trim().toLowerCase() === 'tensile strength tester');
+    const reportProfile = measurementReport.profile(tpl?.REPORT_PROFILE)
+      || (isTensile ? require('./equipment_report_profiles.json')['Tensile Strength Tester'] : null);
     const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);
     if (reportProfile && cert.SPEC_RANGE) cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
     var expandedPoints = [];

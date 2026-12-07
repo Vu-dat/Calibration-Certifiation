@@ -1022,7 +1022,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=6"></script>
-    <script src="./measurement_report.js?v=17"></script>
+    <script src="./measurement_report.js?v=19"></script>
     <link rel="stylesheet" href="design.css">
 </head>
 <body>
@@ -3006,7 +3006,8 @@ function addMachineToProjectList(proj = null, equipmentName = null, forcedRowNum
               <div style="display:flex; gap:6px; justify-content:center;">
                   <button class="btn btn-teal btn-sm" onpointerenter="prefetchCalibrationForRow(this)" onfocus="prefetchCalibrationForRow(this)" onclick="openCalibrationForRow(this)" title="Bắt đầu hiệu chuẩn"><i class="fa-solid fa-sliders"></i> Hiệu chuẩn</button>
                   <button class="btn btn-secondary btn-sm" onclick="openPrintForRow(this)" title="Xem bản in"><i class="fa-solid fa-print"></i> In ấn</button>
-                  <button class="btn btn-danger btn-sm" onclick="deleteMachineFromRow(this)" title="Xóa thiết bị khỏi dự án"><i class="fa-regular fa-trash-can"></i> Xóa</button>
+                  ${rowActionButtons('Thêm thiết bị vào dự án', 'onclick="addMachineToProjectList(); persistProjectMachines()"',
+                    'Xóa thiết bị khỏi dự án', 'onclick="deleteMachineFromRow(this)"')}
               </div>
           </td>
       `;
@@ -3027,7 +3028,8 @@ function addMachineToProjectList(proj = null, equipmentName = null, forcedRowNum
               <div style="display:flex; gap:6px; justify-content:center;">
                   <button class="btn btn-teal btn-sm" onpointerenter="prefetchCalibrationForRow(this)" onfocus="prefetchCalibrationForRow(this)" onclick="openCalibrationForRow(this)" title="Bắt đầu hiệu chuẩn"><i class="fa-solid fa-sliders"></i> Hiệu chuẩn</button>
                   <button class="btn btn-secondary btn-sm" onclick="openPrintForRow(this)" title="Xem bản in"><i class="fa-solid fa-print"></i> In ấn</button>
-                  <button class="btn btn-danger btn-sm" onclick="deleteMachineFromRow(this)" title="Xóa thiết bị khỏi dự án"><i class="fa-regular fa-trash-can"></i> Xóa</button>
+                  ${rowActionButtons('Thêm thiết bị vào dự án', 'onclick="addMachineToProjectList(); persistProjectMachines()"',
+                    'Xóa thiết bị khỏi dự án', 'onclick="deleteMachineFromRow(this)"')}
               </div>
           </td>
       `;
@@ -3424,7 +3426,7 @@ function fillCalibrationTableFromCalibrateMethod(rec) {
         '<td><input type="text" class="lab-input-cell conformity" style="font-weight:700;color:var(--accent);"></td>';
       
       html += '<td class="ref-eq-col">' + (typeof renderRefEqControl === 'function' ? renderRefEqControl(paramName, '') : '') + '</td>';
-      html += '<td style="text-align:center;"><button onclick="deleteCalRow(this);" class="btn-rm">×</button></td>';
+      html += `<td class="row-actions-cell">${calibrationRowActions()}</td>`;
       
       row.innerHTML = html;
       tbody.appendChild(row);
@@ -3454,7 +3456,7 @@ function fillCalibrationTableFromCalibrateMethod(rec) {
       if (i === 0) {
         html += '<td rowspan="' + n + '" class="ref-eq-col">' + (typeof renderRefEqControl === 'function' ? renderRefEqControl(methodParamName, '') : '') + '</td>';
       }
-      html += '<td style="text-align:center;"><button onclick="deleteCalRow(this);" class="btn-rm">×</button></td>';
+      html += `<td class="row-actions-cell">${calibrationRowActions()}</td>`;
       row.innerHTML = html;
       tbody.appendChild(row);
     }
@@ -3845,6 +3847,23 @@ function renderTopStandardSuggestions(items, suggestionsBox) {
     });
     suggestionsBox.style.display = 'block';
 }
+
+function rowActionButtons(addLabel, addAttrs, removeLabel, removeAttrs, { disableAdd = false, disableRemove = false } = {}) {
+  return `<span class="split-row-actions no-print">
+    <button type="button" aria-label="${escHtml(addLabel)}" title="${escHtml(addLabel)}" ${addAttrs}${disableAdd ? ' disabled' : ''}>+</button>
+    <button type="button" aria-label="${escHtml(removeLabel)}" title="${escHtml(removeLabel)}" ${removeAttrs}${disableRemove ? ' disabled' : ''}>−</button>
+  </span>`;
+}
+
+function calibrationRowActions() {
+  return rowActionButtons('Thêm điểm hiệu chuẩn', 'onclick="addCalPointRow(this)"', 'Xóa điểm hiệu chuẩn', 'onclick="deleteCalRow(this)"');
+}
+
+function specRowActions() {
+  return rowActionButtons('Thêm dòng đặc trưng kỹ thuật', 'onclick="this.closest(\'tr\').after(addSpecRangeRow())"',
+    'Xóa dòng đặc trưng kỹ thuật', 'onclick="this.closest(\'tr\').remove()"');
+}
+
 function addSpecRangeRow(param = '', value = '', resolution = '', procedure = '', reference = '') {
   const tbody = document.getElementById('spec-range-table-body');
   if (!tbody) return;
@@ -3855,9 +3874,10 @@ function addSpecRangeRow(param = '', value = '', resolution = '', procedure = ''
     <td><input type="text" class="lab-input-cell spec-res-input" value="${escHtml(resolution)}" placeholder="VD: 0.1 mg" autocomplete="off"></td>
     <td><input type="text" class="lab-input-cell spec-proc-input" value="${escHtml(procedure)}" placeholder="VD: FORCE-02:2026" autocomplete="off"></td>
     <td><input type="text" class="lab-input-cell spec-ref-input" value="${escHtml(reference)}" placeholder="VD: ISO 6330" autocomplete="off"></td>
-    <td style="text-align:center;"><button type="button" class="btn-rm" onclick="this.closest('tr').remove()">×</button></td>
+    <td class="row-actions-cell">${specRowActions()}</td>
   `;
   tbody.appendChild(tr);
+  return tr;
 }
 
 function getSpecRangeTableData() {
@@ -4022,10 +4042,11 @@ function changeCaliperRange(maxRange) {
   renderMeasurementEditor(eq.reportProfile, [...points.values()].filter(inRange));
   updateRowCount();
 }
-function templateMeasurementPoints(points) {
+function templateMeasurementPoints(points, includeReadings = false) {
   return points.map(point => ({
     param: point.paramName, point: point.point, refValue: point.refValue,
-    unc: point.uncertainty, tol: point.tolerance
+    unc: point.uncertainty, tol: point.tolerance,
+    ...(includeReadings ? { found: point.v1, conf: point.conformity, refEq: point.standardEquipment } : {})
   }));
 }
 function martindaleEditorProfile(name, points, templatePoints) {
@@ -4089,7 +4110,8 @@ function selectEquipmentTemplate(key) {
       })
     : eq.formPoints;
   const martindale = martindaleEditorProfile(key, [], resultPoints);
-  renderMeasurementEditor(martindale || eq.reportProfile, eq.reportProfile ? templateMeasurementPoints(resultPoints) : []);
+  const tensile = eq.reportProfile?.tables.some(measurementReport.isTensileTable);
+  renderMeasurementEditor(martindale || eq.reportProfile, eq.reportProfile ? templateMeasurementPoints(resultPoints, tensile) : []);
   if (martindale) {
     updateRowCount();
     checkAndToggleOvenWorkspace();
@@ -4129,7 +4151,7 @@ function selectEquipmentTemplate(key) {
       html += `<td rowspan="${pt.rowspan}" class="ref-eq-col">${renderRefEqControl(pt.paramName, pt.standardEquipment)}</td>`;
     }
     html += `
-      <td style="text-align:center;"><button onclick="deleteCalRow(this);" class="btn-rm">×</button></td>
+      <td class="row-actions-cell">${calibrationRowActions()}</td>
     `;
     row.innerHTML = html;
     tbody.appendChild(row);
@@ -4296,9 +4318,8 @@ function renderOvenWorkspace() {
           <label>Chỉ thị (°C)
             <input class="lab-input-cell" readonly value="${escHtml(tbl.setPoint)}">
           </label>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="removeOvenSetPoint(${spIdx})" style="color:#dc2626; padding:4px 10px; font-size:12px;">
-            <i class="fa-solid fa-trash"></i> Xóa bảng này
-          </button>
+          ${rowActionButtons('Thêm điểm nhiệt độ', 'onclick="addOvenSetPoint()"',
+            'Xóa điểm nhiệt độ', `onclick="removeOvenSetPoint(${spIdx})"`)}
         </div>
       </div>
       <div style="overflow-x:auto;">
@@ -4425,7 +4446,10 @@ function addOvenSetPoint(pointVal = null) {
     const input = document.getElementById('oven-new-point-input');
     val = input ? input.value.trim() : '';
   }
-  if (!val) return;
+  if (!val) {
+    document.getElementById('oven-new-point-input')?.focus();
+    return;
+  }
   const num = parseFloat(val.replace(',', '.'));
   if (isNaN(num)) {
     showToast('Vui lòng nhập giá trị nhiệt độ hợp lệ (số)!', 'warning');
@@ -4571,7 +4595,7 @@ function syncOvenToCalibrationTable() {
       }
 
       html += `
-        <td style="text-align:center;"><button onclick="deleteCalRow(this);" class="btn-rm">×</button></td>
+        <td class="row-actions-cell">${calibrationRowActions()}</td>
       `;
 
       row.innerHTML = html;
@@ -5187,7 +5211,7 @@ function syncBalanceSpecFields() {
       <td><input type="text" class="lab-input-cell spec-res-input" value="${escHtml(row.resolution)}" autocomplete="off"></td>
       <td><input type="text" class="lab-input-cell spec-proc-input" value="${escHtml(carriedProc)}" autocomplete="off"></td>
       <td><input type="text" class="lab-input-cell spec-ref-input" value="${escHtml(carriedRef)}" autocomplete="off"></td>
-      <td style="text-align:center;"><button type="button" class="btn-rm" onclick="this.closest('tr').remove()">×</button></td>`;
+      <td class="row-actions-cell">${specRowActions()}</td>`;
     tbody.insertBefore(tr, tbody.firstChild);
   });
   tbody.insertBefore(selectorRow, tbody.firstChild);
@@ -5493,7 +5517,7 @@ function renderTableFromData(data) {
         html += '<td rowspan="' + groupSize + '" class="ref-eq-col">' + (typeof renderRefEqControl === 'function' ? renderRefEqControl(paramName, groupRefEq) : '') + '</td>';
       }
 
-      html += '<td style="text-align:center;"><button onclick="deleteCalRow(this);" class="btn-rm">×</button></td>';
+      html += `<td class="row-actions-cell">${calibrationRowActions()}</td>`;
 
       row.innerHTML = html;
       tbody.appendChild(row);
@@ -5561,16 +5585,18 @@ function addCalResultRow() {
   renderTableFromData(existing);
 }
 
-// Add a calibration point under the last parameter (kế thừa tên thông số)
-function addCalPointRow() {
+// Add a point below the selected row, or append to the last parameter.
+function addCalPointRow(button) {
   var data = captureTableData();
   if (data.length === 0) {
     addCalResultRow();
     return;
   }
-  var lastParam = data[data.length - 1].paramName;
-  data.push({
-    paramName: lastParam,
+  const rows = [...document.querySelectorAll('#calibration-table-body tr:not(.cal-empty-state)')];
+  const selected = button ? rows.indexOf(button.closest('tr')) : data.length - 1;
+  if (selected < 0) return;
+  data.splice(selected + 1, 0, {
+    paramName: data[selected].paramName,
     calPoint: '',
     v1: '', v2: '', v3: '',
     avg: '',
@@ -5856,7 +5882,8 @@ function renderStandardsForm() {
       <td><input class="lab-input-cell" value="${escHtml(s.certNo || '')}" oninput="standards[${i}].certNo=this.value"></td>
       <td><input class="lab-input-cell" value="${escHtml(s.trace || '')}" oninput="standards[${i}].trace=this.value"></td>
       <td><input class="lab-input-cell" value="${escHtml(displayStdDueDate(s.due))}" oninput="standards[${i}].due=this.value"></td>
-      <td style="text-align:center;"><button class="btn-rm" onclick="standards.splice(${i},1);renderStandardsForm()">×</button></td>
+      <td class="row-actions-cell">${rowActionButtons('Thêm thiết bị chuẩn', 'onclick="addStandardRow()"',
+        'Xóa thiết bị chuẩn', `onclick="standards.splice(${i},1);renderStandardsForm()"`, { disableAdd: standards.length >= 5 })}</td>
     </tr>
   `).join('');
   if (standards.length === 0) {
@@ -5906,7 +5933,8 @@ function renderResultsForm() {
         <input class="lab-input-cell" value="${r.tol}" placeholder="Dung sai" oninput="results[${i}].tol=this.value">
         <select class="lab-input-cell" onchange="results[${i}].conf=this.value">${opts}</select>
         <span></span>
-        <button class="btn-rm" onclick="results.splice(${i},1);renderResultsForm()">×</button>
+        ${rowActionButtons('Thêm dòng kết quả', 'onclick="addResultRow()"',
+          'Xóa dòng kết quả', `onclick="results.splice(${i},1);renderResultsForm()"`)}
       </div>
     `;
   }).join('');
@@ -5965,9 +5993,12 @@ function renderMeasurementEditor(config, points = []) {
   </div>` : '';
   editor.innerHTML = sourceControls + tables.map((table, index) => {
     const groups = new Map();
-    const rows = table.rows.length ? table.rows : measurementReport.defaultRows(table);
+    const tensile = measurementReport.isTensileTable(table);
+    const rows = tensile ? tensileEditorRows(table) : table.rows.length ? table.rows : measurementReport.defaultRows(table);
     rows.forEach(row => {
-      const group = table.groupBy ? row[table.groupBy] || '' : '';
+      const group = tensile && measurementReport.isPullForce(row.param)
+        ? 'Loadcell #' + measurementReport.forceGroup(row.point)
+        : table.groupBy ? row[table.groupBy] || '' : '';
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group).push(row);
     });
@@ -5993,7 +6024,7 @@ function renderMeasurementEditor(config, points = []) {
       ${table.heading ? `<h4>${printLabelHtml(table.heading)}</h4>` : ''}
       ${choice ? select('choice', choice.label, choice.options, rows[0]?.[choice.field]) : ''}
       ${scale ? select('scale', scale.label, scale.options, scaleMax) : ''}
-      ${annotations ? `<div class="field-row">${annotations.labels.map((label, i) => `<div class="field">
+      ${annotations && !tensile ? `<div class="field-row">${annotations.labels.map((label, i) => `<div class="field">
         <label for="measurement-note-${index}-${i}">${escHtml(label)}</label>
         <input id="measurement-note-${index}-${i}" data-measurement-note="${i}"
           value="${escHtml(values.find(line => line.startsWith(label + ': '))?.slice(label.length + 2) || '')}">
@@ -6004,7 +6035,7 @@ function renderMeasurementEditor(config, points = []) {
       </div>` : ''}
       <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}${table.topLeft ? ' martindale-top-left' : ''}"><table>
         ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
-          ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}</tr></thead>
+          ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}${tensile ? '<th scope="col">Thao tác</th>' : ''}</tr></thead>
         ${Array.from(groups.values(), group => `<tbody>${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
             if (isFabricInspection && column.field === 'conf') {
@@ -6012,9 +6043,19 @@ function renderMeasurementEditor(config, points = []) {
             }
             const value = measurementReport.columnValue(column, row);
             if (table.groupBy && column.field === table.groupBy) {
-              return rowIndex === 0 ? `<td rowspan="${group.length}">${column.field === 'param' ? formatParamNameHtml(value) : input(column, value)}
-                ${groups.size > 1 && table.removeGroupLabel ? `<button type="button" class="btn-rm" data-measurement-remove aria-label="${escHtml(table.removeGroupLabel)}">×</button>` : ''}
-              </td>` : '';
+              if (rowIndex !== 0) return '';
+              const cellClass = [
+                'param-cell',
+                group.length > 1 && 'param-cell-multi',
+                annotations && row.param === annotations.parameter && 'param-cell-notes'
+              ].filter(Boolean).join(' ');
+              return `<td rowspan="${group.length}" class="${cellClass}">${column.field === 'param'
+                  ? `<div class="param-display">${formatParamNameHtml(value)}</div>${tensile ? tensileGroupControls(table, group, groups) : ''}`
+                  : input(column, value)}
+                ${table.addGroupLabel && table.removeGroupLabel ? rowActionButtons(
+                  table.addGroupLabel, 'data-measurement-add', table.removeGroupLabel, 'data-measurement-remove',
+                  { disableRemove: groups.size <= 1 }) : ''}
+              </td>`;
             }
             if (column.formula) return `<td data-measurement-formula="${col}">${escHtml(value)}</td>`;
             if (column.field === 'param') return `<td>${formatParamNameHtml(value)}</td>`;
@@ -6035,6 +6076,7 @@ function renderMeasurementEditor(config, points = []) {
             }
             return `<td>${input(column, value)}</td>`;
           }).join('')}
+          ${tensile ? tensileActionCell(row, group.length) : ''}
         </tr>`).join('')}</tbody>`).join('')}
       </table></div>
       ${table.groupBy && table.addGroupLabel ? `<button type="button" class="btn-add-row" data-measurement-add>+ ${escHtml(table.addGroupLabel)}</button>` : ''}
@@ -6096,6 +6138,10 @@ function renderMeasurementEditor(config, points = []) {
       updateRowCount();
       return;
     }
+    if (target.matches('[data-tensile-unit]')) {
+      renderMeasurementEditor(config, collectMeasurementResults());
+      return;
+    }
     if (!target.matches('[data-measurement-scale], [data-measurement-choice]')) return;
     const section = target.closest('[data-measurement-table]');
     const index = Number(section.dataset.measurementTable);
@@ -6117,11 +6163,29 @@ function renderMeasurementEditor(config, points = []) {
     updateRowCount();
   };
   editor.onclick = event => {
-    const button = event.target.closest('[data-measurement-add], [data-measurement-remove]');
+    const button = event.target.closest('[data-measurement-add], [data-measurement-remove], [data-tensile-action]');
     if (!button) return;
     const section = button.closest('[data-measurement-table]');
     const table = tables[Number(section.dataset.measurementTable)];
-    if (button.hasAttribute('data-measurement-remove')) {
+    if (button.hasAttribute('data-tensile-action')) {
+      const group = button.closest('tbody');
+      const row = button.closest('[data-measurement-row]');
+      const action = button.dataset.tensileAction;
+      if (action === 'remove-loadcell') group.remove();
+      const allRows = collectMeasurementResults();
+      const index = [...editor.querySelectorAll('[data-measurement-row]')].indexOf(row);
+      if (action === 'remove-point' && index >= 0) allRows.splice(index, 1);
+      if (action === 'add-loadcell') {
+        const loadcells = allRows.filter(item => measurementReport.isPullForce(item.param));
+        const next = Math.max(0, ...loadcells.map(item => Number(measurementReport.forceGroup(item.point)))) + 1;
+        allRows.push(...newLoadcellRows(allRows[index].param, 'Loadcell #' + next));
+      }
+      if (action === 'add-point' && index >= 0) {
+        const { param, point, refEq } = allRows[index];
+        allRows.splice(index + 1, 0, { param, point, refEq });
+      }
+      renderMeasurementEditor(config, allRows);
+    } else if (button.hasAttribute('data-measurement-remove')) {
       button.closest('tbody').remove();
       renderMeasurementEditor(config, collectMeasurementResults());
     } else {
@@ -6137,6 +6201,49 @@ function renderMeasurementEditor(config, points = []) {
   return true;
 }
 
+function newLoadcellRows(param, point) {
+  return Array.from({ length: 10 }, () => ({ param, point }));
+}
+
+function tensileEditorRows(table) {
+  const loadcells = new Map();
+  for (const row of table.rows.filter(item => measurementReport.isPullForce(item.param))) {
+    const key = measurementReport.forceGroup(row.point);
+    if (!loadcells.has(key)) loadcells.set(key, []);
+    loadcells.get(key).push(row);
+  }
+  if (!loadcells.size) loadcells.set('1', newLoadcellRows(table.parameters[0], 'Loadcell #1'));
+  const forceRows = [...loadcells.values()].flat();
+  return [...forceRows, ...table.parameters.slice(1).flatMap(param => {
+    const rows = table.rows.filter(row => row.param.replace(/\s+/g, ' ') === param.replace(/\s+/g, ' '));
+    return rows.length ? rows : [{ param }];
+  })];
+}
+
+function tensileGroupControls(table, group, groups) {
+  const row = group[0];
+  if (!measurementReport.isPullForce(row.param)) return '';
+  const notes = group.flatMap(item => measurementReport.annotationText(table, item).split('\n'));
+  const count = [...groups.values()].filter(item => measurementReport.isPullForce(item[0].param)).length;
+  return `<div class="tensile-loadcell">
+    <label>Đơn vị <select data-tensile-unit>${measurementReport.forceUnits.map(unit =>
+      `<option ${unit === measurementReport.forceUnit(row.param) ? 'selected' : ''}>${unit}</option>`).join('')}</select></label>
+    ${table.annotations.labels.map((label, index) => {
+      const value = notes.find(line => line.startsWith(label + ': '))?.slice(label.length + 2) || '';
+      return `<label class="measurement-note-inline">${escHtml(label)} <input data-measurement-note="${index}" value="${escHtml(value)}"></label>`;
+    }).join('')}
+    ${rowActionButtons('Thêm loadcell', 'data-tensile-action="add-loadcell"', 'Xóa loadcell', 'data-tensile-action="remove-loadcell"',
+      { disableAdd: count >= 3, disableRemove: count <= 1 })}
+  </div>`;
+}
+
+function tensileActionCell(row, groupSize) {
+  const label = measurementReport.isPullForce(row.param) ? 'dòng giá trị chuẩn' : 'điểm hiệu chuẩn';
+  return `<td class="row-actions-cell">${rowActionButtons(
+    'Thêm ' + label, 'data-tensile-action="add-point"', 'Xóa ' + label, 'data-tensile-action="remove-point"',
+    { disableRemove: groupSize <= 1 })}</td>`;
+}
+
 function readMeasurementRow(row, table, section) {
   const result = { param: row.dataset.param, point: row.dataset.point, found: '', refValue: '', unc: '', tol: '', conf: '', refEq: row.dataset.refEq || table.standard || '' };
   row.querySelectorAll('[data-measurement-field]').forEach(input => {
@@ -6148,7 +6255,15 @@ function readMeasurementRow(row, table, section) {
   if (table.unit) result.param = measurementReport.parameter(table, section.querySelector('[data-measurement-unit]').value.trim());
   if (table.pointFrom) result.point = result[table.pointFrom];
   if (table.parameterStandards?.[result.param]) result.refEq = table.parameterStandards[result.param];
-  if (result.param === table.annotations?.parameter) {
+  if (measurementReport.isTensileTable(table) && measurementReport.isPullForce(result.param)) {
+    const group = row.closest('tbody');
+    const unit = group.querySelector('[data-tensile-unit]').value;
+    result.param = measurementReport.pullForce + ' (' + unit + ')';
+    const notes = [...group.querySelectorAll('[data-measurement-note]')].flatMap(input =>
+      input.value.trim() ? [table.annotations.labels[Number(input.dataset.measurementNote)] + ': ' + input.value.trim()] : []);
+    result.point = ['Loadcell #' + measurementReport.forceGroup(result.point), ...notes].join('\n');
+    result.refEq = table.parameterStandards?.[table.annotations.parameter] || result.refEq;
+  } else if (result.param === table.annotations?.parameter) {
     result.point = [...section.querySelectorAll('[data-measurement-note]')].map(input =>
       input.value.trim() ? table.annotations.labels[Number(input.dataset.measurementNote)] + ': ' + input.value.trim() : ''
     ).filter(Boolean).join('\n');
@@ -6709,7 +6824,7 @@ function renderMeasurementPrintTable(table) {
     : printLabelHtml(table.heading);
   return `${table.heading ? `<b style="${headingStyle}">${headingHtml}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
         <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
-        <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeight}pt"` : ''}>${row.map((value, col) => {
+        <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeights?.[rowIndex] ?? table.rowHeight}pt"` : ''}>${row.map((value, col) => {
           const span = measurementReport.cellSpan(table, rowIndex, col);
           const style = cellStyle + (col === table.pointColumn ? 'font-size:10pt;' : '');
           return span ? `<td style="${style}"${span > 1 ? ` rowspan="${span}"` : ''}>${table.labelColumns?.includes(col) ? printLabelHtml(value) : escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
@@ -7932,7 +8047,7 @@ function fillCalibrationTableRows(points) {
             }
 
             html += `
-              <td style="text-align:center;"><button onclick="deleteCalRow(this);" class="btn-rm">×</button></td>
+              <td class="row-actions-cell">${calibrationRowActions()}</td>
             `;
             row.innerHTML = html;
             tbody.appendChild(row);

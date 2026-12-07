@@ -883,7 +883,7 @@ const templates = [
     "name_en": "Tensile Strength Tester",
     "points": [
       {
-        "parameter": "Kiểm tra lực kéo Pull force (N) Loadcell: (thông số này người làm nhập vào) S/N: (thông số này người làm nhập vào)",
+        "parameter": "Kiểm tra lực kéo Pull force (N)",
         "value": "",
         "asFound": "100.3",
         "ref": "100",
@@ -893,7 +893,7 @@ const templates = [
         "std": "LAB-FORCE.01"
       },
       {
-        "parameter": "Kiểm tra lực kéo Pull force (N) Loadcell: (thông số này người làm nhập vào) S/N: (thông số này người làm nhập vào)",
+        "parameter": "Kiểm tra lực kéo Pull force (N)",
         "value": "",
         "asFound": "200.4",
         "ref": "200",
@@ -903,7 +903,7 @@ const templates = [
         "std": "LAB-FORCE.01"
       },
       {
-        "parameter": "Kiểm tra lực kéo Pull force (N) Loadcell: (thông số này người làm nhập vào) S/N: (thông số này người làm nhập vào)",
+        "parameter": "Kiểm tra lực kéo Pull force (N)",
         "value": "",
         "asFound": "300.8",
         "ref": "300",
@@ -913,7 +913,7 @@ const templates = [
         "std": "LAB-FORCE.01"
       },
       {
-        "parameter": "Kiểm tra lực kéo Pull force (N) Loadcell: (thông số này người làm nhập vào) S/N: (thông số này người làm nhập vào)",
+        "parameter": "Kiểm tra lực kéo Pull force (N)",
         "value": "",
         "asFound": "401.4",
         "ref": "400",
@@ -923,7 +923,7 @@ const templates = [
         "std": "LAB-FORCE.01"
       },
       {
-        "parameter": "Kiểm tra lực kéo Pull force (N) Loadcell: (thông số này người làm nhập vào) S/N: (thông số này người làm nhập vào)",
+        "parameter": "Kiểm tra lực kéo Pull force (N)",
         "value": "",
         "asFound": "502.1",
         "ref": "500",
@@ -933,7 +933,7 @@ const templates = [
         "std": "LAB-FORCE.01"
       },
       {
-        "parameter": "Kiểm tra lực kéo Pull force (N) Loadcell: (thông số này người làm nhập vào) S/N: (thông số này người làm nhập vào)",
+        "parameter": "Kiểm tra lực kéo Pull force (N)",
         "value": "",
         "asFound": "602.6",
         "ref": "600",
@@ -943,7 +943,7 @@ const templates = [
         "std": "LAB-FORCE.01"
       },
       {
-        "parameter": "Kiểm tra lực kéo Pull force (N) Loadcell: (thông số này người làm nhập vào) S/N: (thông số này người làm nhập vào)",
+        "parameter": "Kiểm tra lực kéo Pull force (N)",
         "value": "",
         "asFound": "704.3",
         "ref": "700",
@@ -953,7 +953,7 @@ const templates = [
         "std": "LAB-FORCE.01"
       },
       {
-        "parameter": "Kiểm tra lực kéo Pull force (N) Loadcell: (thông số này người làm nhập vào) S/N: (thông số này người làm nhập vào)",
+        "parameter": "Kiểm tra lực kéo Pull force (N)",
         "value": "",
         "asFound": "804.8",
         "ref": "800",
@@ -963,7 +963,7 @@ const templates = [
         "std": "LAB-FORCE.01"
       },
       {
-        "parameter": "Kiểm tra lực kéo Pull force (N) Loadcell: (thông số này người làm nhập vào) S/N: (thông số này người làm nhập vào)",
+        "parameter": "Kiểm tra lực kéo Pull force (N)",
         "value": "",
         "asFound": "905.2",
         "ref": "900",

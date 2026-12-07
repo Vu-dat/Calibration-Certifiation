@@ -116,12 +116,15 @@ const measurementReport = (() => {
     return /[A-Za-z]{2}/.test(label) && !/[\p{L}\p{M}]/u.test(label.replace(/[\x00-\x7f]/g, ''));
   }
 
-  const formatLabelCase = line => line.replace(/\bAir pressure\b/gi, 'AIR PRESSURE');
+  const crossheadSpeed = /\bCrosshead\s*(?:\\\s*)?\bspeed\b/gi;
+  const formatLabelCase = line => line.replace(/\bAir pressure\b/gi, 'AIR PRESSURE')
+    .replace(crossheadSpeed, 'Crosshead speed');
 
   function splitLabelTranslation(line) {
     line = formatLabelCase(line);
     for (const match of line.matchAll(/\/\s*(?=[A-Za-z]{2})/g)) {
       const first = line.slice(0, match.index).trim();
+      if (first.lastIndexOf('(') > first.lastIndexOf(')')) continue;
       const second = line.slice(match.index + match[0].length).trim();
       if (first && !isEnglishLabel(first) && isEnglishLabel(second)) return [first, second];
     }
@@ -138,15 +141,20 @@ const measurementReport = (() => {
 
   function labelRuns(line) {
     line = formatLabelCase(line.trim());
+    if (/^(?:Loadcell(?:\s+\d+\b|:)|S\/N:)/i.test(line)) return [{ text: line }];
     const [first, translation] = splitLabelTranslation(line);
     if (translation) {
       const start = line.indexOf(translation, first.length);
       const tail = line.slice(start + translation.length);
+      const unit = /^(Crosshead speed)(\s+\(mm\/min\))$/i.exec(translation);
       return [
-        { text: line.slice(0, start) }, { text: translation, italics: true },
+        { text: line.slice(0, start) },
+        ...(unit ? [{ text: unit[1], italics: true }, { text: unit[2] }] : [{ text: translation, italics: true }]),
         ...(tail ? [{ text: tail }] : [])
       ];
     }
+    const unit = /^(Crosshead speed)(\s+\(mm\/min\))$/i.exec(first);
+    if (unit) return [{ text: unit[1], italics: true }, { text: unit[2] }];
     return [{ text: first, italics: isEnglishLabel(first) }];
   }
 
@@ -323,11 +331,68 @@ const measurementReport = (() => {
     return table.unit ? `${table.parameters[0]} (${unit || table.unit.default})` : table.parameters[0];
   }
 
+  // Tách phần ghi chú dạng 'Loadcell: ... S/N: ...' nằm ở CUỐI chuỗi param (dữ liệu cũ) ra khỏi param
+  // và gộp vào point. Giá trị placeholder '(thông số này người làm nhập vào)' bị bỏ.
+  function splitAnnotationSuffix(param, labels) {
+    if (!labels || !labels.length) return null;
+    const raw = String(param || '');
+    // Tim vi tri dau tien cua bat ky nhan 'Loadcell:'/'S/N:' (co the nam giua 1 dong).
+    let idx = -1;
+    for (const label of labels) {
+      const at = raw.toLowerCase().indexOf(label.toLowerCase() + ':');
+      if (at >= 0 && (idx < 0 || at < idx)) idx = at;
+    }
+    if (idx < 0) return null;
+    const head = raw.slice(0, idx).trim();
+    const tail = raw.slice(idx);
+    const cleaned = {};
+    for (const label of labels) {
+      const at = tail.toLowerCase().indexOf(label.toLowerCase() + ':');
+      if (at < 0) continue;
+      let start = at + label.length + 1;
+      let end = tail.length;
+      for (const next of labels) {
+        if (next === label) continue;
+        const p = tail.toLowerCase().indexOf(next.toLowerCase() + ':', start);
+        if (p >= 0 && p < end) end = p;
+      }
+      const v = tail.slice(start, end).trim();
+      // Bo placeholder va chuoi rong
+      const isPlaceholder = v.length > 0 && v[0] === '(' && /người làm nhập/i.test(v);
+      cleaned[label] = isPlaceholder ? '' : v;
+    }
+    // Kể cả khi tất cả chỉ là placeholder: vẫn trả về param sạch + point rỗng (không vứt dòng cũ).
+    if (!Object.keys(cleaned).some(k => cleaned[k] !== '')) return { param: head, point: '' };
+    const point = labels.map(l => cleaned[l] ? l + ': ' + cleaned[l] : '').filter(Boolean).join('\n');
+    return { param: head, point };
+  }
+
+  const pullForce = 'Kiểm tra lực kéo Pull force';
+  const forceUnits = ['N', 'kg', 'lb'];
+  const isTensileTable = table => table.annotations?.parameter === pullForce + ' (N)';
+  const forceUnit = param => {
+    const unit = /\(\s*(N|kg|lb)\s*\)\s*$/i.exec(param)?.[1];
+    return forceUnits.find(value => value.toLowerCase() === unit?.toLowerCase());
+  };
+  const isPullForce = param => /^kiểm tra lực kéo(?:\s*[\/:–-]?\s*pull force)?(?:\s*\(\s*(?:n|kg|lb)\s*\))?$/i
+    .test(String(param).normalize('NFC').trim().replace(/\s+/g, ' '));
+  const forceGroup = point => /^Loadcell #(\d+)(?:\r?\n|$)/.exec(String(point))?.[1] || '1';
+
+  function annotationValues(table, row) {
+    return Object.fromEntries(table.annotations.labels.flatMap(label => {
+      const prefix = label.toLowerCase() + ':';
+      const line = String(row.point || '').split(/\r?\n/).find(text => text.trim().toLowerCase().startsWith(prefix));
+      const value = line?.trim().slice(prefix.length).trim();
+      return value ? [[label, value]] : [];
+    }));
+  }
+
   function readTables(config, points) {
     const records = points.map(read);
     return config.tables.map(table => {
       const removeUnit = name => table.unit ? name.replace(/\s*\([^()]+\)\s*$/, '') : name;
-      const normalize = name => removeUnit(name).normalize('NFC').replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
+      const normalize = name => removeUnit(name).normalize('NFC').replace(crossheadSpeed, 'Crosshead speed')
+        .replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
       const accepted = table.parameters.map(normalize);
       const rows = records.flatMap(row => {
         let param = row.param;
@@ -339,14 +404,24 @@ const measurementReport = (() => {
             param = param.slice(split + table.legacyPointPrefix.length);
           }
         }
-        if (table.annotations) param = param.replace(/\s+Loadcell:.*$/is, '');
-        if (!accepted.includes(normalize(param))) return [];
+        if (table.annotations) {
+          // Dữ liệu cũ có thể gộp 'Loadcell: ... S/N: ...' vào CUỐI param.
+          // Tách ra thành point (giữ param sạch) và bỏ giá trị placeholder.
+          const split = splitAnnotationSuffix(param, table.annotations.labels);
+          if (split) {
+            param = split.param;
+            point = [point, split.point].filter(Boolean).join('\n');
+          }
+        }
+        if (isTensileTable(table) && isPullForce(param)) {
+          param = pullForce + ' (' + (forceUnit(param) || 'N') + ')';
+        } else if (!accepted.includes(normalize(param))) return [];
         const values = row.found.split('/').map(value => value.trim());
         const numbers = values.map(number);
         const found = table.averageLegacyReadings && values.length > 1 && numbers.every(Number.isFinite)
           ? decimal(numbers.reduce((sum, value) => sum + value, 0) / numbers.length, precision(values))
           : row.found;
-        return [{ ...row, param, point, found, refValue: row.refValue || row[table.legacyReference] || '' }];
+        return [{ ...row, param: param.replace(crossheadSpeed, 'Crosshead speed'), point, found, refValue: row.refValue || row[table.legacyReference] || '' }];
       });
       const unit = table.unit ? rows[0]?.param.match(/\(([^()]+)\)\s*$/)?.[1] || table.unit.default : '';
       return { ...table, rows: prepareRows(table, rows), unitValue: unit };
@@ -422,10 +497,8 @@ const measurementReport = (() => {
   }
 
   function annotationText(table, row) {
-    if (row.param !== table.annotations?.parameter) return '';
-    return String(row.point || '').split('\n').filter(line =>
-      table.annotations.labels.some(label => line.startsWith(label + ': ') && line.slice(label.length + 2).trim())
-    ).join('\n');
+    if (row.param !== table.annotations?.parameter && !(isTensileTable(table) && isPullForce(row.param))) return '';
+    return Object.entries(annotationValues(table, row)).map(([label, value]) => label + ': ' + value).join('\n');
   }
 
   function defaultRows(table, group) {
@@ -449,16 +522,33 @@ const measurementReport = (() => {
 
   function tables(config, points) {
     return readTables(config, points).map(table => {
-      const width = table.columns.reduce((sum, column) => sum + column.width, 0);
+      const tensile = isTensileTable(table);
+      const loadcells = new Map();
+      if (tensile) {
+        for (const row of table.rows.filter(row => isPullForce(row.param))) {
+          const key = forceGroup(row.point);
+          loadcells.set(key, { ...annotationValues(table, row), ...loadcells.get(key) });
+        }
+      }
+      // Column proportions and minimum row heights from the Word sample.
+      const widths = tensile ? [2087, 1736, 1691, 1085, 1391, 1382, 1427] : table.columns.map(column => column.width);
+      const width = widths.reduce((sum, columnWidth) => sum + columnWidth, 0);
       return {
         heading: table.heading,
         headers: headers(table),
         labelColumns: table.columns.flatMap((column, index) => column.field === 'param' ? [index] : []),
         pointColumn: table.columns.findIndex(column => column.field === 'point'),
-        weights: table.columns.map(column => column.width * 100 / width),
+        weights: widths.map(columnWidth => columnWidth * 100 / width),
+        ...(tensile ? { heights: [869, 351], compactLabels: true } : {}),
         groupColumn: table.columns.findIndex(column => table.groupBy && column.field === table.groupBy),
         rows: table.rows.map(row => table.columns.map(column => {
           const value = columnValue(column, row, true);
+          if (tensile && column.field === 'param' && isPullForce(row.param)) {
+            const key = forceGroup(row.point);
+            const notes = loadcells.get(key);
+            const lines = table.annotations.labels.map(label => notes[label] ? label + ': ' + notes[label] : label + ':');
+            return [value, ...(loadcells.size > 1 ? ['Loadcell ' + key] : []), ...lines].join('\n');
+          }
           const note = column.field === 'param' ? annotationText(table, row) : '';
           return note ? value + '\n' + note : value;
         }))
@@ -522,6 +612,17 @@ const measurementReport = (() => {
       const rows = table.rows.length ? table.rows : [Array(table.headers.length).fill('')];
       const headerHeight = table.heights ? table.heights[0] / 20 : 43;
       const rowHeight = table.heights ? table.heights[1] / 20 : 32;
+      const rowHeights = rows.map(() => rowHeight);
+      if (table.compactLabels) {
+        for (const [index, row] of rows.entries()) {
+          const col = table.groupColumn;
+          const span = cellSpan(table, index, col);
+          if (!span) continue;
+          const lineCount = String(row[col] || '').split('\n').flatMap(splitLabelTranslation).length;
+          rowHeights.fill(Math.max(rowHeight, lineCount * 12 / span), index, index + span);
+        }
+      }
+      const totalHeight = rowHeights.reduce((sum, height) => sum + height, 0);
       const headingLines = table.heading?.split('\n') || [];
       const headingHeight = headingLines.reduce((height, line) => height + (table.heights && line.startsWith('(*') ? 22 : 16), 0) +
         (table.headingGaps?.reduce((sum, gap) => sum + gap, 0) ?? (headingLines.length ? tableHeadingGap : 0));
@@ -530,21 +631,26 @@ const measurementReport = (() => {
         const page = result.at(-1);
         const headingY = page.end + (page.tables.length ? 12 : 0);
         const headerY = headingY + headingHeight;
-        const capacity = Math.floor((790 - headerY - headerHeight) / rowHeight);
-        const fitsOnFreshPage = rows.length * rowHeight <= 790 - 160.3 - headingHeight - headerHeight;
-        if (capacity < 1 || (table.heights && page.tables.length && fitsOnFreshPage && rows.length > capacity)) {
+        let end = index;
+        let available = 790 - headerY - headerHeight;
+        while (end < rows.length && rowHeights[end] <= available) {
+          available -= rowHeights[end++];
+        }
+        const fitsOnFreshPage = totalHeight <= 790 - 160.3 - headingHeight - headerHeight;
+        if (end === index || (table.heights && page.tables.length && fitsOnFreshPage && end < rows.length)) {
           result.push({ tables: [], end: 160.3 });
           continue;
         }
-        let end = Math.min(rows.length, index + capacity);
+        const capacityEnd = end;
         while (end > index && end < rows.length && cellSpan(table, end, table.groupColumn) === 0) end--;
         if (index === end && page.tables.length) {
           result.push({ tables: [], end: 160.3 });
           continue;
         }
-        const chunk = rows.slice(index, end > index ? end : index + capacity);
-        page.end = headerY + headerHeight + chunk.length * rowHeight;
-        page.tables.push({ ...table, rows: chunk, headerY, headingY, headingHeight, headerHeight, rowHeight, images: undefined });
+        const chunk = rows.slice(index, end > index ? end : capacityEnd);
+        const chunkHeights = rowHeights.slice(index, index + chunk.length);
+        page.end = headerY + headerHeight + chunkHeights.reduce((sum, height) => sum + height, 0);
+        page.tables.push({ ...table, rows: chunk, headerY, headingY, headingHeight, headerHeight, rowHeight, rowHeights: chunkHeights, images: undefined });
         index += chunk.length;
       }
       for (const line of table.images || []) {
@@ -597,7 +703,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

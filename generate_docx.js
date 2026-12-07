@@ -555,7 +555,10 @@ function createResultTables(tables, fixedLayout = false) {
                 children: row.map((value, col) => {
                     const span = measurementReport.cellSpan(table, index, col);
                     const verticalMerge = span > 1 ? VerticalMergeType.RESTART : span === 0 ? VerticalMergeType.CONTINUE : undefined;
-                    const paragraphs = String(value ?? '').split('\n').map(line => para(
+                    const textLines = String(value ?? '').split('\n');
+                    const lines = table.compactLabels && table.labelColumns?.includes(col)
+                        ? textLines.flatMap(measurementReport.splitLabelTranslation) : textLines;
+                    const paragraphs = lines.map(line => para(
                         table.labelColumns?.includes(col) ? measurementReport.labelRuns(line) : line, {
                         fontSize: col === table.pointColumn ? 10 : fontSize, alignment, spacing: cellSpacing,
                         keepNext: Boolean(table.widths) && index < table.rows.length - 1
@@ -1315,7 +1318,10 @@ async function main(opts) {
 
         // Dữ liệu thô của Cân (nếu có) — dùng cho 3 bảng đặc thù ở Mục 16
         const balanceData = parseBalanceRaw(cert, opts && opts.data);
-        const reportProfile = measurementReport.profile(tpl?.REPORT_PROFILE);
+        const isTensile = [...names, tpl?.NAME].some(name =>
+            String(name || '').trim().toLowerCase() === 'tensile strength tester');
+        const reportProfile = measurementReport.profile(tpl?.REPORT_PROFILE)
+            || (isTensile ? require('./equipment_report_profiles.json')['Tensile Strength Tester'] : null);
         const ovenData = parseOvenRaw(cert, opts && opts.data);
         if (ovenData && !reportProfile && !balanceData) {
             const buffer = await createOvenDocx({
