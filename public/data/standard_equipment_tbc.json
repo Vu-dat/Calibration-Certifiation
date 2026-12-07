@@ -921,5 +921,18 @@
     "LINK": "QUATEST 3",
     "CAL_DATE": "2025-10-28",
     "VALIDITY": "2026-10-28"
+  },
+  {
+    "STT": "73",
+    "KEY_FIELD": "",
+    "ID": "LAB-DIS.01",
+    "NAME": "Distension Gage",
+    "MANUFACTURER": "",
+    "MODEL": "",
+    "SERIAL_NUMBER": "",
+    "GCN": "",
+    "LINK": "",
+    "CAL_DATE": "",
+    "VALIDITY": ""
   }
 ]
