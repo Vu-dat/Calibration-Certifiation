@@ -13,6 +13,7 @@ const PDFDocument = require('pdfkit');
 // Database connection (centralized) — Postgres via db.js
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
+const { createTearingTable } = require('./tearing_results');
 const { signatureWidths, signatureClearance } = require('./signature_layout');
 const { displayStandardDueDate, excelStandardFields, resolveStoredStandards } = require('./public/standard_report_fields');
 
@@ -552,6 +553,15 @@ function resultParameterLines(value, width, fontSize) {
         ...bilingualLabelLines([{ text: vi }], englishRuns, width, fontSize),
         ...rest.map(measurementReport.labelRuns)
     ];
+}
+
+function createTearingResults(points) {
+    const config = measurementReport.tearingProfile;
+    const { table, tables } = createTearingTable(points);
+    const extraTables = measurementReport.tables(config, points).map((extra, index) => ({
+        ...extra, rows: extra.rows.slice(tables[index].tearingSlots.length)
+    })).filter(extra => extra.rows.length);
+    return [table, ...createResultTables(extraTables, true)];
 }
 
 function createResultTables(tables, fixedLayout = false) {
@@ -1876,6 +1886,8 @@ async function main(opts) {
                 }));
                 children.push(...createResultTables(page.tables, true));
             });
+        } else if ([...names, tpl?.NAME].some(measurementReport.isTearingTester)) {
+            children.push(...createTearingResults(points));
         } else if (reportProfile) {
             children.push(...createResultTables(measurementReport.tables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range)), true));
         } else if (balanceData) {

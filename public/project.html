@@ -1022,7 +1022,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=6"></script>
-    <script src="./measurement_report.js?v=19"></script>
+    <script src="./measurement_report.js?v=20"></script>
     <link rel="stylesheet" href="design.css">
 </head>
 <body>
@@ -2226,7 +2226,8 @@ function applyEquipmentCache(templates) {
       modelSerial: t.MODEL_SERIAL || '',
       manufacturerId: t.MANUFACTURER_ID || '',
       standardsUsed: isJis && jis ? jis.standardIds : Array.isArray(stds) ? stds : [],
-      reportProfile: measurementReport.profile(t.REPORT_PROFILE ?? t.report_profile),
+      reportProfile: [name, t.NAME_EN].some(measurementReport.isTearingTester)
+        ? measurementReport.tearingProfile : measurementReport.profile(t.REPORT_PROFILE ?? t.report_profile),
       procedure: t.PROCEDURE || t.procedure || '',
       refStandard: t.REF_STANDARD || t.ref_standard || '',
       specRange: martindale9?.specRange || normalizeWorkspaceSpecRange(t.SPEC_RANGE || t.spec_range),
@@ -4110,8 +4111,8 @@ function selectEquipmentTemplate(key) {
       })
     : eq.formPoints;
   const martindale = martindaleEditorProfile(key, [], resultPoints);
-  const tensile = eq.reportProfile?.tables.some(measurementReport.isTensileTable);
-  renderMeasurementEditor(martindale || eq.reportProfile, eq.reportProfile ? templateMeasurementPoints(resultPoints, tensile) : []);
+  const useTemplateReadings = eq.reportProfile?.tearing || eq.reportProfile?.tables.some(measurementReport.isTensileTable);
+  renderMeasurementEditor(martindale || eq.reportProfile, eq.reportProfile ? templateMeasurementPoints(resultPoints, useTemplateReadings) : []);
   if (martindale) {
     updateRowCount();
     checkAndToggleOvenWorkspace();
@@ -6059,6 +6060,9 @@ function renderMeasurementEditor(config, points = []) {
             }
             if (column.formula) return `<td data-measurement-formula="${col}">${escHtml(value)}</td>`;
             if (column.field === 'param') return `<td>${formatParamNameHtml(value)}</td>`;
+            if (config.tearing && column.field === 'point') {
+              return `<td>${formatParamNameHtml(value)}</td>`;
+            }
             if (config.martindale && ['point', 'label'].includes(column.field)) return `<td>${escHtml(value).replace(/\n/g, '<br>')}</td>`;
             if (table.catalogColumn !== undefined && column.field === 'point') {
               return `<td>${input(column, value).replace('<input ', '<input readonly ')}</td>`;
@@ -8631,6 +8635,7 @@ function getCalibrationPayload({ forExport = false } = {}) {
   return {
     cert_no:        certNo,
     equipmentName:  currentWorkingEq,
+    resultsLayout:  activeMeasurementProfile?.tearing ? 'tearing-template-v1' : undefined,
     instrumentName:    txt('f-inst-vi'),
     instrumentNameEn:  txt('f-inst-en'),
     manufacturer:      txt('f-mfr'),
@@ -8834,7 +8839,7 @@ async function renderWordPreview() {
     if (!url || !status.isConnected || currentPreviewTab !== 'word') return;
     const frame = document.createElement('iframe');
     frame.src = url + '#toolbar=1';
-    frame.title = 'Xem trước tài liệu được kết xuất bằng Microsoft Word';
+    frame.title = 'Xem trước bố cục Word';
     frame.style.cssText = 'width:100%;height:860px;border:1px solid var(--border);border-radius:8px;display:block;background:#525659';
     container.replaceChildren(frame);
   } catch (error) {

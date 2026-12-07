@@ -368,6 +368,38 @@ const measurementReport = (() => {
   }
 
   const pullForce = 'Kiểm tra lực kéo Pull force';
+  const tearingParameters = [
+    'Khoảng cách giữ hai ngàm kẹp (C) / Jaw seperation (mm)',
+    'Chiều dài cắt mẫu ban đầu (C) / Precut Length (mm)',
+    'Kích thước ngàm kẹp (C) / Jaw face dimension (mm)',
+    'Tải trọng hiệu chuẩn (C) / Re-check Weight (g)',
+    'Kết quả hiệu chuẩn lực xé (*) / Tearing force calibration (N)'
+  ];
+  const tearingColumns = [
+    { field: 'found', label: ['Giá trị đo được', 'As Found Value'], width: 1985 },
+    { field: 'unc', label: ['Độ KĐBĐ', 'Uncertainty'], width: 1344 },
+    { field: 'refValue', label: ['Giá trị tham chiếu', 'Referance Value'], width: 1916 },
+    { field: 'tol', label: ['Dung sai', 'Tolerance'], width: 1386 },
+    { field: 'conf', label: ['Sự phù hợp', 'Conformity'], width: 1421 }
+  ];
+  const tearingProfile = {
+    tearing: true,
+    tables: [0, 2, 3, 4].map(index => {
+      const parameters = index ? [tearingParameters[index]] : tearingParameters.slice(0, 2);
+      const points = index === 2
+        ? ['Ngàm tĩnh(Static Clamps)', 'Ngàm động(Moving Clamps)'].flatMap(clamp =>
+            ['Width', 'Height'].map(dimension => clamp + ' - ' + dimension))
+        : ['A', 'B', 'C', 'D', 'E'];
+      return {
+        parameters,
+        heading: index ? parameters[0] : undefined,
+        columns: [{ field: index ? 'point' : 'param', label: ['Thông số', 'Parameter'], width: 2263 }, ...tearingColumns],
+        tearingSlots: index ? points.map(point => ({ param: parameters[0], point })) : parameters.map(param => ({ param, point: '' }))
+      };
+    })
+  };
+  const isTearingTester = name => /^tearing (?:strength )?tester$/i.test(String(name || '').trim());
+
   const forceUnits = ['N', 'kg', 'lb'];
   const isTensileTable = table => table.annotations?.parameter === pullForce + ' (N)';
   const forceUnit = param => {
@@ -391,7 +423,8 @@ const measurementReport = (() => {
     const records = points.map(read);
     return config.tables.map(table => {
       const removeUnit = name => table.unit ? name.replace(/\s*\([^()]+\)\s*$/, '') : name;
-      const normalize = name => removeUnit(name).normalize('NFC').replace(crossheadSpeed, 'Crosshead speed')
+      const normalize = name => removeUnit(table.tearingSlots ? name.replace(/\/\s*(?=\([a-z]+\)\s*$)/i, '') : name)
+        .normalize('NFC').replace(crossheadSpeed, 'Crosshead speed')
         .replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
       const accepted = table.parameters.map(normalize);
       const rows = records.flatMap(row => {
@@ -424,6 +457,15 @@ const measurementReport = (() => {
         return [{ ...row, param: param.replace(crossheadSpeed, 'Crosshead speed'), point, found, refValue: row.refValue || row[table.legacyReference] || '' }];
       });
       const unit = table.unit ? rows[0]?.param.match(/\(([^()]+)\)\s*$/)?.[1] || table.unit.default : '';
+      if (table.tearingSlots) {
+        const remaining = [...rows];
+        const ordered = table.tearingSlots.map(slot => {
+          const index = remaining.findIndex(row => normalize(row.param) === normalize(slot.param) &&
+            (!slot.point || normalize(String(row.point)) === normalize(slot.point)));
+          return index < 0 ? slot : { ...remaining.splice(index, 1)[0], ...slot };
+        });
+        return { ...table, unitValue: unit, rows: [...ordered, ...remaining] };
+      }
       return { ...table, rows: prepareRows(table, rows), unitValue: unit };
     });
   }
@@ -703,7 +745,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

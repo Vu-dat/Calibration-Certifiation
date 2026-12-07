@@ -1987,14 +1987,16 @@ app.post('/api/calibration/export-docx', async (req, res) => {
     const data = req.body;
     const cert_no = data.cert_no || data.certNo;
     const preview = req.query.preview === '1';
+    const eqName = data.equipmentName || data.equipment_name || '';
+    const tearingPreview = preview && [eqName, data.instrumentNameEn, data.instrument_name_en]
+        .some(require('./public/measurement_report').isTearingTester);
 
     if (!cert_no) return res.status(400).json({ success: false, message: "Thiếu số chứng nhận cert_no!" });
-    if (preview && process.platform !== 'win32') {
+    if (preview && process.platform !== 'win32' && !tearingPreview) {
         return res.status(503).json({ error: 'Xem trước Word trong trang cần máy chủ Windows có Microsoft Word.' });
     }
 
     try {
-        const eqName = data.equipmentName || data.equipment_name || '';
         const compositeCertNo = eqName ? `${cert_no}_${eqName}` : cert_no;
         if (!preview && !requireProductionStorage(res)) return;
         const safeCert = String(compositeCertNo).replace(/[^a-zA-Z0-9]/g, '_').slice(0, 100);
@@ -2015,7 +2017,20 @@ app.post('/api/calibration/export-docx', async (req, res) => {
         const docxBuffer = await generateDocx({ certNo: compositeCertNo, filename: fileName, downloadUrl, equipmentName: eqName, accreditedMethods: data.accreditedMethods || [], data, bufferOnly: preview });
         if (preview) {
             const { renderWordPreview } = require('./render_word_preview');
-            const pdf = await renderWordPreview(docxBuffer);
+            let pdf;
+            if (process.platform === 'win32') {
+                try {
+                    pdf = await renderWordPreview(docxBuffer);
+                } catch (error) {
+                    if (!tearingPreview) throw error;
+                }
+            }
+            if (!pdf && tearingPreview) {
+                pdf = await getGeneratePDF()({
+                    certNo: compositeCertNo, downloadUrl, equipmentName: eqName,
+                    accreditedMethods: data.accreditedMethods || [], data, saveToFile: false
+                });
+            }
             res.setHeader('Cache-Control', 'private, no-store');
             return res.type('application/pdf').send(pdf);
         }

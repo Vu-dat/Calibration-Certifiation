@@ -7,6 +7,7 @@ const { Writable } = require('stream');
 
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
+const { createTearingTable, tearingGrid } = require('./tearing_results');
 const { signatureWidths, signatureClearance, signatureTopGap } = require('./signature_layout');
 const { displayStandardDueDate, excelStandardFields, resolveStoredStandards } = require('./public/standard_report_fields');
 
@@ -950,14 +951,109 @@ function drawLabelRuns(doc, runs, x, y, width, bold) {
   });
 }
 
+function wrapTearingLine(doc, line, limit) {
+  const measure = run => {
+    sf(doc, run.bold, run.italics);
+    doc.fontSize(run.size * (run.superscript ? 0.7 : 1));
+    return doc.widthOfString(run.text);
+  };
+  const runs = line.runs.map(run => ({ ...run, width: measure(run) }));
+  if (runs.reduce((sum, run) => sum + run.width, 0) <= limit) return [{ ...line, runs }];
+  const lines = [];
+  let current = [];
+  let width = 0;
+  let space;
+  for (const run of runs) {
+    for (const text of run.text.match(/\S+|\s+/g) || []) {
+      const word = { ...run, text };
+      word.width = measure(word);
+      if (!text.trim()) {
+        space = word;
+        continue;
+      }
+      if (space && current.length && width + space.width + word.width > limit) {
+        lines.push({ ...line, runs: current });
+        current = [];
+        width = 0;
+      }
+      if (space && current.length) {
+        current.push(space);
+        width += space.width;
+      }
+      current.push(word);
+      width += word.width;
+      space = undefined;
+    }
+  }
+  if (current.length) lines.push({ ...line, runs: current });
+  return lines;
+}
+
+function drawTearingGrid(doc, grid, y) {
+  let top = y;
+  grid.rows.forEach((row, rowIndex) => {
+    let x = 28.7;
+    let column = 0;
+    row.cells.forEach((cell, cellIndex) => {
+      const width = grid.widths.slice(column, column + cell.columns).reduce((sum, value) => sum + value, 0);
+      if (cell.merge !== 'continue') {
+        let height = row.height;
+        if (cell.merge === 'restart') {
+          for (let index = rowIndex + 1; grid.rows[index]?.cells[cellIndex]?.merge === 'continue'; index++) {
+            height += grid.rows[index].height;
+          }
+        }
+        if (cell.shade && cell.shade !== 'auto') doc.rect(x, top, width, height).fill('#' + cell.shade);
+        doc.rect(x, top, width, height).lineWidth(0.5).strokeColor('#000000').stroke();
+        doc.fillColor('#000000');
+        const contentWidth = width - 10.8;
+        const lines = cell.lines.flatMap(line => wrapTearingLine(doc, line, contentWidth));
+        const lineHeight = Math.min(12, height / Math.max(1, lines.length));
+        const textTop = top + (height - lines.length * lineHeight) / 2;
+        lines.forEach(({ runs, align }, lineIndex) => {
+          const totalWidth = runs.reduce((sum, run) => sum + run.width, 0);
+          const scale = totalWidth > contentWidth ? contentWidth / totalWidth : 1;
+          let textX = align === 'center' ? x + (width - totalWidth * scale) / 2 : x + 5.4;
+          runs.forEach(run => {
+            sf(doc, run.bold, run.italics);
+            doc.fontSize(run.size * scale * (run.superscript ? 0.7 : 1));
+            doc.text(run.text, textX, textTop + lineIndex * lineHeight - (run.superscript ? 1 : 0), { lineBreak: false });
+            textX += run.width * scale;
+          });
+        });
+      }
+      x += width;
+      column += cell.columns;
+    });
+    top += row.height;
+  });
+}
+
+function tearingResultsPages(points, notesHeight) {
+  const { table, tables } = createTearingTable(points);
+  const grid = tearingGrid(table);
+  const end = 160.3 + grid.rows.reduce((sum, row) => sum + row.height, 0);
+  const pages = [{ tables: [], grid, end }];
+  const extraTables = measurementReport.tables(measurementReport.tearingProfile, points).map((extra, index) => ({
+    ...extra, rows: extra.rows.slice(tables[index].tearingSlots.length)
+  })).filter(extra => extra.rows.length);
+  if (extraTables.length) {
+    pages.push(...measurementReport.pagesFromTables(extraTables, notesHeight).map(page => ({ ...page, showResultsTitle: false })));
+  } else if (end + 8 + notesHeight > 810) {
+    pages.push({ tables: [], end: 152.3 });
+  }
+  return pages;
+}
+
 function drawConfiguredResultsPage(doc, page) {
-  if (!page.tables.length) return;
+  if (!page.tables.length && !page.grid) return;
   if (page.showResultsTitle !== false) {
     sf(doc, true); doc.fontSize(11).fillColor('#000000');
     doc.text(VN.sec16, 36, 146.1);
     sf(doc, true, true);
     doc.text(VN.sec16En, 100.9, 146.1);
   }
+  if (page.grid) drawTearingGrid(doc, page.grid, 160.3);
   for (const table of page.tables) {
     let imageY = table.imageY;
     for (const line of table.images || []) {
@@ -2062,7 +2158,8 @@ async function main(opts) {
     // Pre-process and expand slash values in calibration points (matching generate_docx.js)
     const isTensile = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].some(name =>
       String(name || '').trim().toLowerCase() === 'tensile strength tester');
-    const reportProfile = measurementReport.profile(tpl?.REPORT_PROFILE)
+    const isTearing = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].some(measurementReport.isTearingTester);
+    const reportProfile = (isTearing ? measurementReport.tearingProfile : measurementReport.profile(tpl?.REPORT_PROFILE))
       || (isTensile ? require('./equipment_report_profiles.json')['Tensile Strength Tester'] : null);
     const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);
     if (reportProfile && cert.SPEC_RANGE) cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
@@ -2132,7 +2229,8 @@ async function main(opts) {
     var totalPages;
     const martindaleName = [tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME]
       .find(name => /^Martindale - [369]$/i.test(name || ''));
-    const measurementPages = martindaleTables ? measurementReport.martindalePages(martindaleTables, sec17EstH, martindaleName) : reportProfile ? measurementReport.pages(
+    const measurementPages = isTearing ? tearingResultsPages(pts, sec17EstH)
+      : martindaleTables ? measurementReport.martindalePages(martindaleTables, sec17EstH, martindaleName) : reportProfile ? measurementReport.pages(
       reportProfile, measurementReport.filterBySpecRange(reportProfile, pts, cert.SPEC_RANGE || tpl?.SPEC_RANGE), sec17EstH
     ) : null;
     const ovenPages = ovenData ? measurementReport.pagesFromTables([measurementReport.ovenTable(ovenData, pts)], 0) : null;
