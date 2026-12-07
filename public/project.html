@@ -1022,7 +1022,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=6"></script>
-    <script src="./measurement_report.js?v=20"></script>
+    <script src="./measurement_report.js?v=23"></script>
     <link rel="stylesheet" href="design.css">
 </head>
 <body>
@@ -1749,6 +1749,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 <th style="width:8%">Giá trị TB<br><span style="font-style:italic;font-weight:400;font-size:11px;opacity:.85;">Average</span></th>
                 <th style="width:10%">KĐBĐ ±<br><span style="font-style:italic;font-weight:400;font-size:11px;opacity:.85;">Uncertainty</span></th>
                 <th style="width:9%">Giá trị tham chiếu<br><span style="font-style:italic;font-weight:400;font-size:11px;opacity:.85;">Reference Value</span></th>
+                <th id="mullen-pressure-error-header" hidden>Sai số<br><i>Error</i></th>
                 <th style="width:10%">Dung sai<br><span style="font-style:italic;font-weight:400;font-size:11px;opacity:.85;">Tolerance</span></th>
                 <th style="width:10%">Phù hợp<br><span style="font-style:italic;font-weight:400;font-size:11px;opacity:.85;">Conformity</span></th>
                 <th style="width:15%">Thiết bị chuẩn<br><span style="font-style:italic;font-weight:400;font-size:11px;opacity:.85;">Ref. Equipment</span></th>
@@ -2667,6 +2668,7 @@ function calculateConformity(row, isFromAvgInput) {
         }
       }
     }
+    updateMullenPressureError(row);
   } catch(e) {}
 }
 
@@ -4111,6 +4113,13 @@ function selectEquipmentTemplate(key) {
       })
     : eq.formPoints;
   const martindale = martindaleEditorProfile(key, [], resultPoints);
+  if (measurementReport.isMullenTester(key) &&
+      renderMullenEditor(templateMeasurementPoints(resultPoints, true))) {
+    updateRowCount();
+    checkAndToggleOvenWorkspace();
+    checkAndToggleBalanceWorkspace();
+    return;
+  }
   const useTemplateReadings = eq.reportProfile?.tearing || eq.reportProfile?.tables.some(measurementReport.isTensileTable);
   renderMeasurementEditor(martindale || eq.reportProfile, eq.reportProfile ? templateMeasurementPoints(resultPoints, useTemplateReadings) : []);
   if (martindale) {
@@ -5423,9 +5432,48 @@ function formatParamNameHtml(rawName) {
 }
 
 // Render cell TD for group-header in Card 7 calibration table
+const mullenPressureFactors = { kPa: 1000, psi: 6894.757293168, bar: 100000, 'kgf/cm²': 98066.5, mmH2O: 9.80665, mbar: 100 };
+const mullenPressureSuffix = /\s*\((kPa|psi|bar|kgf\/cm²|mmH2O|mbar)\)\s*$/i;
+
+function mullenPressureUnit(paramName) {
+  const equipment = document.getElementById('f-inst-en')?.value || window._currentWorkingEquipment;
+  if (!measurementReport.isMullenTester(equipment) || !measurementReport.isMullenPressure(paramName)) return '';
+  const unit = mullenPressureSuffix.exec(paramName)?.[1];
+  return Object.keys(mullenPressureFactors).find(option => option.toLowerCase() === unit?.toLowerCase()) || 'psi';
+}
+
+function convertMullenPressureValue(value, factor) {
+  return value.replace(/^(\s*(?:±\s*)?)([+-]?\d+(?:[.,]\d+)?)(\s*)$/, (_, prefix, amount, suffix) => {
+    const result = Number((Number(amount.replace(',', '.')) * factor).toPrecision(10)).toString();
+    return prefix + (amount.includes(',') ? result.replace('.', ',') : result) + suffix;
+  });
+}
+
+function changeMullenPressureUnit(select) {
+  const row = select.closest('tr');
+  const name = row.querySelector('.group-param-name').value;
+  const oldUnit = mullenPressureUnit(name);
+  const unit = select.value;
+  if (!oldUnit || oldUnit === unit || !Object.hasOwn(mullenPressureFactors, unit)) return;
+  const tbody = row.parentElement;
+  const start = [...tbody.rows].indexOf(row);
+  const count = select.closest('td').rowSpan;
+  const data = captureTableData();
+  const factor = mullenPressureFactors[oldUnit] / mullenPressureFactors[unit];
+  const paramName = name.replace(mullenPressureSuffix, '') + ' (' + unit + ')';
+  for (const point of data.slice(start, start + count)) {
+    point.paramName = paramName;
+    for (const field of ['calPoint', 'v1', 'v2', 'v3', 'avg', 'refValue', 'uncertainty', 'tolerance']) {
+      point[field] = convertMullenPressureValue(point[field], factor);
+    }
+  }
+  renderTableFromData(data);
+}
+
 function renderGroupHeaderCell(paramName, rowspan) {
   const rsAttr = (rowspan && rowspan > 1) ? ` rowspan="${rowspan}"` : '';
   const formatted = formatParamNameHtml(paramName);
+  const pressureUnit = mullenPressureUnit(paramName);
   return `<td${rsAttr} class="group-header" style="vertical-align:middle;">` +
     `<div class="param-display" contenteditable="true"` +
     ` style="font-weight:700;font-size:12.5px;line-height:1.4;outline:none;padding:4px 6px;border-radius:6px;border:1px solid transparent;cursor:text;min-height:36px;white-space:pre-wrap;word-break:break-word;"` +
@@ -5434,6 +5482,9 @@ function renderGroupHeaderCell(paramName, rowspan) {
     ` oninput="handleParamDisplayInput(this)"` +
     ` onblur="handleParamDisplayBlur(this)">${formatted}</div>` +
     `<input type="hidden" class="group-param-name" value="${escHtml(paramName || '')}">` +
+    (pressureUnit ? `<label>Đơn vị áp suất <select aria-label="Đơn vị áp suất" onchange="changeMullenPressureUnit(this)">
+      ${Object.keys(mullenPressureFactors).map(unit => `<option${unit === pressureUnit ? ' selected' : ''}>${unit}</option>`).join('')}
+    </select></label>` : '') +
   `</td>`;
 }
 
@@ -5621,12 +5672,38 @@ function deleteCalRow(btn) {
 }
 
 function updateRowCount() {
+  const errorHeader = document.getElementById('mullen-pressure-error-header');
   if (!document.getElementById('measurement-results-editor').hidden) {
+    errorHeader.hidden = true;
     document.getElementById('result-row-count').textContent = document.querySelectorAll('#measurement-results-editor tr[data-measurement-row]').length;
     return;
   }
+  const showError = measurementReport.isMullenTester(txt('f-inst-en') || window._currentWorkingEquipment);
+  errorHeader.hidden = !showError;
+  const tbody = document.getElementById('calibration-table-body');
+  for (const reference of tbody.querySelectorAll('.ref-value')) {
+    const row = reference.closest('tr');
+    let cell = row.querySelector('.mullen-pressure-error');
+    if (showError && !cell) {
+      cell = document.createElement('td');
+      cell.className = 'mullen-pressure-error';
+      reference.closest('td').after(cell);
+    }
+    if (showError) updateMullenPressureError(row);
+    else cell?.remove();
+  }
   const n = document.getElementById('calibration-table-body').querySelectorAll('tr:not(.cal-empty-state)').length;
   document.getElementById('result-row-count').textContent = n;
+}
+
+function updateMullenPressureError(row) {
+  const cell = row.querySelector('.mullen-pressure-error');
+  if (!cell) return;
+  const param = row.querySelector('.group-param-name')?.value || row.dataset.parameterName;
+  cell.textContent = (measurementReport.isMullenPressure(param) || measurementReport.isMullenFoil(param)) ? measurementReport.pressureError({
+    found: row.querySelector('.avg-value')?.value || row.querySelector('.as-found-1')?.value,
+    refValue: row.querySelector('.ref-value')?.value || row.querySelector('.cal-point')?.value
+  }) : '';
 }
 
 /* ====== FLOATING DROPDOWN CHO ROW THIẾT BỊ CHUẨN ====== */
@@ -5948,6 +6025,80 @@ function parseDate(d) { if(!d) return ''; const p=d.split('-'); return p.length=
 
 let activeMeasurementProfile = null;
 
+function renderMullenEditor(points, openParam = '') {
+  const profile = measurementReport.mullenResultsProfile(['Mullen C Bursting Strength Tester'], points);
+  const tables = (profile?.tables || []).map(table => ({
+    ...table,
+    columns: table.columns.map(column => ['found', 'refValue', 'unc', 'tol'].includes(column.field)
+      ? { ...column, format: 'decimal-input' } : column)
+  }));
+  return renderMeasurementEditor({ tables, mullenInput: true, openParam }, points);
+}
+
+function mullenEditorToolbar() {
+  return `<div class="mullen-editor-toolbar">
+    <details>
+      <summary>+ Thêm đồng hồ</summary>
+      <div class="mullen-editor-add">
+        <label>Tên hoặc dải đo <input data-mullen-name placeholder="Ví dụ 100 psi"></label>
+        <button type="button" class="btn-add-row" data-mullen-group-action="add-gauge">Thêm</button>
+      </div>
+    </details>
+    <details>
+      <summary>+ Thêm mục kiểm tra</summary>
+      <div class="mullen-editor-add">
+        <label>Tên mục <input data-mullen-name placeholder="Ví dụ Kiểm tra màn kiếng"></label>
+        <button type="button" class="btn-add-row" data-mullen-group-action="add-section">Thêm</button>
+      </div>
+    </details>
+  </div>`;
+}
+
+function changeMullenGroups(button) {
+  const points = collectMeasurementResults();
+  const action = button.dataset.mullenGroupAction;
+  if (action === 'remove') {
+    const section = button.closest('[data-measurement-table]');
+    const first = [...document.querySelectorAll('#measurement-results-editor [data-measurement-row]')]
+      .indexOf(section.querySelector('[data-measurement-row]'));
+    if (first < 0) return;
+    points.splice(first, section.querySelectorAll('[data-measurement-row]').length);
+    renderMullenEditor(points);
+    updateRowCount();
+    return;
+  }
+  const input = button.closest('details').querySelector('[data-mullen-name]');
+  const name = input.value.trim();
+  if (!name) { input.focus(); return; }
+  let param;
+  const isGauge = action === 'add-gauge';
+  if (isGauge) {
+    const gauge = name.replace(/^(?:Đồng hồ|Pressure Gauge)\s+/i, '').replace(/[()]/g, '').trim();
+    if (!gauge) { input.focus(); return; }
+    const prefix = 'Áp suất (M) / Pressure Gauge ' + gauge + ' (S/N:';
+    if (points.some(point => point.param.toLowerCase().startsWith(prefix.toLowerCase()))) {
+      showToast('Đồng hồ này đã có trong bảng nhập.', 'warning');
+      return;
+    }
+    param = prefix + '....) (psi)';
+  } else {
+    const titles = points.map(point => /^16\.(\d+)\s+(.+)$/.exec(point.param)).filter(Boolean);
+    const title = name.replace(/^16\.\d+\.?\s*/, '').trim();
+    if (!title) { input.focus(); return; }
+    if (titles.some(match => match[2].toLowerCase() === title.toLowerCase())) {
+      showToast('Mục kiểm tra này đã có trong bảng nhập.', 'warning');
+      return;
+    }
+    const requested = Number(/^16\.(\d+)\s/.exec(name)?.[1]);
+    const next = requested >= 3 && !titles.some(match => Number(match[1]) === requested)
+      ? requested : 1 + Math.max(2, ...titles.map(match => Number(match[1])));
+    param = '16.' + next + ' ' + title;
+  }
+  points.push({ param, refEq: isGauge ? 'LAB-PRESSURE.01' : '' });
+  renderMullenEditor(points, param);
+  updateRowCount();
+}
+
 function renderMeasurementEditor(config, points = []) {
   activeMeasurementProfile = config;
   const editor = document.getElementById('measurement-results-editor');
@@ -5992,7 +6143,7 @@ function renderMeasurementEditor(config, points = []) {
       </select>
     </div>`).join('')}
   </div>` : '';
-  editor.innerHTML = sourceControls + tables.map((table, index) => {
+  editor.innerHTML = (config.mullenInput ? mullenEditorToolbar() : sourceControls) + tables.map((table, index) => {
     const groups = new Map();
     const tensile = measurementReport.isTensileTable(table);
     const rows = tensile ? tensileEditorRows(table) : table.rows.length ? table.rows : measurementReport.defaultRows(table);
@@ -6020,9 +6171,28 @@ function renderMeasurementEditor(config, points = []) {
     const sourceWidth = table.widths?.reduce((sum, width) => sum + width, 0);
     const colgroup = config.martindale ? `<colgroup>${table.weights.map(weight => `<col style="width:${weight}%">`).join('')}</colgroup>` : '';
     const headerHeight = table.heights ? ` style="height:${table.heights[0] / 20}pt"` : '';
-    return `<div data-measurement-table="${index}"${config.martindale ? ' class="martindale-results"' : ''}
+    const mullenGauge = config.mullenInput && measurementReport.isMullenPressure(table.heading);
+    const mullenPointTable = mullenGauge || config.mullenInput && (table.mullenFoil || table.mullenCustom);
+    const mullenUnit = mullenGauge ? mullenPressureSuffix.exec(table.heading)?.[1] || 'psi' : '';
+    const mullenSerial = mullenGauge ? /S\/N\s*:\s*([^)]*)/i.exec(table.heading)?.[1].trim() || '' : '';
+    const heading = mullenGauge ? table.heading.replace(/\s*\(S\/N:[^)]*\)/i, '').replace(mullenPressureSuffix, '')
+      : table.heading;
+    const tag = config.mullenInput ? 'details' : 'div';
+    const title = mullenGauge ? heading.replace(/^.*?\bPressure Gauge\s*/i, 'Đồng hồ ') : heading || 'Thông số khác';
+    const expanded = config.mullenInput && (config.openParam ? table.parameters.includes(config.openParam) : index === 0);
+    return `<${tag} data-measurement-table="${index}"${expanded ? ' open' : ''}${config.mullenInput ? ' class="mullen-editor-group"' : config.martindale ? ' class="martindale-results"' : ''}
       style="margin-bottom:16px;${sourceWidth ? `width:${sourceWidth / 20}pt;` : ''}">
-      ${table.heading ? `<h4>${printLabelHtml(table.heading)}</h4>` : ''}
+      ${config.mullenInput ? `<summary>${escHtml(title)} <span>${rows.length} dòng</span></summary>
+        <div class="mullen-editor-content">
+          <button type="button" class="btn btn-secondary btn-sm mullen-delete-group" data-mullen-group-action="remove">${mullenGauge ? 'Xóa đồng hồ' : 'Xóa mục'}</button>`
+        : heading ? `<h4>${printLabelHtml(heading)}</h4>` : ''}
+      ${mullenGauge ? `<div class="field-row">
+        ${select('mullen-unit', 'Đơn vị áp suất', Object.keys(mullenPressureFactors),
+          Object.keys(mullenPressureFactors).find(unit => unit.toLowerCase() === mullenUnit.toLowerCase()))}
+        <div class="field"><label for="mullen-serial-${index}">S/N đồng hồ</label>
+          <input id="mullen-serial-${index}" data-mullen-serial value="${escHtml(/[^.…\s]/.test(mullenSerial) ? mullenSerial : '')}">
+        </div>
+      </div>` : ''}
       ${choice ? select('choice', choice.label, choice.options, rows[0]?.[choice.field]) : ''}
       ${scale ? select('scale', scale.label, scale.options, scaleMax) : ''}
       ${annotations && !tensile ? `<div class="field-row">${annotations.labels.map((label, i) => `<div class="field">
@@ -6036,7 +6206,7 @@ function renderMeasurementEditor(config, points = []) {
       </div>` : ''}
       <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}${table.topLeft ? ' martindale-top-left' : ''}"><table>
         ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
-          ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}${tensile ? '<th scope="col">Thao tác</th>' : ''}</tr></thead>
+          ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}${tensile || mullenPointTable ? '<th scope="col">Thao tác</th>' : ''}</tr></thead>
         ${Array.from(groups.values(), group => `<tbody>${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
             if (isFabricInspection && column.field === 'conf') {
@@ -6080,11 +6250,11 @@ function renderMeasurementEditor(config, points = []) {
             }
             return `<td>${input(column, value)}</td>`;
           }).join('')}
-          ${tensile ? tensileActionCell(row, group.length) : ''}
+          ${tensile || mullenPointTable ? tensileActionCell(row, group.length, mullenPointTable) : ''}
         </tr>`).join('')}</tbody>`).join('')}
       </table></div>
       ${table.groupBy && table.addGroupLabel ? `<button type="button" class="btn-add-row" data-measurement-add>+ ${escHtml(table.addGroupLabel)}</button>` : ''}
-    </div>`;
+    ${config.mullenInput ? '</div>' : ''}</${tag}>`;
   }).join('');
 
   editor.oninput = event => {
@@ -6127,6 +6297,28 @@ function renderMeasurementEditor(config, points = []) {
   };
   editor.onchange = event => {
     const target = event.target;
+    if (target.matches('[data-measurement-mullen-unit]')) {
+      const section = target.closest('[data-measurement-table]');
+      const table = tables[Number(section.dataset.measurementTable)];
+      const previous = Object.keys(mullenPressureFactors).find(unit =>
+        unit.toLowerCase() === (mullenPressureSuffix.exec(table.heading)?.[1] || 'psi').toLowerCase());
+      const next = target.value;
+      if (!previous || previous === next || !Object.hasOwn(mullenPressureFactors, next)) return;
+      const factor = mullenPressureFactors[previous] / mullenPressureFactors[next];
+      let changedParam = '';
+      const points = [...editor.querySelectorAll('[data-measurement-table]')].flatMap((item, i) =>
+        [...item.querySelectorAll('[data-measurement-row]')].map(row => {
+          const point = readMeasurementRow(row, tables[i], item);
+          if (item !== section) return point;
+          for (const field of ['found', 'refValue', 'unc', 'tol']) point[field] = convertMullenPressureValue(point[field], factor);
+          changedParam = point.param.replace(mullenPressureSuffix, '') + ' (' + next + ')';
+          return { ...point, param: changedParam,
+            point: point.refValue, foundAvg: point.found };
+        }));
+      renderMullenEditor(points, changedParam);
+      updateRowCount();
+      return;
+    }
     if (catalog && target.matches('[data-measurement-source-count], [data-measurement-source]')) {
       let sources = [...editor.querySelectorAll('[data-measurement-source]')].map(input => input.value);
       if (target.hasAttribute('data-measurement-source-count')) {
@@ -6167,6 +6359,11 @@ function renderMeasurementEditor(config, points = []) {
     updateRowCount();
   };
   editor.onclick = event => {
+    const groupAction = event.target.closest('[data-mullen-group-action]');
+    if (groupAction && config.mullenInput) {
+      changeMullenGroups(groupAction);
+      return;
+    }
     const button = event.target.closest('[data-measurement-add], [data-measurement-remove], [data-tensile-action]');
     if (!button) return;
     const section = button.closest('[data-measurement-table]');
@@ -6178,6 +6375,7 @@ function renderMeasurementEditor(config, points = []) {
       if (action === 'remove-loadcell') group.remove();
       const allRows = collectMeasurementResults();
       const index = [...editor.querySelectorAll('[data-measurement-row]')].indexOf(row);
+      const openParam = allRows[index]?.param;
       if (action === 'remove-point' && index >= 0) allRows.splice(index, 1);
       if (action === 'add-loadcell') {
         const loadcells = allRows.filter(item => measurementReport.isPullForce(item.param));
@@ -6186,9 +6384,10 @@ function renderMeasurementEditor(config, points = []) {
       }
       if (action === 'add-point' && index >= 0) {
         const { param, point, refEq } = allRows[index];
-        allRows.splice(index + 1, 0, { param, point, refEq });
+        allRows.splice(index + 1, 0, { param, point: config.mullenInput ? '' : point, refEq });
       }
-      renderMeasurementEditor(config, allRows);
+      if (config.mullenInput) renderMullenEditor(allRows, openParam);
+      else renderMeasurementEditor(config, allRows);
     } else if (button.hasAttribute('data-measurement-remove')) {
       button.closest('tbody').remove();
       renderMeasurementEditor(config, collectMeasurementResults());
@@ -6241,8 +6440,8 @@ function tensileGroupControls(table, group, groups) {
   </div>`;
 }
 
-function tensileActionCell(row, groupSize) {
-  const label = measurementReport.isPullForce(row.param) ? 'dòng giá trị chuẩn' : 'điểm hiệu chuẩn';
+function tensileActionCell(row, groupSize, standardValue = false) {
+  const label = standardValue || measurementReport.isPullForce(row.param) ? 'dòng giá trị chuẩn' : 'điểm hiệu chuẩn';
   return `<td class="row-actions-cell">${rowActionButtons(
     'Thêm ' + label, 'data-tensile-action="add-point"', 'Xóa ' + label, 'data-tensile-action="remove-point"',
     { disableRemove: groupSize <= 1 })}</td>`;
@@ -6258,6 +6457,15 @@ function readMeasurementRow(row, table, section) {
   }
   if (table.unit) result.param = measurementReport.parameter(table, section.querySelector('[data-measurement-unit]').value.trim());
   if (table.pointFrom) result.point = result[table.pointFrom];
+  const gaugeSerial = section.querySelector('[data-mullen-serial]');
+  if (gaugeSerial) {
+    const serial = gaugeSerial.value.trim().replace(/[()]/g, '');
+    const serialLabel = '(S/N:' + (serial || '....') + ')';
+    result.param = /\(S\/N\s*:[^)]*\)/i.test(result.param)
+      ? result.param.replace(/\(S\/N\s*:[^)]*\)/i, () => serialLabel)
+      : result.param.replace(mullenPressureSuffix, unit => ' ' + serialLabel + unit);
+  }
+  if (gaugeSerial || table.mullenFoil) result.point = result.refValue;
   if (table.parameterStandards?.[result.param]) result.refEq = table.parameterStandards[result.param];
   if (measurementReport.isTensileTable(table) && measurementReport.isPullForce(result.param)) {
     const group = row.closest('tbody');
@@ -6900,8 +7108,9 @@ function buildPrintTemplateHtml() {
   // 2. Run pagination simulation
   const oven = currentOvenRawData();
   const martindaleTables = measurementReport.martindaleTables([window._currentWorkingEquipment, instVi, instEn], allRes);
-  const measurementPages = martindaleTables ? measurementReport.pagesFromTables(martindaleTables, sec17EstH) : activeMeasurementProfile
-    ? measurementReport.pages(activeMeasurementProfile, allRes, sec17EstH)
+  const printProfile = measurementReport.mullenResultsProfile([instEn, window._currentWorkingEquipment], allRes) || activeMeasurementProfile;
+  const measurementPages = martindaleTables ? measurementReport.pagesFromTables(martindaleTables, sec17EstH) : printProfile
+    ? measurementReport.pages(printProfile, allRes, sec17EstH)
     : oven ? measurementReport.pagesFromTables([measurementReport.ovenTable(oven, allRes)], 0) : null;
   if (oven && !activeMeasurementProfile) {
     for (let index = 0; index < oven.tables.length;) {
@@ -7904,7 +8113,10 @@ function populateCalibrationForm(result) {
         ).flatMap(table => table.rows);
     }
     const martindale = martindaleEditorProfile(resolvedName || c.INSTRUMENT_NAME_EN || c.INSTRUMENT_NAME, rangePoints, eq?.formPoints);
-    if (renderMeasurementEditor(martindale || eq?.reportProfile, rangePoints)) {
+    const isMullen = [resolvedName, c.INSTRUMENT_NAME_EN].some(measurementReport.isMullenTester);
+    const mullenEditor = isMullen && renderMullenEditor(Array.isArray(result.points)
+      ? rangePoints : templateMeasurementPoints(eq?.formPoints || [], true));
+    if (mullenEditor || renderMeasurementEditor(martindale || eq?.reportProfile, rangePoints)) {
         updateRowCount();
     } else if (result.points && result.points.length > 0) {
         fillCalibrationTableRows(isJis ? measurementReport.withJisHammer?.(savedPoints) ?? savedPoints : savedPoints);
@@ -8635,7 +8847,8 @@ function getCalibrationPayload({ forExport = false } = {}) {
   return {
     cert_no:        certNo,
     equipmentName:  currentWorkingEq,
-    resultsLayout:  activeMeasurementProfile?.tearing ? 'tearing-template-v1' : undefined,
+    resultsLayout:  activeMeasurementProfile?.tearing ? 'tearing-template-v1'
+      : measurementReport.isMullenTester(currentWorkingEq) ? 'mullen-results-template-v2' : undefined,
     instrumentName:    txt('f-inst-vi'),
     instrumentNameEn:  txt('f-inst-en'),
     manufacturer:      txt('f-mfr'),

@@ -8,6 +8,7 @@ const { Writable } = require('stream');
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
 const { createTearingTable, tearingGrid } = require('./tearing_results');
+const { createMullenResults } = require('./mullen_results');
 const { signatureWidths, signatureClearance, signatureTopGap } = require('./signature_layout');
 const { displayStandardDueDate, excelStandardFields, resolveStoredStandards } = require('./public/standard_report_fields');
 
@@ -1045,8 +1046,42 @@ function tearingResultsPages(points, notesHeight) {
   return pages;
 }
 
+function mullenResultsPages(profile, points, notesHeight) {
+  const { results, extraTables } = createMullenResults(profile, points);
+  if (!results.length) return measurementReport.pagesFromTables(extraTables, notesHeight);
+  const pages = [{ tables: [], mullenGrids: [], end: 160.3 }];
+  const nextPage = () => pages.push({ tables: [], mullenGrids: [], end: 160.3, showResultsTitle: false });
+  for (const { heading, table } of results) {
+    const grid = tearingGrid(table);
+    const [header, ...body] = grid.rows;
+    let index = 0;
+    while (index < body.length) {
+      const page = pages.at(-1);
+      const y = page.end + (page.mullenGrids.length ? 10 : 0);
+      let end = y + 16 + header.height;
+      let next = index;
+      while (next < body.length && end + body[next].height <= 790) end += body[next++].height;
+      if (next < body.length && next > index && body[next - 1].cells.length === 1) end -= body[--next].height;
+      if (next === index) {
+        nextPage();
+        continue;
+      }
+      page.mullenGrids.push({ heading, y, grid: { ...grid, rows: [header, ...body.slice(index, next)] } });
+      page.end = end;
+      index = next;
+      if (index < body.length) nextPage();
+    }
+  }
+  if (extraTables.length) {
+    pages.push(...measurementReport.pagesFromTables(extraTables, notesHeight).map(page => ({ ...page, showResultsTitle: false })));
+  } else if (pages.at(-1).end + 8 + notesHeight > 810) {
+    pages.push({ tables: [], end: 152.3 });
+  }
+  return pages;
+}
+
 function drawConfiguredResultsPage(doc, page) {
-  if (!page.tables.length && !page.grid) return;
+  if (!page.tables.length && !page.grid && !page.mullenGrids?.length) return;
   if (page.showResultsTitle !== false) {
     sf(doc, true); doc.fontSize(11).fillColor('#000000');
     doc.text(VN.sec16, 36, 146.1);
@@ -1054,6 +1089,11 @@ function drawConfiguredResultsPage(doc, page) {
     doc.text(VN.sec16En, 100.9, 146.1);
   }
   if (page.grid) drawTearingGrid(doc, page.grid, 160.3);
+  for (const { heading, grid, y } of page.mullenGrids || []) {
+    doc.fontSize(10).fillColor('#000000');
+    drawLabelRuns(doc, measurementReport.labelRuns(heading), 28.7, y, 545.6, true);
+    drawTearingGrid(doc, grid, y + 16);
+  }
   for (const table of page.tables) {
     let imageY = table.imageY;
     for (const line of table.images || []) {
@@ -2159,7 +2199,9 @@ async function main(opts) {
     const isTensile = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].some(name =>
       String(name || '').trim().toLowerCase() === 'tensile strength tester');
     const isTearing = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].some(measurementReport.isTearingTester);
-    const reportProfile = (isTearing ? measurementReport.tearingProfile : measurementReport.profile(tpl?.REPORT_PROFILE))
+    const mullenProfile = measurementReport.mullenResultsProfile([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN], pts);
+    const reportProfile = mullenProfile
+      || (isTearing ? measurementReport.tearingProfile : measurementReport.profile(tpl?.REPORT_PROFILE))
       || (isTensile ? require('./equipment_report_profiles.json')['Tensile Strength Tester'] : null);
     const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);
     if (reportProfile && cert.SPEC_RANGE) cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
@@ -2230,6 +2272,7 @@ async function main(opts) {
     const martindaleName = [tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME]
       .find(name => /^Martindale - [369]$/i.test(name || ''));
     const measurementPages = isTearing ? tearingResultsPages(pts, sec17EstH)
+      : mullenProfile ? mullenResultsPages(mullenProfile, pts, sec17EstH)
       : martindaleTables ? measurementReport.martindalePages(martindaleTables, sec17EstH, martindaleName) : reportProfile ? measurementReport.pages(
       reportProfile, measurementReport.filterBySpecRange(reportProfile, pts, cert.SPEC_RANGE || tpl?.SPEC_RANGE), sec17EstH
     ) : null;

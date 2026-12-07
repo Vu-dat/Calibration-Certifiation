@@ -9,6 +9,7 @@
         "includeFiles": [
           "fonts/**",
           "templates/tearing-results.xml",
+          "templates/mullen-results.xml",
           "public/img/**",
           "public/data/balance_matrix.json",
           "public/data/standard_equipment_tbc.json"

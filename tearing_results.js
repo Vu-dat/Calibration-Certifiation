@@ -17,6 +17,10 @@ function createTearingTable(points) {
             if (field === 'conf') rowIndex++;
             return value;
         });
+    return { table: importResultsTable(tableXml), tables };
+}
+
+function importResultsTable(tableXml) {
     // The importer drops whitespace-only runs, including the spaces around (C) and units.
     const spaceMarker = '\uE000';
     const protectedXml = tableXml.replace(/(<w:t(?:\s[^>]*)?>)( +)(<\/w:t>)/g,
@@ -31,7 +35,7 @@ function createTearingTable(points) {
         });
     };
     restoreSpaces(table);
-    return { table, tables };
+    return table;
 }
 
 const child = (node, name) => node?.root.find(item => item.rootKey === 'w:' + name);
@@ -77,4 +81,4 @@ function tearingGrid(table) {
     return { widths, rows };
 }
 
-module.exports = { createTearingTable, tearingGrid };
+module.exports = { createTearingTable, importResultsTable, tearingGrid };

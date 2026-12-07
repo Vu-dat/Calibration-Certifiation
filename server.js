@@ -1988,11 +1988,12 @@ app.post('/api/calibration/export-docx', async (req, res) => {
     const cert_no = data.cert_no || data.certNo;
     const preview = req.query.preview === '1';
     const eqName = data.equipmentName || data.equipment_name || '';
-    const tearingPreview = preview && [eqName, data.instrumentNameEn, data.instrument_name_en]
-        .some(require('./public/measurement_report').isTearingTester);
+    const { isTearingTester, isMullenTester } = require('./public/measurement_report');
+    const templatePreview = preview && [eqName, data.instrumentNameEn, data.instrument_name_en]
+        .some(name => isTearingTester(name) || isMullenTester(name));
 
     if (!cert_no) return res.status(400).json({ success: false, message: "Thiếu số chứng nhận cert_no!" });
-    if (preview && process.platform !== 'win32' && !tearingPreview) {
+    if (preview && process.platform !== 'win32' && !templatePreview) {
         return res.status(503).json({ error: 'Xem trước Word trong trang cần máy chủ Windows có Microsoft Word.' });
     }
 
@@ -2022,10 +2023,10 @@ app.post('/api/calibration/export-docx', async (req, res) => {
                 try {
                     pdf = await renderWordPreview(docxBuffer);
                 } catch (error) {
-                    if (!tearingPreview) throw error;
+                    if (!templatePreview) throw error;
                 }
             }
-            if (!pdf && tearingPreview) {
+            if (!pdf && templatePreview) {
                 pdf = await getGeneratePDF()({
                     certNo: compositeCertNo, downloadUrl, equipmentName: eqName,
                     accreditedMethods: data.accreditedMethods || [], data, saveToFile: false

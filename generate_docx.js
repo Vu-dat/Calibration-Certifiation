@@ -14,6 +14,7 @@ const PDFDocument = require('pdfkit');
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
 const { createTearingTable } = require('./tearing_results');
+const { createMullenResults } = require('./mullen_results');
 const { signatureWidths, signatureClearance } = require('./signature_layout');
 const { displayStandardDueDate, excelStandardFields, resolveStoredStandards } = require('./public/standard_report_fields');
 
@@ -1356,7 +1357,9 @@ async function main(opts) {
         const balanceData = parseBalanceRaw(cert, opts && opts.data);
         const isTensile = [...names, tpl?.NAME].some(name =>
             String(name || '').trim().toLowerCase() === 'tensile strength tester');
-        const reportProfile = measurementReport.profile(tpl?.REPORT_PROFILE)
+        const mullenProfile = measurementReport.mullenResultsProfile([...names, tpl?.NAME], points);
+        const reportProfile = mullenProfile
+            || measurementReport.profile(tpl?.REPORT_PROFILE)
             || (isTensile ? require('./equipment_report_profiles.json')['Tensile Strength Tester'] : null);
         const ovenData = parseOvenRaw(cert, opts && opts.data);
         if (ovenData && !reportProfile && !balanceData) {
@@ -1888,6 +1891,12 @@ async function main(opts) {
             });
         } else if ([...names, tpl?.NAME].some(measurementReport.isTearingTester)) {
             children.push(...createTearingResults(points));
+        } else if (mullenProfile) {
+            const { results, extraTables } = createMullenResults(mullenProfile, points);
+            for (const { heading, table } of results) {
+                children.push(para(measurementReport.labelRuns(heading), { fontSize: 10, bold: true, keepNext: true }), table);
+            }
+            children.push(...createResultTables(extraTables, true));
         } else if (reportProfile) {
             children.push(...createResultTables(measurementReport.tables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range)), true));
         } else if (balanceData) {

@@ -399,6 +399,73 @@ const measurementReport = (() => {
     })
   };
   const isTearingTester = name => /^tearing (?:strength )?tester$/i.test(String(name || '').trim());
+  const isMullenTester = name => /^Mullen C Bursting Strength Tester$/i.test(String(name || '').trim());
+  const mullenSectionNumber = param => Number(/^16\.(\d+)\s+/.exec(param)?.[1]) || 0;
+  const isMullenPressure = param => mullenSectionNumber(param) < 3 && /\bPressure Gauge\b/i.test(param || '');
+  const isMullenFoil = param => mullenSectionNumber(param) < 3 && /màn nhôm|al{1,2}uminum foil check/i.test(param || '');
+  const mullenPressureSuffix = /\s*\((kPa|psi|bar|kgf\/cm²|mmH2O|mbar)\)\s*$/i;
+  const pressureError = row => difference(row, -1);
+
+  function mullenResultsProfile(names, points) {
+    if (!names.some(isMullenTester)) return null;
+    const parameters = [...new Set(points.map(point => read(point).param).filter(Boolean))];
+    const pressure = parameters.filter(isMullenPressure);
+    if (!parameters.length) return null;
+    const observed = { field: 'found', label: ['Giá trị hiển thị', 'Indication Value'], width: 2077 };
+    const uncertainty = { field: 'unc', label: ['Độ KĐBĐ', 'Uncertainty'], width: 1387 };
+    const tolerance = { field: 'tol', label: ['Dung sai', 'Tolerance'], width: 1387 };
+    const conclusion = { field: 'conf', label: ['Kết luận', 'Conclusion'], width: 1494 };
+    const tables = pressure.map(param => {
+      const unit = mullenPressureSuffix.exec(param)?.[1] || 'psi';
+      return {
+        heading: param, parameters: [param], averageLegacyReadings: true, legacyReference: 'point',
+        columns: [
+          { field: 'refValue', label: ['Giá trị chuẩn', 'Standard Value'], width: 1887 },
+          observed,
+          { formula: 'indicationMinusReference', label: ['Sai số', 'Error'], width: 1367 },
+          uncertainty, tolerance, conclusion
+        ].map(column => column.field === 'conf' ? column : { ...column, unit })
+      };
+    });
+    const foil = parameters.filter(isMullenFoil);
+    if (foil.length) tables.push({
+      parameters: foil, mullenFoil: true, averageLegacyReadings: true, legacyReference: 'point',
+      heading: '16.2 Kiểm tra màn nhôm / Alluminum foil check (*):',
+      columns: [
+        { field: 'refValue', label: ['Giá trị chuẩn', 'Standard Value'], width: 1887 },
+        observed,
+        { formula: 'indicationMinusReference', label: ['Sai số', 'Error'], width: 1367 },
+        tolerance, conclusion
+      ].map(column => column.field === 'conf' ? column : { ...column, unit: 'Psi' })
+    });
+    const sections = parameters.filter(param => mullenSectionNumber(param) >= 3)
+      .sort((a, b) => mullenSectionNumber(a) - mullenSectionNumber(b));
+    for (const param of sections) {
+      tables.push({
+        parameters: [param], heading: param, mullenCustom: true, averageLegacyReadings: true,
+        columns: [
+          { field: 'point', label: ['Thông số / Điểm đo', 'Parameter / Point'], width: 22 },
+          { field: 'refValue', label: ['Giá trị chuẩn', 'Standard Value'], width: 13 },
+          { ...observed, width: 15 },
+          { formula: 'indicationMinusReference', label: ['Sai số', 'Error'], width: 12 },
+          { ...uncertainty, width: 13 }, { ...tolerance, width: 13 }, { ...conclusion, width: 12 }
+        ]
+      });
+    }
+    const other = parameters.filter(param => !isMullenPressure(param) && !isMullenFoil(param) && !sections.includes(param));
+    if (other.length) tables.push({
+      parameters: other, averageLegacyReadings: true, groupBy: 'param',
+      columns: [
+        { field: 'param', label: ['Thông số', 'Parameter'], width: 26 },
+        { field: 'point', label: ['Điểm HC', 'Cal. Point'], width: 10 },
+        { ...observed, label: ['Giá trị đo được', 'As Found Value'], width: 14 },
+        { ...uncertainty, width: 12 },
+        { field: 'refValue', label: ['Giá trị tham chiếu', 'Reference Value'], width: 14 },
+        { ...tolerance, width: 12 }, { ...conclusion, width: 12 }
+      ]
+    });
+    return { tables };
+  }
 
   const forceUnits = ['N', 'kg', 'lb'];
   const isTensileTable = table => table.annotations?.parameter === pullForce + ' (N)';
@@ -745,7 +812,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;
