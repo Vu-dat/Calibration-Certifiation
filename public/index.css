@@ -2499,6 +2499,29 @@ textarea {
   align-items: end;
 }
 
+.chamber-table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.chamber-input-table {
+  width: 100%;
+  min-width: 900px;
+  table-layout: fixed;
+}
+
+.chamber-input-table td {
+  vertical-align: middle;
+}
+
+.chamber-input-table input {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+
 .mullen-editor-add label {
   display: grid;
   gap: 4px;

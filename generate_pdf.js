@@ -7,6 +7,8 @@ const { Writable } = require('stream');
 
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
+const chamberReport = require('./public/chamber_report');
+const { equipmentReportProfileDefault } = require('./equipment_report_profile_defaults');
 const { createTearingTable, tearingGrid } = require('./tearing_results');
 const { createMullenResults } = require('./mullen_results');
 const { signatureWidths, signatureClearance, signatureTopGap } = require('./signature_layout');
@@ -1084,9 +1086,10 @@ function drawConfiguredResultsPage(doc, page) {
   if (!page.tables.length && !page.grid && !page.mullenGrids?.length) return;
   if (page.showResultsTitle !== false) {
     sf(doc, true); doc.fontSize(11).fillColor('#000000');
-    doc.text(VN.sec16, 36, 146.1);
+    const titleY = page.resultsTitleY ?? 146.1;
+    doc.text(VN.sec16, 36, titleY);
     sf(doc, true, true);
-    doc.text(VN.sec16En, 100.9, 146.1);
+    doc.text(VN.sec16En, 100.9, titleY);
   }
   if (page.grid) drawTearingGrid(doc, page.grid, 160.3);
   for (const { heading, grid, y } of page.mullenGrids || []) {
@@ -1108,29 +1111,42 @@ function drawConfiguredResultsPage(doc, page) {
     if (table.heading) {
       let headingY = table.headingY + 2;
       for (const [index, line] of table.heading.split('\n').entries()) {
-        doc.fontSize(9).fillColor('#000000');
-        drawLabelRuns(doc, measurementReport.labelRuns(line), 28.7, headingY, 545.6, true);
+        doc.fontSize(table.headingFontSize ?? 9).fillColor('#000000');
+        drawLabelRuns(doc, measurementReport.labelRuns(line), table.headerFill ? 36 : 28.7, headingY, 545.6, true);
         headingY = doc.y + (table.headingGaps?.[index] ?? 0);
       }
     }
     const { headerHeight, rowHeight } = table;
     const tableWidth = table.widths ? table.widths.reduce((sum, width) => sum + width, 0) / 20 : 545.6;
     const lineHeight = headerHeight / 3;
-    const fontSize = table.widths ? 10 : 9;
+    const fontSize = table.fontSize ?? (table.widths ? 10 : 9);
     let x = 28.7;
     table.headers.forEach(([vi, en, unit], col) => {
       const width = table.weights[col] * tableWidth / 100;
       const y = table.headerY;
       doc.lineWidth(0.4).strokeColor('#000000');
       if (headerHeight) {
-        doc.rect(x, y, width, headerHeight).stroke();
         const lines = unit ? [vi, en, unit] : [vi, en];
-        const offset = (headerHeight - lines.length * lineHeight) / 2;
-        lines.forEach((label, index) => {
-          sf(doc, table.widths ? true : index === 0, index === 1 || !!table.widths && index === 2);
-          doc.fontSize(fontSize);
-          drawCell(doc, label, x + 3, y + offset + index * lineHeight, width - 6, lineHeight);
-        });
+        if (table.headerFill) {
+          doc.rect(x, y, width, headerHeight).fillAndStroke('#' + table.headerFill, '#000000');
+          doc.fillColor('#000000').fontSize(fontSize);
+          const linesWithStyle = lines.flatMap((label, index) => {
+            sf(doc, true, index === 1);
+            return wrapLines(doc, label, width - 8).map(text => ({ text, italic: index === 1 }));
+          });
+          for (const [index, { text, italic }] of linesWithStyle.entries()) {
+            sf(doc, true, italic);
+            drawCell(doc, text, x + 3, y + 11.8 * index, width - 6, 11.8);
+          }
+        } else {
+          doc.rect(x, y, width, headerHeight).stroke();
+          const offset = (headerHeight - lines.length * lineHeight) / 2;
+          lines.forEach((label, index) => {
+            sf(doc, table.widths ? true : index === 0, index === 1 || !!table.widths && index === 2);
+            doc.fontSize(fontSize);
+            drawCell(doc, label, x + 3, y + offset + index * lineHeight, width - 6, lineHeight);
+          });
+        }
       }
       sf(doc, false);
       doc.fontSize(col === table.pointColumn ? 10 : fontSize);
@@ -1761,7 +1777,7 @@ function drawBalanceTables(doc, balance, pageContext) {
 
 // Section 17 + legal text. Reference: all 8pt, x=20.0, EXACT line spacing 10.55pt
 // Reference line positions: startY=483.4, each line at startY + n*10.55
-function drawSection17(doc, startY, cNo, pts) {
+function drawSection17(doc, startY, cNo, pts, includeNotes = true) {
   var x = 28.7, w = 545.6;
   var lh = 10.5;
   var fs = 8;
@@ -1786,10 +1802,12 @@ function drawSection17(doc, startY, cNo, pts) {
   }
  
   // Notes block
-  sf(doc, false); doc.fontSize(fs).fillColor('#000000');
-  doc.text(VN.note, x, curY, {lineGap: 0}); curY += lh;
-  doc.text(VN.note1, x, curY, {lineGap: 0}); curY += lh;
-  doc.text(VN.note2, x, curY, {lineGap: 0}); curY += lh;
+  if (includeNotes) {
+    sf(doc, false); doc.fontSize(fs).fillColor('#000000');
+    doc.text(VN.note, x, curY, {lineGap: 0}); curY += lh;
+    doc.text(VN.note1, x, curY, {lineGap: 0}); curY += lh;
+    doc.text(VN.note2, x, curY, {lineGap: 0}); curY += lh;
+  }
  
   drawMixed(VN.sec17, VN.sec17En);
   drawMixed(VN.uncertTitle, VN.uncertTitleEn);
@@ -2196,13 +2214,11 @@ async function main(opts) {
     // No re-sorting by template — the user's arrangement is preserved.
 
     // Pre-process and expand slash values in calibration points (matching generate_docx.js)
-    const isTensile = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].some(name =>
-      String(name || '').trim().toLowerCase() === 'tensile strength tester');
     const isTearing = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].some(measurementReport.isTearingTester);
     const mullenProfile = measurementReport.mullenResultsProfile([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN], pts);
     const reportProfile = mullenProfile
       || (isTearing ? measurementReport.tearingProfile : measurementReport.profile(tpl?.REPORT_PROFILE))
-      || (isTensile ? require('./equipment_report_profiles.json')['Tensile Strength Tester'] : null);
+      || equipmentReportProfileDefault(eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN);
     const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);
     if (reportProfile && cert.SPEC_RANGE) cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
     var expandedPoints = [];
@@ -2271,7 +2287,9 @@ async function main(opts) {
     var totalPages;
     const martindaleName = [tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME]
       .find(name => /^Martindale - [369]$/i.test(name || ''));
-    const measurementPages = isTearing ? tearingResultsPages(pts, sec17EstH)
+    const measurementPages = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID].some(chamberReport.matches)
+      ? chamberReport.pages(pts, measurementReport.pagesFromTables)
+      : isTearing ? tearingResultsPages(pts, sec17EstH)
       : mullenProfile ? mullenResultsPages(mullenProfile, pts, sec17EstH)
       : martindaleTables ? measurementReport.martindalePages(martindaleTables, sec17EstH, martindaleName) : reportProfile ? measurementReport.pages(
       reportProfile, measurementReport.filterBySpecRange(reportProfile, pts, cert.SPEC_RANGE || tpl?.SPEC_RANGE), sec17EstH
@@ -2337,7 +2355,26 @@ async function main(opts) {
         doc.addPage();
         drawH(doc, logo, cNo, pd(cert.CAL_DATE), qr);
         drawConfiguredResultsPage(doc, page);
-        if (index === measurementPages.length - 1) drawSection17(doc, page.end + 8, cNo, pts);
+        if (page.diagram) {
+          const { file, width, height, vi, en } = page.diagram;
+          doc.image(path.join(BD, 'public', 'img', file), (doc.page.width - width) / 2, 156, { width, height });
+          sf(doc, false);
+          // Render subscript digits using the embedded font's ordinary digit glyphs.
+          const captionRuns = vi.split(/([₀-₉])/).filter(Boolean).map(part => {
+            const subscript = /^[₀-₉]$/.test(part);
+            const text = subscript ? String(part.charCodeAt(0) - '₀'.charCodeAt(0)) : part;
+            const size = subscript ? 7 : 10;
+            return { text, size, y: subscript ? 334 : 330, width: doc.fontSize(size).widthOfString(text) };
+          });
+          let captionX = (doc.page.width - captionRuns.reduce((sum, run) => sum + run.width, 0)) / 2;
+          for (const run of captionRuns) {
+            doc.fontSize(run.size).text(run.text, captionX, run.y, { lineBreak: false });
+            captionX += run.width;
+          }
+          sf(doc, false, true);
+          doc.fontSize(10).text(en, 36, 348, { align: 'center', width: doc.page.width - 72 });
+        }
+        if (index === measurementPages.length - 1) drawSection17(doc, page.end + 8, cNo, pts, !page.diagram);
         drawFooter(doc, index + firstResultsPage, totalPages);
       });
     } else {

@@ -24,7 +24,7 @@
     <link rel="dns-prefetch" href="https://fonts.googleapis.com">
     <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="index.css">
+    <link rel="stylesheet" href="index.css?v=chamber-2">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <title>Quản lý Dự Án – LabMaster Pro</title>
     <style>
@@ -1022,7 +1022,8 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=6"></script>
-    <script src="./measurement_report.js?v=23"></script>
+    <script src="./measurement_report.js?v=25"></script>
+    <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
 <body>
@@ -4113,6 +4114,13 @@ function selectEquipmentTemplate(key) {
       })
     : eq.formPoints;
   const martindale = martindaleEditorProfile(key, [], resultPoints);
+  if ([key, eq.equipmentId].some(chamberReport.matches)) {
+    renderChamberEditor(chamberReport.sections(chamberReport.groups(templateMeasurementPoints(resultPoints, true), true)));
+    updateRowCount();
+    checkAndToggleOvenWorkspace();
+    checkAndToggleBalanceWorkspace();
+    return;
+  }
   if (measurementReport.isMullenTester(key) &&
       renderMullenEditor(templateMeasurementPoints(resultPoints, true))) {
     updateRowCount();
@@ -5675,7 +5683,9 @@ function updateRowCount() {
   const errorHeader = document.getElementById('mullen-pressure-error-header');
   if (!document.getElementById('measurement-results-editor').hidden) {
     errorHeader.hidden = true;
-    document.getElementById('result-row-count').textContent = document.querySelectorAll('#measurement-results-editor tr[data-measurement-row]').length;
+    document.getElementById('result-row-count').textContent = document.querySelectorAll(
+      '#measurement-results-editor tr[data-measurement-row], #measurement-results-editor tr[data-chamber-row]'
+    ).length;
     return;
   }
   const showError = measurementReport.isMullenTester(txt('f-inst-en') || window._currentWorkingEquipment);
@@ -6025,6 +6035,108 @@ function parseDate(d) { if(!d) return ''; const p=d.split('-'); return p.length=
 
 let activeMeasurementProfile = null;
 
+function renderChamberEditor(sections, openIndex = sections.length - 1) {
+  const editor = document.getElementById('measurement-results-editor');
+  activeMeasurementProfile = { chamber: true };
+  editor.hidden = false;
+  document.getElementById('generic-results-editor').hidden = true;
+  editor.oninput = null;
+  editor.onchange = null;
+  const input = (field, label, value, summary) =>
+    `<input class="lab-input-cell" aria-label="${escHtml(label)}" data-chamber-field="${field}"
+      ${summary ? 'data-chamber-summary' : ''} value="${escHtml(value ?? '')}"
+      ${field === 'conclusion' ? '' : 'inputmode="decimal"'}>`;
+
+  editor.innerHTML = `<div class="mullen-editor-toolbar">
+    <details data-chamber-add>
+      <summary>+ Thêm bảng</summary>
+      <div class="mullen-editor-add">
+        <label>Tên bảng <input data-chamber-name-vi required></label>
+        <label>Tên tiếng Anh <input data-chamber-name-en required></label>
+        <label>Đơn vị <select data-chamber-kind>
+          <option value="temperature">°C</option>
+          <option value="humidity">%RH</option>
+        </select></label>
+        <button type="button" class="btn-add-row" data-chamber-action="add">Thêm bảng ${chamberReport.tableNumber(sections.length)}</button>
+      </div>
+    </details>
+  </div>` + sections.map((section, index) => {
+    const headers = chamberReport.headers(section.kind);
+    return `<details class="mullen-editor-group" data-chamber-section data-kind="${section.kind}"
+      data-id="${escHtml(section.id)}" data-vi="${escHtml(section.vi)}" data-en="${escHtml(section.en)}"
+      ${index <= openIndex ? 'open' : ''}>
+      <summary>${chamberReport.tableNumber(index)} ${escHtml(section.vi)} <i>${escHtml(section.en)}</i></summary>
+      <div class="mullen-editor-content">
+        <div class="chamber-table-actions">
+          <button type="button" class="btn-add-row" data-chamber-action="add-setting">+ Thêm điểm đặt</button>
+          <button type="button" class="btn btn-secondary btn-sm mullen-delete-group" data-chamber-action="remove">Xóa bảng</button>
+        </div>
+        <div class="cal-table-wrapper"><table class="chamber-input-table">
+          <thead><tr>${headers.map(([vi, en, unit]) => `<th scope="col">${escHtml(vi)}
+            <br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
+          ${section.groups.map(group => `<tbody data-chamber-group>${group.rows.map((row, rowIndex) =>
+            `<tr data-chamber-row data-ref-eq="${escHtml(row.refEq || '')}">
+              ${chamberReport.fields.map((field, column) => {
+                const shared = field !== 'position' && field !== 'reference';
+                if (shared && rowIndex) return '';
+                return `<td${shared ? ` rowspan="${group.rows.length}"` : ''}>${input(
+                  field, headers[column][0], shared ? group[field] : row[field], shared
+                )}</td>`;
+              }).join('')}
+            </tr>`).join('')}</tbody>`).join('')}
+        </table></div>
+      </div></details>`;
+  }).join('');
+
+  editor.onclick = event => {
+    const button = event.target.closest('[data-chamber-action]');
+    if (!button) return;
+    const tables = collectChamberSections();
+    const action = button.dataset.chamberAction;
+    const sectionElements = [...editor.querySelectorAll('[data-chamber-section]')];
+    const index = sectionElements.indexOf(button.closest('[data-chamber-section]'));
+    if (action === 'add') {
+      const panel = button.closest('[data-chamber-add]');
+      const names = [panel.querySelector('[data-chamber-name-vi]'), panel.querySelector('[data-chamber-name-en]')];
+      const missing = names.find(field => !field.value.trim());
+      if (missing) {
+        showToast('Vui lòng nhập tên bảng và tên tiếng Anh.', 'warning');
+        missing.focus();
+        return;
+      }
+      const kind = panel.querySelector('[data-chamber-kind]').value;
+      const [vi, en] = names.map(field => field.value.trim());
+      const id = String(Math.max(0, ...tables.map(table => Number(table.id) || 0)) + 1);
+      tables.push({ id, kind, vi, en, groups: [chamberReport.newTable(kind)] });
+      renderChamberEditor(tables, tables.length - 1);
+      const added = editor.querySelector('[data-chamber-section]:last-child');
+      added?.querySelector('[data-chamber-field="setting"]')?.focus();
+    } else if (index >= 0 && action === 'remove') {
+      tables.splice(index, 1);
+      renderChamberEditor(tables, Math.min(index, tables.length - 1));
+    } else if (index >= 0 && action === 'add-setting') {
+      tables[index].groups.push(chamberReport.newTable(tables[index].kind));
+      renderChamberEditor(tables, index);
+      editor.querySelectorAll('[data-chamber-section]')[index]
+        ?.querySelector('tbody:last-child [data-chamber-field="setting"]')?.focus();
+    }
+    updateRowCount();
+  };
+}
+
+function collectChamberSections() {
+  const read = inputs => Object.fromEntries([...inputs].map(input => [input.dataset.chamberField, input.value.trim()]));
+  return [...document.querySelectorAll('#measurement-results-editor [data-chamber-section]')].map(section => ({
+    id: section.dataset.id, kind: section.dataset.kind, vi: section.dataset.vi, en: section.dataset.en,
+    groups: [...section.querySelectorAll('[data-chamber-group]')].map(group => ({
+      ...read(group.querySelectorAll('[data-chamber-summary]')),
+      rows: [...group.querySelectorAll('[data-chamber-row]')].map(row => ({
+        ...read(row.querySelectorAll('[data-chamber-field]:not([data-chamber-summary])')), refEq: row.dataset.refEq
+      }))
+    }))
+  }));
+}
+
 function renderMullenEditor(points, openParam = '') {
   const profile = measurementReport.mullenResultsProfile(['Mullen C Bursting Strength Tester'], points);
   const tables = (profile?.tables || []).map(table => ({
@@ -6111,6 +6223,8 @@ function renderMeasurementEditor(config, points = []) {
 
   const tables = config.martindale ? config.tables : measurementReport.readTables(config, points);
   const isFabricInspection = isFabricInspectionEquipment();
+  const useConformityFormula = config.martindale || [window._currentWorkingEquipment, txt('f-inst-en'), txt('f-id')]
+    .some(value => /^(aatcc washing machine|eq-000022)$/i.test(String(value || '').trim()));
   const catalog = config.catalog;
   const savedSources = catalog ? [...new Set(tables.flatMap(table => table.rows
     .map(row => row.point && (catalog.aliases?.[row.point] || row.point)).filter(Boolean)))] : [];
@@ -6119,13 +6233,13 @@ function renderMeasurementEditor(config, points = []) {
     return renderMeasurementEditor(config, measurementReport.catalogRows(config, selectedSources, []));
   }
   const sourceOptions = catalog ? [...new Set([...Object.keys(catalog.entries), ...selectedSources])] : [];
-  const conformityClasses = config.martindale ? {
+  const conformityClasses = useConformityFormula ? {
     found: 'as-found-1', unc: 'uncertainty', refValue: 'ref-value', tol: 'tolerance', conf: 'conformity'
   } : {};
   const input = (column, value) => config.martindale
     ? `<textarea class="martindale-value ${conformityClasses[column.field] || ''}" data-measurement-field="${column.field}"
       aria-label="${escHtml(column.label[0])}" rows="1">${escHtml(value ?? '')}</textarea>`
-    : `<input class="lab-input-cell" data-measurement-field="${column.field}"
+    : `<input class="lab-input-cell ${conformityClasses[column.field] || ''}" data-measurement-field="${column.field}"
     aria-label="${escHtml(column.label[0])}" ${column.format?.startsWith('decimal') ? 'inputmode="decimal"' : ''}
     value="${escHtml(value || '')}">`;
   const sourceControls = catalog ? `<div class="field-row">
@@ -6257,6 +6371,9 @@ function renderMeasurementEditor(config, points = []) {
     ${config.mullenInput ? '</div>' : ''}</${tag}>`;
   }).join('');
 
+  if (useConformityFormula && !config.martindale) {
+    editor.querySelectorAll('[data-measurement-row]').forEach(row => calculateConformity(row));
+  }
   editor.oninput = event => {
     const section = event.target.closest('[data-measurement-table]');
     if (!section) return;
@@ -6286,7 +6403,7 @@ function renderMeasurementEditor(config, points = []) {
           );
         }
       }
-      if (config.martindale && ['found', 'refValue', 'unc', 'tol'].includes(event.target.dataset.measurementField) &&
+      if (useConformityFormula && ['found', 'refValue', 'unc', 'tol'].includes(event.target.dataset.measurementField) &&
           values.tol && [values.found, values.refValue].every(value => /^[-+]?\d+(?:[.,]\d+)?$/.test(value))) {
         calculateConformity(row);
       }
@@ -6491,6 +6608,7 @@ function collectMeasurementResults() {
 }
 
 function collectCalibrationResults() {
+  if (activeMeasurementProfile?.chamber) return chamberReport.pointsForSections(collectChamberSections());
   if (!document.getElementById('measurement-results-editor').hidden) return collectMeasurementResults();
   const rows = document.querySelectorAll('#calibration-table-body tr');
   const res = [];
@@ -6995,15 +7113,15 @@ function estimatePrintPages(allRes, isSnagpod, isMartindale, sec17EstH) {
   return { totalPages: lastPage, groups: groups };
 }
 
-function buildSection17Html(hasMCMark) {
+function buildSection17Html(hasMCMark, includeNotes = true) {
   return `
-      <div class="cert-notes" style="margin-top:15px; text-align:left;">
+      ${includeNotes ? `<div class="cert-notes" style="margin-top:15px; text-align:left;">
         <p class="cert-note-title" style="margin:0 0 4px 0; font-weight:700; font-size:12px;">Ghi chú/ <i>Note:</i></p>
         <p style="margin:2px 0; font-size:10px;">*&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Đánh giá theo thông số kỹ thuật của nhà sản xuất/ <i>Acceptance limit base on Manufacturer's specifications.</i></p>
         <p style="margin:2px 0; font-size:10px;">*&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Đánh giá theo yêu cầu kỹ thuật của khách hàng/ <i>Acceptance limit base on Customer request.</i></p>
-      </div>
+      </div>` : ''}
 
-      <div class="sec17" style="margin-top:15px; border-top:1px solid #ccc; padding-top:10px; text-align:left;">
+      <div class="sec17" style="${includeNotes ? 'margin-top:15px; border-top:1px solid #ccc; padding-top:10px;' : ''} text-align:left;">
         <p class="sec17-title" style="margin:0 0 6px 0; font-weight:700; font-size:12px;">17. Thông tin khác/ <i>Other information:</i></p>
         <p class="sec17-item" style="margin:4px 0; font-size:10px; line-height:1.25;"><b>17.1 Độ không đảm bảo đo</b> <b><i>/ Uncertainty:</i></b><br>
           Độ không đảm bảo đo là độ không đảm bảo đo mở rộng được tính từ độ không đảm bảo đo chuẩn nhân với hệ số phủ k=2, phân bố chuẩn tương đương với 95% độ tin cậy/ <i>The reported expanded uncertainty of measurement is stated as the standard uncertainty multiplied by a coverage factor k=2, which for a normal distribution corresponds to a coverage probability of approximately 95%.</i></p>
@@ -7035,7 +7153,7 @@ function renderMeasurementPrintTable(table) {
     `<span style="display:block;padding-bottom:${table.headingGaps[index]}pt">${printLabelHtml(line)}</span>`).join('')
     : printLabelHtml(table.heading);
   return `${table.heading ? `<b style="${headingStyle}">${headingHtml}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
-        <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
+        <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}${table.headerFill ? `background:#${table.headerFill};` : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
         <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeights?.[rowIndex] ?? table.rowHeight}pt"` : ''}>${row.map((value, col) => {
           const span = measurementReport.cellSpan(table, rowIndex, col);
           const style = cellStyle + (col === table.pointColumn ? 'font-size:10pt;' : '');
@@ -7109,7 +7227,9 @@ function buildPrintTemplateHtml() {
   const oven = currentOvenRawData();
   const martindaleTables = measurementReport.martindaleTables([window._currentWorkingEquipment, instVi, instEn], allRes);
   const printProfile = measurementReport.mullenResultsProfile([instEn, window._currentWorkingEquipment], allRes) || activeMeasurementProfile;
-  const measurementPages = martindaleTables ? measurementReport.pagesFromTables(martindaleTables, sec17EstH) : printProfile
+  const measurementPages = activeMeasurementProfile?.chamber
+    ? chamberReport.pages(allRes, measurementReport.pagesFromTables)
+    : martindaleTables ? measurementReport.pagesFromTables(martindaleTables, sec17EstH) : printProfile
     ? measurementReport.pages(printProfile, allRes, sec17EstH)
     : oven ? measurementReport.pagesFromTables([measurementReport.ovenTable(oven, allRes)], 0) : null;
   if (oven && !activeMeasurementProfile) {
@@ -7213,11 +7333,17 @@ function buildPrintTemplateHtml() {
       const titleGap = index === 0 && martindaleTables?.[0]?.topLeft
         ? `<div aria-hidden="true" style="height:${measurementReport.martindale9.resultsTitleGap}pt"></div>` : '';
       const rawTables = page.rawTables ? buildOvenRawHtml(page.rawTables, page.includeDiagram) : '';
+      const diagram = page.diagram ? `<figure style="text-align:center;margin:0 0 26pt;">
+        <img src="img/${page.diagram.file}" alt="${escHtml(page.diagram.en)}" style="width:${page.diagram.width}pt;height:${page.diagram.height}pt">
+        <figcaption style="font-size:10pt;margin-top:4pt">${escHtml(page.diagram.vi)}<br><i>${escHtml(page.diagram.en)}</i></figcaption>
+      </figure>` : '';
       html += `<div class="cert-page cert-page-results">
         ${buildCertHeaderHtml(certNo, calDate)}
-        ${tables ? '<div class="cert-sec16-title">16. Kết quả / <i>Results:</i></div>' + titleGap + tables : ''}
+        ${tables && page.showResultsTitle !== false ? '<div class="cert-sec16-title">16. Kết quả / <i>Results:</i></div>' + titleGap : ''}
+        ${tables}
         ${rawTables}
-        ${index === measurementPages.length - 1 ? buildSection17Html(hasMCMark) : ''}
+        ${diagram}
+        ${index === measurementPages.length - 1 ? buildSection17Html(hasMCMark, !page.diagram) : ''}
         <div class="cert-footer">
           <span>www.labmaster.vn &nbsp;|&nbsp; Textile – Footwear – Leather - Children product Safety Tester</span>
           <span class="cert-page-num">Trang/<i>Page</i>: ${index + 2}/${totalPages}</span>
@@ -7420,6 +7546,16 @@ function buildPrintTemplateHtml() {
 
 /* ====== SWITCH VIEWS ====== */
 function switchToPreview(fromPopState = false) {
+  const sampleCutter = [window._currentWorkingEquipment, txt('f-inst-en'), txt('f-id')]
+    .some(value => /^(sample cutter|eq-000044)$/i.test(String(value || '').trim()));
+  if (sampleCutter && !collectCalibrationResults().some(row =>
+    /^[-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(String(row.found || '').trim()))) {
+    showToast('bạn chưa nhập giá trị đo được', 'warning');
+    document.getElementById('editor-view').style.display = 'block';
+    document.getElementById('preview-view').style.display = 'none';
+    document.querySelector('#measurement-results-editor [data-measurement-field="found"]')?.focus();
+    return;
+  }
   showPreviewTab('pdf');
   document.getElementById('editor-view').style.display='none';
   document.getElementById('preview-view').style.display='block';
@@ -8116,7 +8252,12 @@ function populateCalibrationForm(result) {
     const isMullen = [resolvedName, c.INSTRUMENT_NAME_EN].some(measurementReport.isMullenTester);
     const mullenEditor = isMullen && renderMullenEditor(Array.isArray(result.points)
       ? rangePoints : templateMeasurementPoints(eq?.formPoints || [], true));
-    if (mullenEditor || renderMeasurementEditor(martindale || eq?.reportProfile, rangePoints)) {
+    const isChamber = [resolvedName, c.INSTRUMENT_NAME_EN, c.EQUIPMENT_ID].some(chamberReport.matches);
+    if (isChamber) {
+        const source = savedPoints.length ? savedPoints : templateMeasurementPoints(eq?.formPoints || [], true);
+        renderChamberEditor(chamberReport.sections(chamberReport.groups(source, true)));
+        updateRowCount();
+    } else if (mullenEditor || renderMeasurementEditor(martindale || eq?.reportProfile, rangePoints)) {
         updateRowCount();
     } else if (result.points && result.points.length > 0) {
         fillCalibrationTableRows(isJis ? measurementReport.withJisHammer?.(savedPoints) ?? savedPoints : savedPoints);

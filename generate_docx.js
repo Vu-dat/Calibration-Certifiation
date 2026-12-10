@@ -13,6 +13,8 @@ const PDFDocument = require('pdfkit');
 // Database connection (centralized) — Postgres via db.js
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
+const chamberReport = require('./public/chamber_report');
+const { equipmentReportProfileDefault } = require('./equipment_report_profile_defaults');
 const { createTearingTable } = require('./tearing_results');
 const { createMullenResults } = require('./mullen_results');
 const { signatureWidths, signatureClearance } = require('./signature_layout');
@@ -259,6 +261,7 @@ function para(text, opts = {}) {
         alignment: opts.alignment || AlignmentType.LEFT,
         spacing: opts.spacing || { before: 0, after: 0, line: 276, lineRule: 'auto' },
         keepNext: opts.keepNext || false,
+        pageBreakBefore: opts.pageBreakBefore,
         tabStops: opts.tabStops,
     });
 }
@@ -417,6 +420,7 @@ function t2Cell(children, width, colSpan = 1, opts = {}) {
         width: { size: width, type: WidthType.DXA },
         verticalAlign: opts.vAlign || 'center',
         verticalMerge: opts.verticalMerge,
+        shading: opts.shading,
         margins: opts.margins || { top: 45, bottom: 45, left: 100, right: 100 },
         borders: opts.borders || {
             top: BORDER_GRID, bottom: BORDER_GRID, left: BORDER_GRID, right: BORDER_GRID
@@ -575,7 +579,7 @@ function createResultTables(tables, fixedLayout = false) {
         }
         const tableWidth = widths.reduce((sum, width) => sum + width, 0);
         const height = value => value ? { value, rule: HeightRule.AT_LEAST } : undefined;
-        const fontSize = table.widths ? 10 : 9;
+        const fontSize = table.fontSize ?? (table.widths ? 10 : 9);
         const alignment = table.topLeft ? AlignmentType.LEFT : AlignmentType.CENTER;
         const vAlign = table.topLeft ? 'top' : 'center';
         const cellSpacing = fixedLayout ? { before: 0, after: 0, line: 240, lineRule: 'auto' } : undefined;
@@ -588,11 +592,13 @@ function createResultTables(tables, fixedLayout = false) {
                     para(vi, { fontSize, bold: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
                     para(en, { fontSize, bold: !!table.widths, italics: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
                     ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths, alignment, keepNext: !!table.widths, spacing: cellSpacing })] : [])
-                ], widths[col], 1, { keepNext: true, margins: cellMargins, vAlign }))
+                ], widths[col], 1, { keepNext: true, margins: cellMargins, vAlign,
+                    shading: table.headerFill ? { fill: table.headerFill } : undefined }))
             }),
             ...(table.rows.length ? table.rows : [Array(table.headers.length).fill('')]).map((row, index) => new TableRow({
                 cantSplit: fixedLayout,
-                height: height(table.heights?.[index + 1] || table.heights?.[1]),
+                height: table.headerFill ? { value: 288, rule: HeightRule.EXACT }
+                    : height(table.heights?.[index + 1] || table.heights?.[1]),
                 children: row.map((value, col) => {
                     const span = measurementReport.cellSpan(table, index, col);
                     const verticalMerge = span > 1 ? VerticalMergeType.RESTART : span === 0 ? VerticalMergeType.CONTINUE : undefined;
@@ -603,7 +609,7 @@ function createResultTables(tables, fixedLayout = false) {
                         : String(value ?? '').split('\n');
                     const paragraphs = lines.map(line => para(line, {
                         fontSize: size, alignment, spacing: cellSpacing,
-                        keepNext: Boolean(table.widths) && index < table.rows.length - 1
+                        keepNext: Boolean(table.widths) && !table.headerFill && index < table.rows.length - 1
                     }));
                     return t2Cell(span ? paragraphs : [], widths[col], 1, { verticalMerge, margins: cellMargins, vAlign });
                 })
@@ -612,7 +618,8 @@ function createResultTables(tables, fixedLayout = false) {
         const headingLines = table.heading?.split('\n') || [];
         return [
             ...(headingLines.length ? headingLines.map((line, index) => para(measurementReport.labelRuns(line), {
-                fontSize: 10, bold: true, keepNext: true,
+                fontSize: table.headingFontSize ?? 10, bold: true, keepNext: true,
+                pageBreakBefore: table.startOnNewPage && index === 0,
                 spacing: {
                     ...cellSpacing,
                     ...(table.headingGaps ? { line: line.startsWith('(*') ? 324 : 259, lineRule: 'auto' } : {}),
@@ -622,7 +629,8 @@ function createResultTables(tables, fixedLayout = false) {
             })) :
                 tableIndex ? [para('', { keepNext: true, spacing: { before: 0, after: 0, line: 150 } })] : []),
             new Table({ rows, columnWidths: widths, width: { size: tableWidth, type: WidthType.DXA },
-                layout: fixedLayout ? TableLayoutType.FIXED : undefined, borders: TABLE_BORDER_GRID }),
+                layout: fixedLayout ? TableLayoutType.FIXED : undefined, borders: TABLE_BORDER_GRID,
+                indent: table.headerFill ? { size: -147, type: WidthType.DXA } : undefined }),
             ...createResultFigures(table.images, fixedLayout)
         ];
     });
@@ -1355,12 +1363,10 @@ async function main(opts) {
 
         // Dữ liệu thô của Cân (nếu có) — dùng cho 3 bảng đặc thù ở Mục 16
         const balanceData = parseBalanceRaw(cert, opts && opts.data);
-        const isTensile = [...names, tpl?.NAME].some(name =>
-            String(name || '').trim().toLowerCase() === 'tensile strength tester');
         const mullenProfile = measurementReport.mullenResultsProfile([...names, tpl?.NAME], points);
         const reportProfile = mullenProfile
             || measurementReport.profile(tpl?.REPORT_PROFILE)
-            || (isTensile ? require('./equipment_report_profiles.json')['Tensile Strength Tester'] : null);
+            || equipmentReportProfileDefault(eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN);
         const ovenData = parseOvenRaw(cert, opts && opts.data);
         if (ovenData && !reportProfile && !balanceData) {
             const buffer = await createOvenDocx({
@@ -1861,6 +1867,7 @@ async function main(opts) {
         );
 
         globalT1FontSize = 10;
+        const isChamber = [...names, cert.EQUIPMENT_ID].some(chamberReport.matches);
         const firstPageFooter = createFooter([
             createSignatureTable(cert, signatureWidths(tpl?.NAME, ...names))
         ]);
@@ -1870,8 +1877,8 @@ async function main(opts) {
                 pageBreakBefore: true,
                 alignment: AlignmentType.LEFT,
                 children: [
-                    new TextRun({ text: '16. Kết quả/ ', font: 'Arial', size: 20, bold: true }),
-                    new TextRun({ text: 'Results:', font: 'Arial', size: 20, bold: true, italics: true }),
+                    new TextRun({ text: '16. Kết quả/ ', font: 'Arial', size: isChamber ? 22 : 20, bold: true }),
+                    new TextRun({ text: 'Results:', font: 'Arial', size: isChamber ? 22 : 20, bold: true, italics: true }),
                 ],
                 spacing: { after: (martindale9?.resultsTitleGap ?? 0) * 20, line: 276, lineRule: 'auto' }
             })
@@ -1897,6 +1904,10 @@ async function main(opts) {
                 children.push(para(measurementReport.labelRuns(heading), { fontSize: 10, bold: true, keepNext: true }), table);
             }
             children.push(...createResultTables(extraTables, true));
+        } else if (isChamber) {
+            children.push(...createResultTables(chamberReport.tables(points).map((table, index) => ({
+                ...table, startOnNewPage: index > 0
+            })), true));
         } else if (reportProfile) {
             children.push(...createResultTables(measurementReport.tables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range)), true));
         } else if (balanceData) {
@@ -2232,6 +2243,17 @@ async function main(opts) {
             }
         }
 
+        if (isChamber) {
+            const { file, width, height, vi, en } = chamberReport.diagram;
+            children.push(
+                para('', { pageBreakBefore: true, keepNext: true, spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' } }),
+                createImageParagraph(path.join(BASE_DIR, 'public', 'img', file), width * 4 / 3, height * 4 / 3, 0, 70),
+                para(vi, { fontSize: 10, alignment: AlignmentType.CENTER }),
+                para(en, { fontSize: 10, italics: true, alignment: AlignmentType.CENTER,
+                    spacing: { before: 0, after: 400 } })
+            );
+        }
+
         // ─── TABLE 3: Notes, Disclaimers, and Other Information (completely borderless, 8pt) ───
         const t3Rows = [];
 
@@ -2263,6 +2285,7 @@ async function main(opts) {
         }));
 
         // Row 4: 17. Thông tin khác
+        if (isChamber) t3Rows.splice(0, 3);
         t3Rows.push(new TableRow({
             children: [
                 bodyCell(para([

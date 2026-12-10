@@ -1,4 +1,5 @@
 'use strict';
+const chamberReport = require('./public/chamber_report');
 
 /**
  * generate_excel.js — Tạo file Excel (.xlsx) Giấy Chứng Nhận Hiệu Chuẩn
@@ -446,42 +447,57 @@ function addBalanceWorksheet(workbook, balance) {
 
         // ===== SHEET 2: RAW DATA =====
         var ws2 = workbook.addWorksheet('Dữ Liệu Chi Tiết');
-        ws2.getRow(1).height = 22;
-        var rawH = ['STT', 'Thông số', 'Điểm HC', 'Giá trị đo được', 'KĐBĐ ±', 'Dung sai', 'Phù hợp', 'Thiết bị chuẩn'];
-        rawH.forEach(function(h, i) {
-            var cell = ws2.getCell(String.fromCharCode(65 + i) + '1');
-            cell.value = h;
-            cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: primaryColor } };
-            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: lightBg } };
-            cell.alignment = { horizontal: 'center', vertical: 'middle' };
-            cell.border = defaultBorder();
-        });
-
-        points.forEach(function(p, i) {
-            var row = ws2.getRow(i + 2);
-            row.height = 20;
-            var vals = [
-                i + 1,
-                p.PARAMETER_NAME || '–',
-                p.CAL_POINT || '–',
-                p.AS_FOUND_VALUE || '–',
-                p.UNCERTAINTY || '–',
-                p.TOLERANCE || '–',
-                p.CONFORMITY || '–',
-                p.REF_EQUIPMENT || '–'
-            ];
-            vals.forEach(function(v, j) {
-                var cell = row.getCell(j + 1);
-                cell.value = v;
-                cell.font = { name: 'Arial', size: 9, color: { argb: '1a1917' } };
-                if (j === 1) applyLabelStyle(cell, v);
-                cell.alignment = { horizontal: j === 1 ? 'left' : 'center', vertical: 'middle' };
+        if ([eqName, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID].some(chamberReport.matches)) {
+            for (const table of chamberReport.tables(points)) {
+                const title = ws2.addRow([table.heading]);
+                title.font = { name: 'Arial', bold: true };
+                ws2.mergeCells(title.number, 1, title.number, table.headers.length);
+                const header = ws2.addRow(table.headers.map(parts => parts.filter(Boolean).join('\n')));
+                header.height = 48;
+                header.font = { name: 'Arial', bold: true };
+                header.alignment = { wrapText: true, horizontal: 'center', vertical: 'middle' };
+                for (const values of table.rows) ws2.addRow(values);
+                ws2.addRow([]);
+            }
+            for (let column = 1; column <= 10; column++) ws2.getColumn(column).width = 19;
+        } else {
+            ws2.getRow(1).height = 22;
+            var rawH = ['STT', 'Thông số', 'Điểm HC', 'Giá trị đo được', 'KĐBĐ ±', 'Dung sai', 'Phù hợp', 'Thiết bị chuẩn'];
+            rawH.forEach(function(h, i) {
+                var cell = ws2.getCell(String.fromCharCode(65 + i) + '1');
+                cell.value = h;
+                cell.font = { name: 'Arial', size: 10, bold: true, color: { argb: primaryColor } };
+                cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: lightBg } };
+                cell.alignment = { horizontal: 'center', vertical: 'middle' };
                 cell.border = defaultBorder();
             });
-        });
 
-        for (var ic = 1; ic <= 8; ic++) {
-            ws2.getColumn(ic).width = 18;
+            points.forEach(function(p, i) {
+                var row = ws2.getRow(i + 2);
+                row.height = 20;
+                var vals = [
+                    i + 1,
+                    p.PARAMETER_NAME || '–',
+                    p.CAL_POINT || '–',
+                    p.AS_FOUND_VALUE || '–',
+                    p.UNCERTAINTY || '–',
+                    p.TOLERANCE || '–',
+                    p.CONFORMITY || '–',
+                    p.REF_EQUIPMENT || '–'
+                ];
+                vals.forEach(function(v, j) {
+                    var cell = row.getCell(j + 1);
+                    cell.value = v;
+                    cell.font = { name: 'Arial', size: 9, color: { argb: '1a1917' } };
+                    if (j === 1) applyLabelStyle(cell, v);
+                    cell.alignment = { horizontal: j === 1 ? 'left' : 'center', vertical: 'middle' };
+                    cell.border = defaultBorder();
+                });
+            });
+
+            for (var ic = 1; ic <= 8; ic++) {
+                ws2.getColumn(ic).width = 18;
+            }
         }
 
         if (balanceData) addBalanceWorksheet(workbook, balanceData);

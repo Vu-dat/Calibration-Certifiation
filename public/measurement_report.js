@@ -620,6 +620,7 @@ const measurementReport = (() => {
   function columnValue(column, row, formatted) {
     if (column.formula) return formulas.get(column.formula)?.(row) || '';
     const value = String(row[column.field] ?? '');
+    if (column.valueLabels && Object.hasOwn(column.valueLabels, value)) return column.valueLabels[value];
     if (formatted && column.format === 'decimal') return /^[-+]?\d+$/.test(value) ? value + ',0' : value.replace('.', ',');
     if (formatted && column.format === 'bilingual') return splitLabelTranslation(value).join('\n');
     return value;
@@ -667,11 +668,12 @@ const measurementReport = (() => {
 
   function cellSpan(table, row, column) {
     const group = table.groupColumn;
-    const value = table.rows[row]?.[group];
+    const key = index => table.groupKeys?.[index] ?? table.rows[index]?.[group];
+    const value = key(row);
     if (group < 0 || (column !== group && !table.groupColumns?.includes(column)) || !value) return 1;
-    if (row > 0 && table.rows[row - 1][group] === value) return 0;
+    if (row > 0 && key(row - 1) === value) return 0;
     let end = row + 1;
-    while (end < table.rows.length && table.rows[end][group] === value) end++;
+    while (end < table.rows.length && key(end) === value) end++;
     return end - row;
   }
 
@@ -714,9 +716,9 @@ const measurementReport = (() => {
     return pages;
   }
 
-  function pagesFromTables(resultTables, notesHeight) {
+  function pagesFromTables(resultTables, notesHeight, startY = 160.3) {
     const titleGap = resultTables[0]?.topLeft ? martindale9.resultsTitleGap : 0;
-    const result = [{ tables: [], end: 160.3 + titleGap }];
+    const result = [{ tables: [], end: startY + titleGap }];
     for (const table of resultTables) {
       const rows = table.rows.length ? table.rows : [Array(table.headers.length).fill('')];
       const headerHeight = table.heights ? table.heights[0] / 20 : 43;
@@ -745,21 +747,22 @@ const measurementReport = (() => {
         while (end < rows.length && rowHeights[end] <= available) {
           available -= rowHeights[end++];
         }
-        const fitsOnFreshPage = totalHeight <= 790 - 160.3 - headingHeight - headerHeight;
+        const fitsOnFreshPage = totalHeight <= 790 - startY - headingHeight - headerHeight;
         if (end === index || (table.heights && page.tables.length && fitsOnFreshPage && end < rows.length)) {
-          result.push({ tables: [], end: 160.3 });
+          result.push({ tables: [], end: startY });
           continue;
         }
         const capacityEnd = end;
         while (end > index && end < rows.length && cellSpan(table, end, table.groupColumn) === 0) end--;
         if (index === end && page.tables.length) {
-          result.push({ tables: [], end: 160.3 });
+          result.push({ tables: [], end: startY });
           continue;
         }
         const chunk = rows.slice(index, end > index ? end : capacityEnd);
         const chunkHeights = rowHeights.slice(index, index + chunk.length);
         page.end = headerY + headerHeight + chunkHeights.reduce((sum, height) => sum + height, 0);
-        page.tables.push({ ...table, rows: chunk, headerY, headingY, headingHeight, headerHeight, rowHeight, rowHeights: chunkHeights, images: undefined });
+        page.tables.push({ ...table, rows: chunk, groupKeys: table.groupKeys?.slice(index, index + chunk.length),
+          headerY, headingY, headingHeight, headerHeight, rowHeight, rowHeights: chunkHeights, images: undefined });
         index += chunk.length;
       }
       for (const line of table.images || []) {

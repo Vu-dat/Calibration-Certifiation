@@ -926,7 +926,13 @@
     ]
   },
   "Calipers": {
-    "rangeLimit": { "default": 150, "options": [150, 200] },
+    "rangeLimit": {
+      "default": 150,
+      "options": [
+        150,
+        200
+      ]
+    },
     "tables": [
       {
         "parameters": [
@@ -1283,6 +1289,875 @@
           "source": "Đường kính mẫu cắt – D (mm)",
           "formula": "areaFromDiameterMm"
         }
+      }
+    ]
+  },
+  "Leather Softness Tester": {
+    "tables": [
+      {
+        "parameters": [
+          "Đồng hồ so/Dial gauge (mm)"
+        ],
+        "standard": "LAB-BLOCK.01",
+        "columns": [
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị của chuẩn",
+              "Value of standard"
+            ],
+            "width": 18,
+            "unit": "mm"
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị hiển thị",
+              "Value of DUT"
+            ],
+            "width": 18,
+            "unit": "mm"
+          },
+          {
+            "formula": "indicationMinusReference",
+            "label": [
+              "Sai số",
+              "Error"
+            ],
+            "width": 16,
+            "unit": "mm"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 16,
+            "unit": "mm"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 15,
+            "unit": "mm"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 13
+          }
+        ]
+      },
+      {
+        "parameters": [
+          "Lực nén/Pressing load (g)",
+          "Đường kính lỗ đo 35 mm (mm)",
+          "Đường kính lỗ đo 25 mm (mm)",
+          "Đường kính lỗ đo 20 mm (mm)",
+          "Đường kính kim đo (mm)"
+        ],
+        "columns": [
+          {
+            "field": "param",
+            "label": [
+              "Thông số",
+              "Parameter"
+            ],
+            "width": 28,
+            "valueLabels": {
+              "Lực nén/Pressing load (g)": "Lực nén (M)/Pressing Load (g)",
+              "Đường kính lỗ đo 35 mm (mm)": "Đường kính lỗ đo 35 mm (M)/35 mm aperture diameter (mm)",
+              "Đường kính lỗ đo 25 mm (mm)": "Đường kính lỗ đo 25 mm (M)/25 mm aperture diameter (mm)",
+              "Đường kính lỗ đo 20 mm (mm)": "Đường kính lỗ đo 20 mm (M)/20 mm aperture diameter (mm)",
+              "Đường kính kim đo (mm)": "Đường kính kim đo (M)/Measuring needle diameter (mm)"
+            }
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 17
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 16
+          },
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị tham chiếu",
+              "Reference Value"
+            ],
+            "width": 17
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 15
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 13
+          }
+        ]
+      }
+    ]
+  },
+  "Shrinkage Template and Scale": {
+    "tables": [
+      {
+        "parameters": [
+          "Bảng đánh dấu mẫu/Shrinkage template"
+        ],
+        "standard": "LAB-CALIPER.01",
+        "columns": [
+          {
+            "field": "point",
+            "label": [
+              "Khoảng cách",
+              "Marking distance"
+            ],
+            "width": 22
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 22
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 16
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 15
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 13
+          }
+        ]
+      },
+      {
+        "parameters": [
+          "Thước đo độ co/Shrinkage scale 350 mm (%)",
+          "Thước đo độ co/Shrinkage scale 500 mm (%)"
+        ],
+        "groupBy": "param",
+        "standard": "LAB-CALIPER.01",
+        "columns": [
+          {
+            "field": "param",
+            "label": [
+              "Khoảng cách",
+              "Marking distance"
+            ],
+            "width": 18,
+            "valueLabels": {
+              "Thước đo độ co/Shrinkage scale 350 mm (%)": "350 mm",
+              "Thước đo độ co/Shrinkage scale 500 mm (%)": "500 mm"
+            }
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 17,
+            "unit": "%"
+          },
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị hiển thị",
+              "Indication Value"
+            ],
+            "width": 17,
+            "unit": "%"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 16,
+            "unit": "%"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 15,
+            "unit": "%"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Sự phù hợp",
+              "Conformity"
+            ],
+            "width": 15
+          }
+        ]
+      },
+      {
+        "parameters": [
+          "Thước đo độ co/Shrinkage scale 10 inch (%)",
+          "Thước đo độ co/Shrinkage scale 18 inch (%)"
+        ],
+        "groupBy": "param",
+        "standard": "LAB-CALIPER.01",
+        "columns": [
+          {
+            "field": "param",
+            "label": [
+              "Khoảng cách",
+              "Marking distance"
+            ],
+            "width": 18,
+            "valueLabels": {
+              "Thước đo độ co/Shrinkage scale 10 inch (%)": "10 inch",
+              "Thước đo độ co/Shrinkage scale 18 inch (%)": "18 inch"
+            }
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 17,
+            "unit": "%"
+          },
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị hiển thị",
+              "Indication Value"
+            ],
+            "width": 17,
+            "unit": "%"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 16,
+            "unit": "%"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 15,
+            "unit": "%"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Sự phù hợp",
+              "Conformity"
+            ],
+            "width": 15
+          }
+        ]
+      }
+    ]
+  },
+  "Hydrostatic Test Head": {
+    "tables": [
+      {
+        "parameters": [
+          "Áp suất/ Pressure (M) (cmH2O)"
+        ],
+        "standard": "LAB-PRESSURE.01",
+        "columns": [
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị chuẩn",
+              "Standard Value"
+            ],
+            "width": 18,
+            "unit": "cmH₂O"
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị hiển thị",
+              "Indication Value"
+            ],
+            "width": 18,
+            "unit": "cmH₂O"
+          },
+          {
+            "formula": "indicationMinusReference",
+            "label": [
+              "Sai số",
+              "Error"
+            ],
+            "width": 17,
+            "unit": "cmH₂O"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 17,
+            "unit": "cmH₂O"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 16,
+            "unit": "cmH₂O"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 14
+          }
+        ]
+      },
+      {
+        "parameters": [
+          "Tốc độ tăng áp/ Pressure Gradient (*) (cmH2O/min)"
+        ],
+        "standard": "LAB-PRESSURE.01",
+        "pointFrom": "refValue",
+        "columns": [
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị cài đặt",
+              "Setting Value"
+            ],
+            "width": 18,
+            "unit": "cmH₂O/min"
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 18,
+            "unit": "cmH₂O/min"
+          },
+          {
+            "formula": "difference",
+            "label": [
+              "Sai số",
+              "Error"
+            ],
+            "width": 17,
+            "unit": "cmH₂O/min"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 17,
+            "unit": "cmH₂O/min"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 16,
+            "unit": "cmH₂O/min"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 14
+          }
+        ]
+      },
+      {
+        "parameters": [
+          "Thời gian / Time (C) (s)"
+        ],
+        "standard": "LAB-TIMER.02",
+        "columns": [
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị chuẩn",
+              "Standard Value"
+            ],
+            "width": 18,
+            "unit": "s"
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị hiển thị",
+              "Indication Value"
+            ],
+            "width": 18,
+            "unit": "s"
+          },
+          {
+            "formula": "difference",
+            "label": [
+              "Sai số",
+              "Error"
+            ],
+            "width": 17,
+            "unit": "s"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 17,
+            "unit": "s"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 16,
+            "unit": "s"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 14
+          }
+        ]
+      },
+      {
+        "parameters": [
+          "Đường kính vòng kẹp mẫu/ Dome and clamping ring diameter (M) (mm)"
+        ],
+        "standard": "LAB-CALIPER.01",
+        "columns": [
+          {
+            "field": "point",
+            "label": [
+              "Thông số",
+              "Parameter"
+            ],
+            "width": 26
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 17,
+            "unit": "mm"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 17,
+            "unit": "mm"
+          },
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị tham chiếu",
+              "Target"
+            ],
+            "width": 17,
+            "unit": "mm"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 16,
+            "unit": "mm"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 14
+          }
+        ]
+      }
+    ]
+  },
+  "AATCC Washing Machine": {
+    "tables": [
+      {
+        "parameters": [
+          "Nhiệt độ giặt / Washing Temperature (⁰C)"
+        ],
+        "standard": "LAB-THERMO.01",
+        "columns": [
+          {
+            "field": "point",
+            "label": [
+              "Cài đặt",
+              "Setting"
+            ],
+            "width": 22,
+            "unit": "°C"
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 17,
+            "unit": "°C"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 14,
+            "unit": "°C"
+          },
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị tham chiếu",
+              "Reference Value"
+            ],
+            "width": 17,
+            "unit": "°C"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 14,
+            "unit": "°C"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 14
+          }
+        ]
+      },
+      {
+        "parameters": [
+          "Mực nước / Water Level (L)"
+        ],
+        "standard": "LAB-WATERFLOW.01",
+        "columns": [
+          {
+            "field": "point",
+            "label": [
+              "Cài đặt",
+              "Setting"
+            ],
+            "width": 22,
+            "unit": "L"
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 17,
+            "unit": "L"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 14,
+            "unit": "L"
+          },
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị tham chiếu",
+              "Reference Value"
+            ],
+            "width": 17,
+            "unit": "L"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 14,
+            "unit": "L"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 14
+          }
+        ]
+      },
+      {
+        "parameters": [
+          "Tốc độ giặt / Agitation Speed (spm)"
+        ],
+        "standard": "LAB-TACHO.01",
+        "columns": [
+          {
+            "field": "point",
+            "label": [
+              "Chương trình",
+              "Program"
+            ],
+            "width": 24
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 17,
+            "unit": "spm"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 14,
+            "unit": "spm"
+          },
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị tham chiếu",
+              "Reference Value"
+            ],
+            "width": 17,
+            "unit": "spm"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 14,
+            "unit": "spm"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 14
+          }
+        ]
+      },
+      {
+        "parameters": [
+          "Thời gian / Time (min)"
+        ],
+        "standard": "LAB-TIME.01",
+        "columns": [
+          {
+            "field": "point",
+            "label": [
+              "Chương trình",
+              "Program"
+            ],
+            "width": 24
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 17,
+            "unit": "min"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 14,
+            "unit": "s"
+          },
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị tham chiếu",
+              "Reference Value"
+            ],
+            "width": 17,
+            "unit": "min"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 14,
+            "unit": "min"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 14
+          }
+        ]
+      },
+      {
+        "parameters": [
+          "Tốc độ vắt / Final Spin Speed (rpm)"
+        ],
+        "standard": "LAB-TACHO.01",
+        "columns": [
+          {
+            "field": "point",
+            "label": [
+              "Chương trình",
+              "Program"
+            ],
+            "width": 24
+          },
+          {
+            "field": "found",
+            "label": [
+              "Giá trị đo được",
+              "As Found Value"
+            ],
+            "width": 17,
+            "unit": "rpm"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 14,
+            "unit": "rpm"
+          },
+          {
+            "field": "refValue",
+            "label": [
+              "Giá trị tham chiếu",
+              "Reference Value"
+            ],
+            "width": 17,
+            "unit": "rpm"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 14,
+            "unit": "rpm"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Kết luận",
+              "Conclusion"
+            ],
+            "width": 14
+          }
+        ]
       }
     ]
   }
