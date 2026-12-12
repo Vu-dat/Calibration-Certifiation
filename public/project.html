@@ -1022,7 +1022,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=32"></script>
+    <script src="./measurement_report.js?v=33"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -6866,7 +6866,10 @@ function buildSpecTableHtml() {
       ? `<span style="display:inline-block;white-space:nowrap">${text}</span>` : text;
   };
   const cells = rows.map(([param, value, resolution, procedure, reference]) => `<tr><td></td>
-    <td>${randomTumble ? randomTumbleSpecLabelHtml(param, value) : specRangeHtml(param) + (param && value ? ':' : '')}</td>
+    <td>${measurementReport.isHeatingRateLabel(param) ? (() => {
+      const [vi, en] = measurementReport.splitRangeLabel(param);
+      return escHtml(vi.replace(/\s*\/\s*$/, '')) + ':<br><i>' + escHtml(en) + '</i>';
+    })() : randomTumble ? randomTumbleSpecLabelHtml(param, value) : specRangeHtml(param) + (param && value ? ':' : '')}</td>
     <td>${specValue(value)}</td>
     ${showResolution ? `<td class="spec-resolution">${measurementReport.hasSpecResolution([resolution]) ? specValue(resolution) : /^(?:AATCC Washing Machine|EQ-000022)$/i.test(window._currentWorkingEquipment || '') ? '--' : ''}</td>` : ''}
     <td>${escHtml(procedure)}</td><td>${escHtml(reference)}</td></tr>`).join('');
@@ -7019,7 +7022,7 @@ function buildResultsTableHtml(allRes) {
           h += '<td class="tdl">' + paramCellHtml(g.name) + '</td>';
           if (!hidePointColumn) h += '<td>' + escHtml(r.point) + '</td>';
         }
-        h += '<td>' + escHtml(r.foundAvg || r.found || '') + '</td>';
+        h += '<td>' + escHtml(measurementReport.averageReadings(r.found || r.foundAvg)) + '</td>';
         h += '<td>' + escHtml(r.unc || '') + '</td>';
         if (hidePointColumn || isBs8479 || i === mid) {
           const conclusion = escHtml(r.conf || '');
@@ -7565,7 +7568,7 @@ function buildPrintTemplateHtml() {
       const isMulti = grp.rows.length > 1;
       rowHtml += `
         ${hidePointColumn ? '' : `<td style="font-weight:600;font-size:10pt;">${escHtml(r.point || '')}</td>`}
-        <td style="font-size:10pt;">${escHtml(r.found || '')}</td>
+        <td style="font-size:10pt;">${escHtml(measurementReport.averageReadings(r.found || r.foundAvg))}</td>
         <td style="font-size:10pt;">${escHtml(r.unc || '--')}</td>
         <td style="font-size:10pt;">${escHtml(r.refValue || '')}</td>
         <td style="font-weight:500;font-size:10pt;">${escHtml(r.tol || '')}</td>
@@ -8362,6 +8365,14 @@ function populateCalibrationForm(result) {
     setVal('f-sign2',     c.DIRECTOR);
 
     const savedPoints = measurementReport.withMieleWasherReferences(result.points || [], resolvedName, c.EQUIPMENT_ID, c.INSTRUMENT_NAME_EN);
+    if (/^(?:Color Fastness to wash tester|EQ-000023)$/i.test(resolvedName || c.EQUIPMENT_ID || '') && savedPoints.length) {
+        const existingCups = new Set(savedPoints.filter(row => /1200/.test(row.PARAMETER_NAME)).map(row => String(row.CAL_POINT).match(/\d+/)?.[0]));
+        for (const point of eq?.formPoints || []) {
+            const cup = String(point.point).match(/\d+/)?.[0];
+            if (!/Cup Volume 1200 ml/i.test(point.paramName) || existingCups.has(cup)) continue;
+            savedPoints.push({ PARAMETER_NAME: point.paramName, CAL_POINT: point.point, REFERENCE_VALUE: point.refValue });
+        }
+    }
     const rangePoints = measurementReport.filterBySpecRange(eq?.reportProfile, savedPoints, specRange);
     if (eq?.reportProfile?.rangeLimit && rangePoints.length < savedPoints.length) {
         const visible = new Set(rangePoints);

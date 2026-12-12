@@ -447,6 +447,7 @@ function addBalanceWorksheet(workbook, balance) {
 
         // ===== SHEET 2: RAW DATA =====
         var ws2 = workbook.addWorksheet('Dữ Liệu Chi Tiết');
+        points = measurementReport.averageReportPoints(points);
         points = measurementReport.withMieleWasherReferences(points, eqName, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
         if ([eqName, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID].some(chamberReport.matches)) {
             for (const table of chamberReport.tables(points)) {

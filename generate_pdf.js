@@ -623,11 +623,18 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
     var rangeValW = SPEC_X[2] - valX - 5;
     // Calculate label text height within the label column width
     var lblW = valX - SPEC_X[1] - 5;
-    const tumbleLines = randomTumble && colon > 0 && measurementReport.randomTumbleSpecLines(labelPart, Boolean(valPart));
+    const [vi, en] = measurementReport.splitRangeLabel(labelPart);
+    sf(doc, false); doc.fontSize(specFontSize);
+    const viWidth = doc.widthOfString(vi);
+    sf(doc, false, true);
+    const splitLabel = en && (measurementReport.isHeatingRateLabel(labelPart) ||
+      viWidth + doc.widthOfString(en + ':') > lblW);
+    const labelLines = randomTumble && colon > 0 && measurementReport.randomTumbleSpecLines(labelPart, Boolean(valPart)) ||
+      (splitLabel ? [[{ text: vi.replace(/\s*\/\s*$/, '') + ':' }], [{ text: en, italics: true }]] : null);
     if (colon > 0) {
       sf(doc, false); doc.fontSize(specFontSize);
       var hLbl = doc.heightOfString(labelPart + ':', { width: lblW, lineGap: 0 });
-      hRange = tumbleLines ? tumbleLines.length * lineHeight : Math.max(hRange, hLbl);
+      hRange = labelLines ? labelLines.length * lineHeight : Math.max(hRange, hLbl);
       sf(doc, false); doc.fontSize(specFontSize);
       var hVal = doc.heightOfString(valPart, { width: rangeValW, lineGap: 0 });
       hRange = Math.max(hRange, hVal);
@@ -659,8 +666,8 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
     } else if (colon > 0) {
       const [firstLabel, englishLabel] = measurementReport.splitRangeLabel(labelPart);
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
-      if (tumbleLines) {
-        tumbleLines.forEach((runs, index) =>
+      if (labelLines) {
+        labelLines.forEach((runs, index) =>
           drawLabelRuns(doc, runs, SPEC_X[1], y + index * lineHeight, lblW, false));
       } else if (englishLabel) {
         doc.text(firstLabel, SPEC_X[1], y, { width: lblW, continued: true, lineGap: 0 });
@@ -2238,6 +2245,7 @@ async function main(opts) {
         : resolveEquipmentReportProfile(tpl?.REPORT_PROFILE, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID));
     const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);
     if (reportProfile && cert.SPEC_RANGE) cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
+    pts = measurementReport.averageReportPoints(pts);
     const isWascator = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID].some(measurementReport.isWascator);
     pts = measurementReport.withMieleWasherReferences(pts, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
     if ([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID].some(measurementReport.isMieleWasher)) {
@@ -2245,33 +2253,6 @@ async function main(opts) {
       cert.INSTRUMENT_NAME_EN = measurementReport.mieleWasherName(cert.INSTRUMENT_NAME_EN, 'EQ-000024');
     }
     pts = measurementReport.withWascatorPoints(pts, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
-    var expandedPoints = [];
-    pts.forEach(function(p) {
-      var asFound = String(p.AS_FOUND_VALUE || '');
-      if (!reportProfile && !martindaleTables && asFound.indexOf('/') >= 0) {
-        var valParts = asFound.split('/');
-        var count = valParts.length;
-        var unc = String(p.UNCERTAINTY || '');
-        var uncParts = unc.indexOf('/') >= 0 ? unc.split('/') : Array(count).fill(unc);
-        
-        var subLabels = ['1', '2', '3', '4', '5'];
-        if ((p.PARAMETER_NAME || '').toLowerCase().includes('lực') || (p.PARAMETER_NAME || '').toLowerCase().includes('force')) {
-          subLabels = ['BEGIN', 'MIDDLE', 'END'];
-        }
-        
-        for (var idx = 0; idx < count; idx++) {
-          var pCopy = Object.assign({}, p);
-          pCopy.CAL_POINT = isWascator && p.CAL_POINT ? p.CAL_POINT : subLabels[idx] || String(idx + 1);
-          pCopy.AS_FOUND_VALUE = (valParts[idx] || '').trim();
-          pCopy.UNCERTAINTY = (uncParts[idx] || '').trim();
-          expandedPoints.push(pCopy);
-        }
-      } else {
-        expandedPoints.push(p);
-      }
-    });
-    pts = expandedPoints;
-
     // Logo: use project asset (240x84, matches reference logo rect, cached in memory)
     var logo = getCachedLogo(BD);
 

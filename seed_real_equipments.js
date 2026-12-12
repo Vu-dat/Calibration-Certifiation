@@ -5229,6 +5229,126 @@ const templates = [
         "tol": "± 50",
         "conf": "A",
         "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 13",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 14",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 15",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 16",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 17",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 18",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 19",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 20",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 21",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 22",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 23",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
+      },
+      {
+        "parameter": "Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)",
+        "value": "No 24",
+        "asFound": "",
+        "ref": "1200",
+        "unc": "",
+        "tol": "",
+        "conf": "",
+        "std": ""
       }
     ]
   },

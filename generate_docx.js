@@ -346,13 +346,16 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
         const runs = [{ text: vi }];
         if (en) runs.push({ text: en, italics: true });
         if (colon >= 0) runs.push({ text: ':' });
-        const tumbleLines = randomTumble && measurementReport.randomTumbleSpecLines(label, Boolean(value));
+        const splitLabel = en && (measurementReport.isHeatingRateLabel(label) ||
+            fit.lines(runs.map(run => run.text).join(''), widths[1] - 100, Math.max(8.5, fit.fontSize - 1)) > 1);
+        const labelLines = randomTumble && measurementReport.randomTumbleSpecLines(label, Boolean(value)) ||
+            (splitLabel ? [[{ text: vi.replace(/\s*\/\s*$/, '') + (value ? ':' : '') }], [{ text: en, italics: true }]] : [runs]);
         const res = resolutions[index] || '';
         const ref = references[index] || '';
         if (measure) {
             const size = Math.max(8.5, fit.fontSize - 1);
             height += Math.max(
-                (tumbleLines || [runs]).reduce((sum, line) =>
+                labelLines.reduce((sum, line) =>
                     sum + fit.lines(line.map(run => run.text).join(''), widths[1] - 100, size), 0) * fit.tableHeight(1, size),
                 fit.tableHeight(fit.lines(value, widths[2] + (showResolution ? 0 : widths[3]) - 100, size), size),
                 showResolution ? fit.tableHeight(fit.lines(res, widths[3] - 100, size), size) : 0,
@@ -362,7 +365,7 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
         }
         rows.push(new TableRow({ children: [
             cell([], 0),
-            cell((tumbleLines || [runs]).map(line => specPara(line, { fontSize: 9 })), 1),
+            cell(labelLines.map(line => specPara(line, { fontSize: 9 })), 1),
             cell(specPara(measurementReport.keepCelsiusWithValue(value), { fontSize: 9 }), 2, showResolution ? 0 : 1),
             ...(showResolution ? [cell(specPara(measurementReport.hasSpecResolution([res]) ? measurementReport.keepCelsiusWithValue(res) : washer ? '--' : '', {
                 fontSize: 9, alignment: AlignmentType.CENTER
@@ -1386,6 +1389,7 @@ async function main(opts) {
             standards = await resolveStoredStandards(cert, standards, eqName, tpl?.STANDARDS_USED);
         }
 
+        points = measurementReport.averageReportPoints(points);
         points = measurementReport.withMieleWasherReferences(points, ...names, tpl?.NAME, cert.EQUIPMENT_ID);
         const mieleWasher = [...names, tpl?.NAME, cert.EQUIPMENT_ID].some(measurementReport.isMieleWasher);
         if (mieleWasher) {
@@ -1427,8 +1431,7 @@ async function main(opts) {
         }
         specResolution = cert.SPEC_RESOLUTION || specResolution;
         const specs = {
-            range: measurementReport.normalizeSpecRange(reportProfile, reportProfile?.hydrostatic
-                ? measurementReport.normalizeBilingualRange(specRange) : specRange),
+            range: measurementReport.normalizeSpecRange(reportProfile, measurementReport.normalizeBilingualRange(specRange)),
             resolution: specResolution
         };
 
@@ -2040,39 +2043,9 @@ async function main(opts) {
                 ]
             }));
         } else {
-            // Pre-process and expand slash values in calibration points
-            const expandedPoints = [];
-            points.forEach(p => {
-                const asFound = String(p.AS_FOUND_VALUE || '');
-                if (asFound.includes('/')) {
-                    const valParts = asFound.split('/');
-                    const count = valParts.length;
-                    const unc = String(p.UNCERTAINTY || '');
-                    const uncParts = unc.includes('/') ? unc.split('/') : Array(count).fill(unc);
-                    
-                    let subLabels = ['1', '2', '3', '4', '5'];
-                    if ((p.PARAMETER_NAME || '').toLowerCase().includes('lực') || (p.PARAMETER_NAME || '').toLowerCase().includes('force')) {
-                        subLabels = ['BEGIN', 'MIDDLE', 'END'];
-                    }
-                    
-                    for (let idx = 0; idx < count; idx++) {
-                        expandedPoints.push({
-                            ...p,
-                            CAL_POINT: names.concat(tpl?.NAME, cert.EQUIPMENT_ID).some(measurementReport.isWascator) && p.CAL_POINT
-                                ? p.CAL_POINT : subLabels[idx] || String(idx + 1),
-                            AS_FOUND_VALUE: (valParts[idx] || '').trim(),
-                            UNCERTAINTY: (uncParts[idx] || '').trim()
-                        });
-                    }
-                } else {
-                    expandedPoints.push(p);
-                }
-            });
-
-            // Group expanded points by PARAMETER_NAME (true grouping by name, preserving first-seen order)
             const groups = [];
             const groupMap = new Map();
-            expandedPoints.forEach(p => {
+            points.forEach(p => {
                 const pn = p.PARAMETER_NAME || '' ;
                 let grp = groupMap.get(pn);
                 if (!grp) {

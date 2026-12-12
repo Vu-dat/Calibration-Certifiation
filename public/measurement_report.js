@@ -234,6 +234,27 @@ const measurementReport = (() => {
   };
   const precision = values => Math.min(12, Math.max(1, ...values.map(value => String(value).split(/[.,]/)[1]?.length || 0)));
   const decimal = (value, digits) => Number(value.toFixed(digits)).toFixed(digits).replace('.', ',');
+  function averageReadings(value) {
+    const text = String(value ?? '');
+    if (!text.includes('/')) return text;
+    const parts = text.split('/').map(part => part.trim()).filter(Boolean);
+    const values = parts.map(number);
+    if (!values.length || !values.every(Number.isFinite)) return text;
+    return decimal(values.reduce((sum, value) => sum + value, 0) / values.length, precision(parts));
+  }
+
+  function averageReportPoints(points) {
+    return points.map(point => {
+      const found = averageReadings(point.AS_FOUND_VALUE);
+      return found === point.AS_FOUND_VALUE || point.AS_FOUND_VALUE == null ? point : { ...point, AS_FOUND_VALUE: found };
+    });
+  }
+
+  function isHeatingRateLabel(label) {
+    const [vi, en] = splitRangeLabel(label);
+    return /^tốc độ gia nhiệt\s*\//i.test(vi.normalize('NFC')) && /^heating rate$/i.test(en || '');
+  }
+
   function difference(row, direction = 1) {
     const result = number(row.refValue) - number(row.found);
     return Number.isFinite(result) ? decimal(direction * result, precision([row.refValue, row.found])) : '';
@@ -719,11 +740,7 @@ const measurementReport = (() => {
         if (isTensileTable(table) && isPullForce(param)) {
           param = pullForce + ' (' + (forceUnit(param) || 'N') + ')';
         } else if (!accepted.includes(normalize(param))) return [];
-        const values = row.found.split('/').map(value => value.trim());
-        const numbers = values.map(number);
-        const found = table.averageLegacyReadings && values.length > 1 && numbers.every(Number.isFinite)
-          ? decimal(numbers.reduce((sum, value) => sum + value, 0) / numbers.length, precision(values))
-          : row.found;
+        const found = averageReadings(row.found);
         return [{ ...row, param: param.replace(crossheadSpeed, 'Crosshead speed'), point, found, refValue: row.refValue || row[table.legacyReference] || '' }];
       });
       const unit = table.unit ? rows[0]?.param.match(/\(([^()]+)\)\s*$/)?.[1] || table.unit.default : '';
@@ -1055,7 +1072,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;
