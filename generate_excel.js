@@ -475,6 +475,13 @@ function addBalanceWorksheet(workbook, balance) {
             points.filter(point => !measurementReport.isHydrostaticLayoutPoint(point)).forEach(function(p, i) {
                 var row = ws2.getRow(i + 2);
                 row.height = 20;
+                const sectionTitle = measurementReport.hydrostaticSectionName(p.CAL_POINT);
+                if (sectionTitle !== null) {
+                    ws2.mergeCells(i + 2, 1, i + 2, 8);
+                    row.getCell(1).value = sectionTitle;
+                    row.getCell(1).font = { name: 'Arial', size: 9, bold: true };
+                    return;
+                }
                 var vals = [
                     i + 1,
                     (p.PARAMETER_NAME?.startsWith(measurementReport.hydrostaticCustomTable)

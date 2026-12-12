@@ -1022,7 +1022,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=7"></script>
-    <script src="./measurement_report.js?v=28"></script>
+    <script src="./measurement_report.js?v=30"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -5432,8 +5432,10 @@ function formatParamNameHtml(rawName) {
     });
   };
 
+  const wascator = [window._currentWorkingEquipment, txt('f-inst-en')].some(measurementReport.isWascator);
   return lines.map((line, index) => {
     const label = formatMarker(line.trim());
+    if (wascator) return index > 0 ? `<strong><i>${label}</i></strong>` : `<strong>${label}</strong>`;
     if (!measurementReport.isEnglishLabel(line)) return label;
     return index === 0 ? `<i>${label}</i>`
       : `<i class="param-sub-en" style="font-weight:400;color:var(--text-muted);font-size:11.5px;">${label}</i>`;
@@ -6215,7 +6217,7 @@ function changeMullenGroups(button) {
 function renderMeasurementEditor(config, points = []) {
   config = measurementReport.configureHydrostaticTables(measurementReport.withHydraulicExtraParameters(config, points), points);
   const hydrostaticLayout = config?.hydrostatic ? points.filter(measurementReport.isHydrostaticLayoutPoint).map(row => ({
-    param: measurementReport.hydrostaticHiddenTable,
+    param: row.param ?? row.PARAMETER_NAME ?? row.parameterName,
     point: row.point ?? row.CAL_POINT ?? row.calPoint
   })) : [];
   activeMeasurementProfile = config?.hydrostatic ? { ...config, layoutPoints: hydrostaticLayout } : config;
@@ -6267,9 +6269,9 @@ function renderMeasurementEditor(config, points = []) {
     <div class="field"><label for="hydrostatic-new-table">Tên bảng kết quả</label>
       <input id="hydrostatic-new-table" class="lab-input-cell" maxlength="120"></div>
     <button type="button" class="btn-add-row" data-hydrostatic-action="add-table">+ Thêm bảng</button>
-    ${config.baseTables.filter(table => !config.tables.includes(table)).length ? `
+    ${config.baseTables.filter(table => !config.tables.some(visible => visible.parameters[0] === table.parameters[0])).length ? `
       <div class="field"><label for="hydrostatic-restore-table">Bảng mẫu đã xóa</label>
-        <select id="hydrostatic-restore-table">${config.baseTables.filter(table => !config.tables.includes(table))
+        <select id="hydrostatic-restore-table">${config.baseTables.filter(table => !config.tables.some(visible => visible.parameters[0] === table.parameters[0]))
           .map(table => `<option value="${escHtml(table.parameters[0])}">${escHtml(table.heading)}</option>`).join('')}</select></div>
       <button type="button" class="btn-add-row" data-hydrostatic-action="restore-table">Khôi phục bảng</button>` : ''}
   </div>` : '';
@@ -6317,7 +6319,11 @@ function renderMeasurementEditor(config, points = []) {
         <div class="mullen-editor-content">
           <button type="button" class="btn btn-secondary btn-sm mullen-delete-group" data-mullen-group-action="remove">${mullenGauge ? 'Xóa đồng hồ' : 'Xóa mục'}</button>`
         : heading ? `<h4>${printLabelHtml(heading)}</h4>` : ''}
-      ${config.hydrostatic ? `<button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="remove-table">Xóa bảng</button>` : ''}
+      ${config.hydrostatic ? `<div class="field-row" style="gap:8px;margin:6px 0">
+        <button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="remove-table">Xóa bảng</button>
+        <button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="add-section">+ Tên nhóm đầu bảng</button>
+        ${table.visibleColumns.includes(false) ? `<button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="restore-columns">Khôi phục cột đã xóa</button>` : ''}
+      </div>` : ''}
       ${mullenGauge ? `<div class="field-row">
         ${select('mullen-unit', 'Đơn vị áp suất', Object.keys(mullenPressureFactors),
           Object.keys(mullenPressureFactors).find(unit => unit.toLowerCase() === mullenUnit.toLowerCase()))}
@@ -6337,10 +6343,22 @@ function renderMeasurementEditor(config, points = []) {
         <input id="measurement-unit-${index}" data-measurement-unit value="${escHtml(table.unitValue)}" maxlength="12">
       </div>` : ''}
       <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}${table.topLeft ? ' martindale-top-left' : ''}"><table>
-        ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
-          ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}${tensile || mullenPointTable || config.hydraulic || config.hydrostatic ? '<th scope="col">Thao tác</th>' : ''}</tr></thead>
+        ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col"${table.visibleColumns?.[col] === false ? ' hidden' : ''}>
+          ${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
+          ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}
+          ${config.hydrostatic ? `<button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="hide-column" data-column="${col}"
+            aria-label="Xóa cột ${escHtml(vi || en || 'Thông số')}" ${table.visibleColumns.filter(Boolean).length <= 1 ? 'disabled' : ''}>×</button>` : ''}
+        </th>`).join('')}${tensile || mullenPointTable || config.hydraulic || config.hydrostatic ? '<th scope="col">Thao tác</th>' : ''}</tr></thead>
         ${Array.from(groups, ([groupLabel, group]) => `<tbody>${table.hydraulicDiameter && groupLabel
-          ? `<tr><th scope="rowgroup" colspan="${table.columns.length + 1}">${printLabelHtml(groupLabel)}</th></tr>` : ''}${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
+          ? `<tr><th scope="rowgroup" colspan="${(table.visibleColumns?.filter(Boolean).length ?? table.columns.length) + 1}">${printLabelHtml(groupLabel)}</th></tr>` : ''}${group.map((row, rowIndex) => {
+          const attrs = `data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"`;
+          const title = config.hydrostatic ? measurementReport.hydrostaticSectionName(row.point) : null;
+          if (title !== null) return `<tr ${attrs} data-hydrostatic-section>
+            <td colspan="${table.visibleColumns.filter(Boolean).length}" style="background:#f2f2f2">
+              <input class="lab-input-cell" data-hydrostatic-section-title aria-label="Tên nhóm" placeholder="Nhập tên nhóm" maxlength="120" value="${escHtml(title)}">
+            </td><td class="row-actions-cell"><button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="remove-section" aria-label="Xóa tên nhóm">−</button></td>
+          </tr>`;
+          return `<tr ${attrs}${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
             if (isFabricInspection && column.field === 'conf') {
               return `<td>${input(column, fabricInspectionRowConclusion(row, table)).replace('<input ', '<input readonly ')}</td>`;
@@ -6386,9 +6404,10 @@ function renderMeasurementEditor(config, points = []) {
               return `<td>${configured ? toleranceInput.replace('<input ', '<input readonly ') : toleranceInput}</td>`;
             }
             return `<td>${input(column, value)}</td>`;
-          }).join('')}
-          ${tensile || mullenPointTable || config.hydraulic || config.hydrostatic ? tensileActionCell(row, group.length, mullenPointTable, config.hydrostatic || config.hydraulic && !table.hydraulicExtra && !table.hydraulicDiameter) : ''}
-        </tr>`).join('')}</tbody>`).join('')}
+          }).map((cell, col) => table.visibleColumns?.[col] === false ? cell.replace('<td', '<td hidden') : cell).join('')}
+          ${tensile || mullenPointTable || config.hydraulic || config.hydrostatic ? tensileActionCell(row, group.length, mullenPointTable, config.hydrostatic || config.hydraulic && !table.hydraulicExtra && !table.hydraulicDiameter, config.hydrostatic) : ''}
+        </tr>`;
+        }).join('')}</tbody>`).join('')}
       </table></div>
       ${config.hydrostatic && table.hydraulicDiameter ? [
         ['Vòm kẹp mẫu trên/ Dome', 'Vòm kẹp mẫu trên - '],
@@ -6406,7 +6425,7 @@ function renderMeasurementEditor(config, points = []) {
   }
   editor.oninput = event => {
     const section = event.target.closest('[data-measurement-table]');
-    if (!section) return;
+    if (!section || event.target.hasAttribute('data-hydrostatic-section-title')) return;
     const table = tables[Number(section.dataset.measurementTable)];
     if (event.target.hasAttribute('data-measurement-unit')) {
       const unit = event.target.value.trim() || table.unit.default;
@@ -6524,14 +6543,37 @@ function renderMeasurementEditor(config, points = []) {
       } else if (action === 'restore-table') {
         const param = editor.querySelector('#hydrostatic-restore-table').value;
         records = records.filter(row => !measurementReport.isHydrostaticLayoutPoint(row) || row.point !== param);
-      } else if (action === 'remove-table') {
+      } else {
         const section = tableAction.closest('[data-measurement-table]');
         const table = tables[Number(section.dataset.measurementTable)];
-        const removed = new Set([...section.querySelectorAll('[data-measurement-row]')]
-          .map(row => row.dataset.param));
-        records = records.filter(row => !removed.has(row.param));
-        if (!table.hydrostaticCustom) {
-          records.push({ param: measurementReport.hydrostaticHiddenTable, point: table.parameters[0] });
+        const keys = new Set(table.columns.map(column => measurementReport.hydrostaticColumnKey(table, column)));
+        if (action === 'hide-column') {
+          const column = table.columns[Number(tableAction.dataset.column)];
+          records.push({ param: measurementReport.hydrostaticHiddenColumn, point: measurementReport.hydrostaticColumnKey(table, column) });
+        } else if (action === 'restore-columns') {
+          records = records.filter(row => row.param !== measurementReport.hydrostaticHiddenColumn || !keys.has(row.point));
+        } else if (action === 'remove-table') {
+          const removed = new Set([...section.querySelectorAll('[data-measurement-row]')].map(row => row.dataset.param));
+          records = records.filter(row => !removed.has(row.param) &&
+            (row.param !== measurementReport.hydrostaticHiddenColumn || !keys.has(row.point)));
+          if (!table.hydrostaticCustom) {
+            records.push({ param: measurementReport.hydrostaticHiddenTable, point: table.parameters[0] });
+          }
+        } else {
+          const row = tableAction.closest('[data-measurement-row]');
+          const rowIndex = [...editor.querySelectorAll('[data-measurement-row]')].indexOf(row || section.querySelector('[data-measurement-row]'));
+          if (action === 'remove-section') {
+            if (table.hydrostaticCustom && section.querySelectorAll('[data-measurement-row]').length === 1) {
+              records[rowIndex] = { param: table.parameters[0], point: '' };
+            } else {
+              records.splice(rowIndex, 1);
+            }
+          } else {
+            const point = measurementReport.newHydraulicPoint(row?.dataset.point) + measurementReport.hydrostaticSection;
+            records.splice(rowIndex < 0 ? records.length : rowIndex + Number(Boolean(row)), 0, {
+              param: table.parameters[0], point
+            });
+          }
         }
       }
       renderMeasurementEditor(config, records);
@@ -6628,14 +6670,18 @@ function tensileGroupControls(table, group, groups) {
   </div>`;
 }
 
-function tensileActionCell(row, groupSize, standardValue = false, allowEmpty = false) {
+function tensileActionCell(row, groupSize, standardValue = false, allowEmpty = false, allowSection = false) {
   const label = standardValue || measurementReport.isPullForce(row.param) ? 'dòng giá trị chuẩn' : 'điểm hiệu chuẩn';
   return `<td class="row-actions-cell">${rowActionButtons(
     'Thêm ' + label, 'data-tensile-action="add-point"', 'Xóa ' + label, 'data-tensile-action="remove-point"',
-    { disableRemove: groupSize <= 1 && !allowEmpty })}</td>`;
+    { disableRemove: groupSize <= 1 && !allowEmpty })}${allowSection
+      ? '<button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="add-section" aria-label="Thêm tên nhóm bên dưới">+ Tên nhóm</button>' : ''}</td>`;
 }
 
 function readMeasurementRow(row, table, section) {
+  const title = row.querySelector('[data-hydrostatic-section-title]');
+  if (title) return { param: row.dataset.param, point: measurementReport.newHydraulicPoint(row.dataset.point)
+    + measurementReport.hydrostaticSection + title.value.trim() };
   const result = { param: row.dataset.param, point: row.dataset.point, found: '', refValue: '', unc: '', tol: '', conf: '', refEq: row.dataset.refEq || table.standard || '' };
   row.querySelectorAll('[data-measurement-field]').forEach(input => {
     result[input.dataset.measurementField] = input.value.trim();
@@ -6970,7 +7016,8 @@ function buildResultsTableHtml(allRes) {
           if (i === 0) h += '<td class="tdl" rowspan="' + n + '">' + paramCellHtml(g.name) + '</td>';
           if (!hidePointColumn) h += '<td>' + escHtml(r.point) + '</td>';
         } else {
-          h += '<td class="tdl"' + (hidePointColumn ? '' : ' colspan="2"') + '>' + paramCellHtml(g.name) + '</td>';
+          h += '<td class="tdl">' + paramCellHtml(g.name) + '</td>';
+          if (!hidePointColumn) h += '<td>' + escHtml(r.point) + '</td>';
         }
         h += '<td>' + escHtml(r.foundAvg || r.found || '') + '</td>';
         h += '<td>' + escHtml(r.unc || '') + '</td>';
@@ -7228,7 +7275,7 @@ function renderMeasurementPrintTable(table) {
   return `${table.heading ? `<b style="${headingStyle}">${headingHtml}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
         <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}${table.headerFill ? `background:#${table.headerFill};` : ''}${table.pressureTesterGrid ? 'background:#F2F2F2;' : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
         <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeights?.[rowIndex] ?? table.rowHeight}pt"` : ''}>${row.map((value, col) => {
-          if (table.sectionRows && row.length === 1) return `<td colspan="${table.headers.length}" style="${cellStyle}font-weight:bold;text-align:left">${printLabelHtml(value)}</td>`;
+          if (row.section) return `<td colspan="${table.headers.length}" style="${cellStyle}font-weight:bold;text-align:left">${printLabelHtml(value)}</td>`;
           const span = measurementReport.cellSpan(table, rowIndex, col);
           const style = cellStyle + (col === table.pointColumn ? 'font-size:10pt;' : '');
           return span ? `<td style="${style}"${span > 1 ? ` rowspan="${span}"` : ''}>${table.labelColumns?.includes(col) ? printLabelHtml(value) : escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
@@ -7268,7 +7315,7 @@ window.addEventListener('afterprint', fitCertificatePrintPage);
 
 function buildPrintTemplateHtml() {
   const allStd = collectAllStandards();
-  const allRes = collectCalibrationResults();
+  const allRes = measurementReport.withWascatorPoints(collectCalibrationResults(), window._currentWorkingEquipment, txt('f-inst-en'));
   const certNo = txt('f-certno');
   const calDate = fmtDateSlash(txt('f-caldate'));
   const reCal = fmtDateSlash(syncNextCalibrationDate());
@@ -7517,7 +7564,7 @@ function buildPrintTemplateHtml() {
       }
       const isMulti = grp.rows.length > 1;
       rowHtml += `
-        ${hidePointColumn ? '' : `<td style="font-weight:600;font-size:10pt;">${escHtml(isMulti ? r.point : '')}</td>`}
+        ${hidePointColumn ? '' : `<td style="font-weight:600;font-size:10pt;">${escHtml(r.point || '')}</td>`}
         <td style="font-size:10pt;">${escHtml(r.found || '')}</td>
         <td style="font-size:10pt;">${escHtml(r.unc || '--')}</td>
         <td style="font-size:10pt;">${escHtml(r.refValue || '')}</td>

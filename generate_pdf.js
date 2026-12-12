@@ -778,8 +778,8 @@ function signatureBlock(doc, cert, tpl, extraLines = 0) {
 
 // Vẽ dòng đầu tên thông số; nếu cuối dòng có marker (M)/(C)/(*) thì vẽ marker dạng
 // CHỮ NHỎ NÂNG LÊN (superscript ~65% cỡ chữ chính, dịch y lên 2.5pt) ngay sau dòng VN
-function drawParamFirstLine(doc, line, x, y, size, width) {
-  sf(doc, false); doc.fontSize(size || 10).fillColor('#000000');
+function drawParamFirstLine(doc, line, x, y, size, width, bold = false) {
+  sf(doc, bold); doc.fontSize(size || 10).fillColor('#000000');
   var m = String(line).match(/\(([MC*])\)\s*$/);
   if (!m) {
     drawTextWithDegree(doc, line, x, y, { width: width, lineGap: 0 });
@@ -790,7 +790,7 @@ function drawParamFirstLine(doc, line, x, y, size, width) {
   if (!width) {
     drawTextWithDegree(doc, clean, x, y, {lineGap: 0});
     var w = doc.widthOfString(clean);
-    sf(doc, false); doc.fontSize((size || 10) * 0.65);
+    sf(doc, bold); doc.fontSize((size || 10) * 0.65);
     drawTextWithDegree(doc, m[0], x + w, y - 2.5, {lineGap: 0});
     doc.fontSize(size || 10);
     return (size || 10) * 1.15;
@@ -817,7 +817,7 @@ function drawParamFirstLine(doc, line, x, y, size, width) {
     if (j === wrappedLines.length - 1) {
       drawTextWithDegree(doc, wrappedLines[j], x, drawY, { lineGap: 0 });
       var w = doc.widthOfString(wrappedLines[j]);
-      sf(doc, false); doc.fontSize((size || 10) * 0.65);
+      sf(doc, bold); doc.fontSize((size || 10) * 0.65);
       drawTextWithDegree(doc, m[0], x + w, drawY - 2.5, { lineGap: 0 });
       doc.fontSize(size || 10);
     } else {
@@ -918,6 +918,7 @@ function getGroupRowHeights(doc, grp, tpl, hidePointColumn) {
     }
     var testLines = testTxt.split('\n');
     var calcH = 0;
+    var singleTextW = (hidePointColumn ? 216.6 : 168.0) - 34.2;
     sf(doc, false); doc.fontSize(10);
     testLines.forEach(function(line, idx) {
       sf(doc, false, measurementReport.isEnglishLabel(line));
@@ -926,15 +927,14 @@ function getGroupRowHeights(doc, grp, tpl, hidePointColumn) {
         var clean = m ? line.substring(0, line.length - m[0].length) : line;
         var mwords = clean.split(' ');
         var mcur = '', mlines = 1;
-        var textWidth = 216.6 - 34.2;
         for (var mi = 0; mi < mwords.length; mi++) {
           var mt = mcur ? mcur + ' ' + mwords[mi] : mwords[mi];
-          if (doc.widthOfString(mt) > textWidth && mcur) { mlines++; mcur = mwords[mi]; }
+          if (doc.widthOfString(mt) > singleTextW && mcur) { mlines++; mcur = mwords[mi]; }
           else mcur = mt;
         }
         calcH += mlines * (10 * 1.15);
       } else {
-        calcH += doc.heightOfString(line, { width: 216.6 - 34.2, lineGap: 0 });
+        calcH += doc.heightOfString(line, { width: singleTextW, lineGap: 0 });
       }
     });
     sf(doc, false);
@@ -1120,7 +1120,7 @@ function drawConfiguredResultsPage(doc, page) {
     const tableWidth = table.widths ? table.widths.reduce((sum, width) => sum + width, 0) / 20 : 545.6;
     const lineHeight = headerHeight / 3;
     const fontSize = table.fontSize ?? (table.widths ? 10 : 9);
-    let x = table.pressureTesterGrid ? (table.sectionRows ? 42 : 36) : 28.7;
+    let x = table.pressureTesterGrid ? (table.diameterTable ? 42 : 36) : 28.7;
     table.headers.forEach(([vi, en, unit], col) => {
       const width = table.weights[col] * tableWidth / 100;
       const y = table.headerY;
@@ -1155,7 +1155,7 @@ function drawConfiguredResultsPage(doc, page) {
       let top = y + headerHeight;
       table.rows.forEach((row, index) => {
         const currentHeight = table.rowHeights?.[index] ?? rowHeight;
-        if (table.sectionRows && row.length === 1) {
+        if (row.section) {
           if (col === 0) {
             doc.rect(x, top, tableWidth, currentHeight).stroke();
             drawLabelRuns(doc, measurementReport.labelRuns(row[0]), x + 4, top + 5, tableWidth - 8, true);
@@ -1220,24 +1220,27 @@ function drawResultsTable(doc, pts, pageContext) {
   doc.text(VN.sec16En, 100.9, 146.1, {lineGap: 0});
  
   var T = 160.3, TH = 38.8;
-  var cols = [28.7, 216.6, 289.7, 355.3, 451.2, 511.6, 574.3];
+  var cols = [28.7, ...(!hidePointColumn ? [168.0] : []), 216.6, 289.7, 355.3, 451.2, 511.6, 574.3];
+  const labels = [...VN.resH];
+  const translations = [...VN.resHE];
+  if (!hidePointColumn) {
+    labels.splice(1, 0, "Điểm HC");
+    translations.splice(1, 0, "Cal. Point");
+  }
   
   function drawTableHeader(yT) {
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < cols.length - 1; i++) {
       var x0 = i === 0 ? cols[0] : cols[i];
       var x1 = cols[i + 1];
       doc.rect(x0, yT, x1 - x0, TH).fillColor('#FFFFFF').fill();
       sf(doc, true); doc.fontSize(10).fillColor('#000000');
-      doc.text(VN.resH[i], x0, yT + 6.6, {width: x1 - x0, align: 'center', lineGap: 0});
-      if (i === 3) { sf(doc, true); doc.fontSize(10); } else { sf(doc, true, true); doc.fontSize(10); }
-      doc.text(VN.resHE[i], x0, yT + 19.0, {width: x1 - x0, align: 'center', lineGap: 0});
+      doc.text(labels[i], x0, yT + 6.6, {width: x1 - x0, align: 'center', lineGap: 0});
+      if (labels[i] === VN.resH[3]) { sf(doc, true); doc.fontSize(10); } else { sf(doc, true, true); doc.fontSize(10); }
+      doc.text(translations[i], x0, yT + 19.0, {width: x1 - x0, align: 'center', lineGap: 0});
     }
     doc.lineWidth(0.3).strokeColor('#000000');
-    doc.rect(cols[0], yT, cols[6] - cols[0], TH).stroke();
-    for (var g = 0; g < 6; g++) {
-      doc.moveTo(cols[g], yT).lineTo(cols[g], yT + TH).stroke();
-    }
-    doc.moveTo(cols[6], yT).lineTo(cols[6], yT + TH).stroke();
+    doc.rect(cols[0], yT, cols.at(-1) - cols[0], TH).stroke();
+    for (const x of cols.slice(1, -1)) doc.moveTo(x, yT).lineTo(x, yT + TH).stroke();
   }
 
   // Draw initial header
@@ -1321,7 +1324,7 @@ function drawResultsTable(doc, pts, pageContext) {
         doc.moveTo(dcols[hidePointColumn ? 2 : 1], y + rowH).lineTo(dR[6], y + rowH).stroke();
       }
       for (var g2 = 0; g2 < 7; g2++) {
-        if (g2 === 1 && (!isMulti || hidePointColumn)) continue;
+        if (g2 === 1 && hidePointColumn) continue;
         doc.moveTo(dcols[g2], y).lineTo(dcols[g2], y + rowH).stroke();
       }
       doc.moveTo(dR[6], y).lineTo(dR[6], y + rowH).stroke();
@@ -1344,7 +1347,7 @@ function drawResultsTable(doc, pts, pageContext) {
       
       sf(doc, false); doc.fontSize(10).fillColor('#000000');
       
-      var rightBoundary = isMulti && !hidePointColumn ? 168.0 : 216.6;
+      var rightBoundary = hidePointColumn ? 216.6 : 168.0;
       var textWidth = rightBoundary - 34.2;
       
       if (paramTxt) {
@@ -1353,9 +1356,9 @@ function drawResultsTable(doc, pts, pageContext) {
         var startY = y + (cellH - paramH) / 2;
         
         paramTxt.split('\n').forEach((line, index) => {
-          sf(doc, false, measurementReport.isEnglishLabel(line));
+          sf(doc, pageContext.isWascator, measurementReport.isEnglishLabel(line) || pageContext.isWascator && index === 2);
           if (index === 0) {
-            startY += drawParamFirstLine(doc, line, 34.2, startY, 10, textWidth);
+            startY += drawParamFirstLine(doc, line, 34.2, startY, 10, textWidth, pageContext.isWascator);
           } else {
             const options = { width: textWidth, lineGap: 0 };
             doc.text(line, 34.2, startY, options);
@@ -1365,7 +1368,7 @@ function drawResultsTable(doc, pts, pageContext) {
         sf(doc, false);
       }
       
-      if (isMulti && !hidePointColumn && pointTxt) drawCell(doc, pointTxt, dcols[1], y, dR[1] - dcols[1], rowH);
+      if (!hidePointColumn && pointTxt) drawCell(doc, pointTxt, dcols[1], y, dR[1] - dcols[1], rowH);
       if (foundTxt) drawCell(doc, foundTxt, dcols[2], y, dR[2] - dcols[2], rowH);
       if (uncTxt) drawCell(doc, uncTxt, dcols[3], y, dR[3] - dcols[3], rowH);
       if (refTxt) drawCell(doc, refTxt, dcols[4], y, dR[4] - dcols[4], rowH);
@@ -2228,6 +2231,8 @@ async function main(opts) {
         : resolveEquipmentReportProfile(tpl?.REPORT_PROFILE, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID));
     const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);
     if (reportProfile && cert.SPEC_RANGE) cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
+    const isWascator = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID].some(measurementReport.isWascator);
+    pts = measurementReport.withWascatorPoints(pts, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
     var expandedPoints = [];
     pts.forEach(function(p) {
       var asFound = String(p.AS_FOUND_VALUE || '');
@@ -2244,7 +2249,7 @@ async function main(opts) {
         
         for (var idx = 0; idx < count; idx++) {
           var pCopy = Object.assign({}, p);
-          pCopy.CAL_POINT = subLabels[idx] || String(idx + 1);
+          pCopy.CAL_POINT = isWascator && p.CAL_POINT ? p.CAL_POINT : subLabels[idx] || String(idx + 1);
           pCopy.AS_FOUND_VALUE = (valParts[idx] || '').trim();
           pCopy.UNCERTAINTY = (uncParts[idx] || '').trim();
           expandedPoints.push(pCopy);
@@ -2397,6 +2402,7 @@ async function main(opts) {
       currentPage: firstResultsPage,
       totalPages: totalPages,
       hidePointColumn,
+      isWascator,
       tpl: tpl
     };
     let tableEnd;

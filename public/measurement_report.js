@@ -74,6 +74,17 @@ const measurementReport = (() => {
       ? points : [...points, jis.hammer];
   }
 
+  const isWascator = value => /wascator|^eq-000021$/i.test(String(value ?? '').trim());
+  function withWascatorPoints(points, ...names) {
+    if (!names.some(isWascator)) return points;
+    return points.map(point => {
+      const row = read(point);
+      if (!/washing speed|tốc độ giặt|\/\s*time\b|^thời gian/i.test(row.param.normalize('NFC')) ||
+          String(row.point).trim() || !row.refValue) return point;
+      return { ...point, CAL_POINT: row.refValue, point: row.refValue };
+    });
+  }
+
   function normalizeBilingualRange(range) {
     return String(range || '').replace(
       /(Kích thước đầu ma sát|Độ cao phồng|Tốc độ tăng áp|Mực nước|Tốc độ gia nhiệt)(?:[^\S\r\n]*:[^\S\r\n]*|[^\S\r\n]+)(Finger Dimension|Distension|Pressure Gradient|Water Level|Heating rate)(?=[^\S\r\n]*(?::|$))/gim,
@@ -122,6 +133,12 @@ const measurementReport = (() => {
 
   function splitLabelTranslation(line) {
     line = formatLabelCase(line);
+    // `Tên (C) / English name / (Unit)`: keep the unit apart from the English name.
+    const parts = line.split(/\s*\/\s*/);
+    if (parts.length === 3) {
+      const [vi, en, unit] = parts.map(part => part.trim());
+      if (vi && en && /^\([^()]+\)$/.test(unit) && !isEnglishLabel(vi) && isEnglishLabel(en)) return [vi, en, unit];
+    }
     for (const match of line.matchAll(/\/\s*(?=[A-Za-z]{2})/g)) {
       const first = line.slice(0, match.index).trim();
       if (first.lastIndexOf('(') > first.lastIndexOf(')')) continue;
@@ -550,13 +567,24 @@ const measurementReport = (() => {
 
   const hydrostaticHiddenTable = 'Hydrostatic: hidden table';
   const hydrostaticCustomTable = 'Hydrostatic: custom table: ';
-  const isHydrostaticLayoutPoint = point => read(point).param === hydrostaticHiddenTable;
+  const hydrostaticHiddenColumn = 'Hydrostatic: hidden column';
+  const hydrostaticSection = 'Hydrostatic: section: ';
+  const isHydrostaticLayoutPoint = point => [hydrostaticHiddenTable, hydrostaticHiddenColumn].includes(read(point).param);
+  const hydrostaticColumnKey = (table, column) => JSON.stringify([table.parameters[0], column.field || column.formula]);
+
+  function hydrostaticSectionName(point) {
+    const value = String(point || '').replace(hydraulicPointPattern, '');
+    return value.startsWith(hydrostaticSection) ? value.slice(hydrostaticSection.length) : null;
+  }
+
+  const sectionRow = text => Object.assign([text], { section: true });
 
   function configureHydrostaticTables(config, points) {
     if (!config?.hydrostatic) return config;
     const base = config.baseTables || config.tables;
     const records = points.map(read);
-    const hidden = new Set(records.filter(isHydrostaticLayoutPoint).map(row => row.point));
+    const hidden = new Set(records.filter(row => row.param === hydrostaticHiddenTable).map(row => row.point));
+    const hiddenColumns = new Set(records.filter(row => row.param === hydrostaticHiddenColumn).map(row => row.point));
     const names = [...new Set(records.map(row => row.param).filter(name => name.startsWith(hydrostaticCustomTable)))];
     const columns = [
       { field: 'point', label: ['Thông số / Điểm đo', 'Parameter / Point'], width: 22 },
@@ -572,7 +600,10 @@ const measurementReport = (() => {
         heading: '16.' + (base.length + index + 1) + ' ' + name.slice(hydrostaticCustomTable.length),
         parameters: [name], columns, hydrostaticCustom: true
       }))
-    ] };
+    ].map(table => {
+      const visible = table.columns.map(column => !hiddenColumns.has(hydrostaticColumnKey(table, column)));
+      return { ...table, visibleColumns: visible.some(Boolean) ? visible : visible.map(() => true) };
+    }) };
   }
 
   function withHydraulicExtraParameters(config, points) {
@@ -601,9 +632,11 @@ const measurementReport = (() => {
       if (!groups.has(label)) groups.set(label, []);
       groups.get(label).push(prefix ? [row[0].slice(prefix[0].length), ...row.slice(1)] : row);
     }
-    return [...hydraulicDiameterLabels, ''].flatMap(label => {
+    const groupOrder = groups.get('')?.some(row => hydrostaticSectionName(row[0]) !== null)
+      ? ['', ...hydraulicDiameterLabels] : [...hydraulicDiameterLabels, ''];
+    return groupOrder.flatMap(label => {
       const entries = groups.get(label);
-      return entries ? (label ? [[label], ...entries] : entries) : [];
+      return entries ? (label ? [sectionRow(label), ...entries] : entries) : [];
     });
   }
 
@@ -806,9 +839,27 @@ const measurementReport = (() => {
         }))
       };
       if (table.hydraulicDiameter) {
-        result.sectionRows = true;
+        result.diameterTable = true;
         result.rows = hydraulicDiameterRows(result.rows);
       }
+      if (config.hydrostatic) {
+        result.rows = result.rows.flatMap((row, index) => {
+          const point = table.hydraulicDiameter ? row[0] : table.rows[index].point;
+          const title = hydrostaticSectionName(point);
+          return title === null ? [row] : title ? [sectionRow(title)] : [];
+        });
+      }
+      if (table.visibleColumns?.includes(false)) {
+        const visible = column => table.visibleColumns[column];
+        const visibleWeights = result.weights.filter((_, index) => visible(index));
+        const total = visibleWeights.reduce((sum, weight) => sum + weight, 0);
+        result.headers = result.headers.filter((_, index) => visible(index));
+        result.weights = visibleWeights.map(weight => weight * 100 / total);
+        if (result.widths) result.widths = result.widths.filter((_, index) => visible(index));
+        result.pointColumn = table.columns.filter((_, index) => visible(index)).findIndex(column => column.field === 'point');
+        result.rows = result.rows.map(row => row.section ? row : row.filter((_, index) => visible(index)));
+      }
+      result.sectionRows = result.rows.some(row => row.section);
       return result;
     });
   }
@@ -827,7 +878,7 @@ const measurementReport = (() => {
   function pages(config, points, notesHeight) {
     const resultTables = tables(config, points);
     if (!config.hydrostatic) return pagesFromTables(resultTables, notesHeight);
-    const ring = resultTables.findIndex(table => table.sectionRows);
+    const ring = resultTables.findIndex(table => table.diameterTable);
     const pages = ring > 0
       ? [...pagesFromTables(resultTables.slice(0, ring), 0), ...pagesFromTables(resultTables.slice(ring), notesHeight, 146.1)]
       : pagesFromTables(resultTables, notesHeight);
@@ -907,7 +958,7 @@ const measurementReport = (() => {
         }
         const capacityEnd = end;
         while (end > index && end < rows.length && cellSpan(table, end, table.groupColumn) === 0) end--;
-        if (table.sectionRows && rows[end - 1]?.length === 1 && end > index + 1) end--;
+        if (rows[end - 1]?.section && end > index + 1) end--;
         if (index === end && page.tables.length) {
           result.push({ tables: [], end: startY });
           continue;
@@ -969,7 +1020,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

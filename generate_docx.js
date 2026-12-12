@@ -552,11 +552,17 @@ function resultParameterLines(value, width, fontSize) {
     const [vi, en, ...rest] = lines;
     const englishRuns = en ? measurementReport.labelRuns(en) : [];
     if (!vi || measurementReport.isEnglishLabel(vi) || !englishRuns.some(run => run.italics)) {
-        return lines.map(measurementReport.labelRuns);
+        return lines.map(line => measurementReport.labelRuns(line).map(run => ({ ...run, bold: true })));
     }
+    // Parameter column: Vietnamese line (bold, marker as bold superscript), English line and unit line (bold italic).
+    const marker = /^\(([MC*])\)$/.test(vi.match(/\([MC*]\)\s*$/)?.[0] || '') ? vi.match(/\([MC*]\)\s*$/)[0] : '';
+    const viRuns = marker
+        ? [{ text: vi.slice(0, vi.length - marker.length).trim(), bold: true }, { text: marker, superScript: true, bold: true }]
+        : [{ text: vi, bold: true }];
     return [
-        ...bilingualLabelLines([{ text: vi }], englishRuns, width, fontSize),
-        ...rest.map(measurementReport.labelRuns)
+        viRuns,
+        englishRuns.map(run => ({ ...run, bold: true, italics: true })),
+        ...rest.map(line => measurementReport.labelRuns(line).map(run => ({ ...run, bold: true, italics: true })))
     ];
 }
 
@@ -612,7 +618,7 @@ function createResultTables(tables, fixedLayout = false) {
                         bold: table.pressureTesterGrid && col === row.length - 1,
                         keepNext: Boolean(table.widths) && !table.headerFill && index < table.rows.length - 1
                     }));
-                    if (table.sectionRows && row.length === 1) {
+                    if (row.section) {
                         return t2Cell([para(measurementReport.labelRuns(value), {
                             fontSize, bold: true, alignment: AlignmentType.LEFT, keepNext: true, spacing: cellSpacing
                         })], tableWidth, widths.length, { margins: cellMargins, vAlign });
@@ -636,7 +642,7 @@ function createResultTables(tables, fixedLayout = false) {
                 tableIndex ? [para('', { keepNext: true, spacing: { before: 0, after: 0, line: 150 } })] : []),
             new Table({ rows, columnWidths: widths, width: { size: tableWidth, type: WidthType.DXA },
                 layout: fixedLayout ? TableLayoutType.FIXED : undefined, borders: TABLE_BORDER_GRID,
-                indent: table.pressureTesterGrid && table.sectionRows ? { size: 120, type: WidthType.DXA }
+                indent: table.pressureTesterGrid && table.diameterTable ? { size: 120, type: WidthType.DXA }
                     : table.headerFill ? { size: -147, type: WidthType.DXA } : undefined }),
             ...createResultFigures(table.images, fixedLayout)
         ];
@@ -969,30 +975,38 @@ function cleanParamName(name) {
 // ─── English translation matcher for Table 2 parameter names ───────────
 function formatParamParagraphs(paramName, width, alignment = AlignmentType.LEFT, pageBreakBefore = false, keepNext = false) {
     const rawName = String(paramName || '');
-    
-    // 1. Extract unit at the end in parentheses
+
+    // 1. Third `Tên (C) / English / (Unit)` segment: keep the unit on its own line
     let unit = '';
-    const unitMatch = rawName.match(/\((mm|rpm|N|g|°C|cpm|mm\/s)\)\s*$/i);
-    let raw = rawName;
-    if (unitMatch) {
-        unit = unitMatch[0];
-        raw = raw.substring(0, raw.length - unitMatch[0].length).trim();
+    const parts = rawName.trim().split(/\r?\n/).flatMap(measurementReport.splitLabelTranslation);
+    if (parts.length > 2 && /^\([^()]+\)$/.test(String(parts[2]).trim())) {
+        unit = String(parts[2]).trim();
+        parts.length = 2;
     }
-    
-    // 2. Extract marker (M), (C), or (*)
+
+    // 2. Unit at the end in parentheses
+    if (!unit) {
+        const unitMatch = rawName.match(/\((mm|rpm|N|g|°C|cpm|mm\/s)\)\s*$/i);
+        if (unitMatch) {
+            unit = unitMatch[0];
+            const last = parts.length - 1;
+            parts[last] = parts[last].replace(/\((mm|rpm|N|g|°C|cpm|mm\/s)\)\s*$/i, '').trim();
+        }
+    }
+
+    // 3. Extract marker (M), (C), or (*)
     let marker = '';
-    const parts = raw.trim().split(/\r?\n/).flatMap(measurementReport.splitLabelTranslation);
     const markerMatch = parts[0].match(/\(([MC*])\)/);
     if (markerMatch) {
         marker = markerMatch[0];
         parts[0] = parts[0].replace(/\(([MC*])\)/g, '').trim();
     }
     
-    // 3. Separate Vietnamese and English parts
+    // 4. Separate Vietnamese and English parts
     let vi = '';
     let en = '';
-    
-    raw = parts[0];
+
+    let raw = parts[0];
     if (parts.length > 1) {
         vi = parts[0].trim();
         en = parts.slice(1).join('\n').trim();
@@ -1033,24 +1047,28 @@ function formatParamParagraphs(paramName, width, alignment = AlignmentType.LEFT,
     
     const paras = [];
     
-    // Paragraph 1: Vietnamese + marker (superscript)
-    const viRuns = [{ text: vi, italics: measurementReport.isEnglishLabel(vi) }];
+    // Line 1: Vietnamese name, bold, plus the (C)/(M)/(*) marker as a bold superscript
+    const viRuns = [{ text: vi, bold: true, italics: measurementReport.isEnglishLabel(vi) }];
     if (marker) {
-        viRuns.push({ text: marker, superScript: true });
+        viRuns.push({ text: marker, superScript: true, bold: true });
     }
-    const translations = en ? en.split('\n').map(measurementReport.labelRuns) : [];
-    const lines = translations.length
-        ? [...bilingualLabelLines(viRuns, translations[0], width - 200, 10), ...translations.slice(1)]
-        : [viRuns];
+    // Line 2: English name, bold and italic
+    const enRuns = en
+        ? en.split('\n').flatMap(measurementReport.labelRuns).map(run => ({ ...run, bold: true, italics: true }))
+        : [];
+    const lines = enRuns.length ? [viRuns, enRuns] : [viRuns];
     lines.forEach((runs, index) => paras.push(new Paragraph({
-        children: runs.map(run => txtRun(run.text, { fontSize: 10, ...run })),
+        children: runs.map(run => {
+            const { text, ...style } = run;
+            return txtRun(text, { fontSize: 10, ...style });
+        }),
         alignment, spacing: { before: 0, after: 0 }, pageBreakBefore: index === 0 && pageBreakBefore, keepNext
     })));
-    
-    // Paragraph 3: Unit
+
+    // Line 3: Unit in parentheses, bold and italic, without a leading slash
     if (unit) {
         paras.push(new Paragraph({
-            children: [txtRun(unit, { fontSize: 10 })],
+            children: [txtRun(unit, { fontSize: 10, bold: true, italics: true })],
             alignment,
             spacing: { before: 0, after: 0 },
             keepNext
@@ -1367,6 +1385,8 @@ async function main(opts) {
         } else {
             standards = await resolveStoredStandards(cert, standards, eqName, tpl?.STANDARDS_USED);
         }
+
+        points = measurementReport.withWascatorPoints(points, ...names, tpl?.NAME, cert.EQUIPMENT_ID);
 
         // Dữ liệu thô của Cân (nếu có) — dùng cho 3 bảng đặc thù ở Mục 16
         const balanceData = parseBalanceRaw(cert, opts && opts.data);
@@ -1920,7 +1940,7 @@ async function main(opts) {
             })), true));
         } else if (reportProfile) {
             const tables = measurementReport.tables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range));
-            if (reportProfile.hydraulic) tables.find(table => table.sectionRows).startOnNewPage = true;
+            if (reportProfile.hydraulic) tables.find(table => table.diameterTable).startOnNewPage = true;
             children.push(...createResultTables(tables, true));
         } else if (balanceData) {
             // Cân điện tử: 3 bảng Sai lệch chỉ thị / Độ lặp lại / Độ lệch góc
@@ -2030,7 +2050,8 @@ async function main(opts) {
                     for (let idx = 0; idx < count; idx++) {
                         expandedPoints.push({
                             ...p,
-                            CAL_POINT: subLabels[idx] || String(idx + 1),
+                            CAL_POINT: names.concat(tpl?.NAME, cert.EQUIPMENT_ID).some(measurementReport.isWascator) && p.CAL_POINT
+                                ? p.CAL_POINT : subLabels[idx] || String(idx + 1),
                             AS_FOUND_VALUE: (valParts[idx] || '').trim(),
                             UNCERTAINTY: (uncParts[idx] || '').trim()
                         });
@@ -2093,11 +2114,14 @@ async function main(opts) {
                             ]
                         }));
                     } else {
-                        // Single row parameter layout
+                        // Single row parameter layout: keep the Cal. Point column the same as multi-point rows
                         t2Rows.push(new TableRow({
                             height: exactHeight ? { value: exactHeight, rule: HeightRule.AT_LEAST } : undefined,
                             children: [
-                                t2Cell(formatParamParagraphs(paramName, 3757, AlignmentType.LEFT, pageBreakBefore, false), 3757, 2),
+                                t2Cell(formatParamParagraphs(paramName, hidePointColumn ? 3757 : 2557, AlignmentType.LEFT, pageBreakBefore, false),
+                                    hidePointColumn ? 3757 : 2557, hidePointColumn ? 2 : 1),
+                                ...(hidePointColumn ? [] : [t2Cell([para(calPt, { fontSize: 10, alignment: AlignmentType.CENTER })],
+                                    1200, 1, { margins: { top: 130, bottom: 130, left: 60, right: 60 } })]),
                                 t2Cell(para(asFound, { fontSize: 10, alignment: AlignmentType.CENTER }), 1463, 2),
                                 t2Cell(para(unc, { fontSize: 10, alignment: AlignmentType.CENTER }), 1312, 1),
                                 t2Cell(para(refVal, { fontSize: 10, alignment: AlignmentType.CENTER }), 1918, 1),
