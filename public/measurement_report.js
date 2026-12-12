@@ -104,6 +104,53 @@ const measurementReport = (() => {
     });
   }
 
+  const washCupTemplates = [
+    { name: '12x12', cups550: 12, cups1200: 12 },
+    { name: '10x10', cups550: 10, cups1200: 10 },
+    { name: '4x4', cups550: 4, cups1200: 4 },
+    ...[8, 12, 20, 24].map(cups550 => ({ name: String(cups550), cups550, cups1200: 0 }))
+  ];
+  const isColorFastnessWasher = name => /^(?:Color Fastness to wash tester|EQ-000023|Thiết bị thử nghiệm độ bền màu giặt)$/i.test(String(name || '').trim());
+
+  function washCupVolume(parameter) {
+    const label = String(parameter || '').normalize('NFC');
+    if (!/dung tích cốc|thể tích cốc|vessel capacity|cup volume/i.test(label)) return null;
+    const value = /\b(550|1200)\b/.exec(label)?.[1];
+    return value ? Number(value) : null;
+  }
+
+  function washCupKey(row) {
+    const volume = washCupVolume(row.paramName);
+    const number = /\d+/.exec(row.calPoint)?.[0];
+    return volume && number ? volume + ':' + Number(number) : '';
+  }
+
+  function applyWashCupTemplate(rows, template) {
+    const cupRows = rows.filter(row => washCupVolume(row.paramName));
+    const previous = new Map(cupRows.map(row => [washCupKey(row), row]));
+    const cups = [550, 1200].flatMap(volume => {
+      const count = volume === 550 ? template.cups550 : template.cups1200;
+      const offset = volume === 550 ? 0 : template.cups550;
+      const paramName = cupRows.find(row => washCupVolume(row.paramName) === volume)?.paramName ||
+        (volume === 550 ? 'Dung tích cốc (*) / Vessel Capacity 550 (ml)' : 'Thể tích cốc 1200 ml (*) / Cup Volume 1200 ml (ml)');
+      return Array.from({ length: count }, (_, index) => {
+        const number = offset + index + 1;
+        return previous.get(volume + ':' + number) || {
+          paramName, calPoint: 'No ' + number, refValue: String(volume),
+          v1: '', v2: '', v3: '', avg: '', uncertainty: '', tolerance: '', conformity: '', refEq: ''
+        };
+      });
+    });
+    let written = false;
+    const result = rows.flatMap(row => {
+      if (!washCupVolume(row.paramName)) return [row];
+      if (written) return [];
+      written = true;
+      return cups;
+    });
+    return written ? result : [...result, ...cups];
+  }
+
   const isWascator = value => /wascator|^eq-000021$/i.test(String(value ?? '').trim());
   function withWascatorPoints(points, ...names) {
     if (!names.some(isWascator)) return points;
@@ -1072,7 +1119,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

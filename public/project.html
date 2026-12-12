@@ -1022,7 +1022,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=33"></script>
+    <script src="./measurement_report.js?v=34"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -1740,6 +1740,15 @@ document.addEventListener("DOMContentLoaded", () => {
         </div>
         <div id="measurement-results-editor" hidden></div>
         <div id="generic-results-editor">
+        <div class="field-row" id="wash-cup-template-picker" hidden style="display:none;margin-bottom:12px">
+          <div class="field autocomplete-wrapper" style="max-width:460px">
+            <label for="wash-cup-template-search">Mẫu cấu hình cốc</label>
+            <input id="wash-cup-template-search" type="search" role="combobox" aria-autocomplete="list"
+              aria-controls="wash-cup-template-suggestions" aria-expanded="false"
+              autocomplete="off" placeholder="Tìm 12x12, 10x10, 4x4, 8, 12, 20 hoặc 24">
+            <div id="wash-cup-template-suggestions" class="autocomplete-suggestions" role="listbox" hidden></div>
+          </div>
+        </div>
         <div class="cal-table-wrapper">
           <table id="calibration-table">
             <thead>
@@ -4066,6 +4075,7 @@ function martindaleEditorProfile(name, points, templatePoints) {
 function selectEquipmentTemplate(key) {
   const eq = MockDatabaseEquipment[key];
   if (!eq) return;
+  window._currentWorkingEquipment = key;
   window._balanceData = null;
   document.getElementById('f-inst-vi').value = eq.nameVi || key;
   document.getElementById('equipment-suggestions').style.display = 'none';
@@ -5682,6 +5692,79 @@ function deleteCalRow(btn) {
   renderTableFromData(data);
 }
 
+function syncWashCupTemplatePicker(identity = [window._currentWorkingEquipment, txt('f-id'), txt('f-inst-en')]) {
+  const picker = document.getElementById('wash-cup-template-picker');
+  const input = document.getElementById('wash-cup-template-search');
+  const box = document.getElementById('wash-cup-template-suggestions');
+  const visible = identity.some(measurementReport.isColorFastnessWasher);
+  picker.hidden = !visible;
+  picker.style.display = visible ? 'flex' : 'none';
+  box.hidden = true;
+  box.style.display = 'none';
+  input.setAttribute('aria-expanded', 'false');
+  if (!visible) return;
+  const current = captureTableData();
+  const counts = [550, 1200].map(volume => current.filter(row => measurementReport.washCupVolume(row.paramName) === volume).length);
+  input.value = measurementReport.washCupTemplates.find(template =>
+    template.cups550 === counts[0] && template.cups1200 === counts[1])?.name || '';
+}
+
+function showWashCupTemplates(query = '') {
+  const input = document.getElementById('wash-cup-template-search');
+  const box = document.getElementById('wash-cup-template-suggestions');
+  const normalize = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/×/g, 'x');
+  const words = normalize(query).trim().split(/\s+/).filter(Boolean);
+  const label = template => 'Color Fastness to Wash Tester ' + template.name + ' · ' + template.cups550 + ' cốc 550 ml' +
+    (template.cups1200 ? ' + ' + template.cups1200 + ' cốc 1200 ml' : '');
+  const results = measurementReport.washCupTemplates.filter(template =>
+    words.every(word => normalize(label(template)).includes(word)))
+    .sort((a, b) => Number(b.name === normalize(query)) - Number(a.name === normalize(query)));
+  box.replaceChildren(...results.map(template => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'suggestion-item';
+    button.setAttribute('role', 'option');
+    button.setAttribute('aria-selected', 'false');
+    button.style.cssText = 'width:100%;text-align:left;border:0;background:transparent';
+    button.textContent = label(template);
+    button.onclick = () => {
+      renderTableFromData(measurementReport.applyWashCupTemplate(captureTableData(), template));
+      syncWashCupTemplatePicker();
+    };
+    return button;
+  }));
+  if (!results.length) box.textContent = 'Không tìm thấy cấu hình.';
+  box.hidden = false;
+  box.style.display = 'block';
+  input.setAttribute('aria-expanded', 'true');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const picker = document.getElementById('wash-cup-template-picker');
+  const input = document.getElementById('wash-cup-template-search');
+  const box = document.getElementById('wash-cup-template-suggestions');
+  input.addEventListener('focus', () => showWashCupTemplates());
+  input.addEventListener('input', () => showWashCupTemplates(input.value));
+  picker.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      syncWashCupTemplatePicker();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (box.hidden || box.style.display === 'none') showWashCupTemplates(input.value);
+      const options = [...box.querySelectorAll('button')];
+      const index = options.indexOf(document.activeElement);
+      options[Math.max(0, Math.min(options.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))]?.focus();
+    } else if (event.key === 'Enter' && event.target === input && !box.hidden) {
+      event.preventDefault();
+      box.querySelector('button')?.click();
+    }
+  });
+  picker.addEventListener('focusout', event => {
+    if (!picker.contains(event.relatedTarget)) syncWashCupTemplatePicker();
+  });
+});
+
 function updateRowCount() {
   const errorHeader = document.getElementById('mullen-pressure-error-header');
   if (!document.getElementById('measurement-results-editor').hidden) {
@@ -5705,6 +5788,7 @@ function updateRowCount() {
     if (showError) updateMullenPressureError(row);
     else cell?.remove();
   }
+  syncWashCupTemplatePicker();
   const n = document.getElementById('calibration-table-body').querySelectorAll('tr:not(.cal-empty-state)').length;
   document.getElementById('result-row-count').textContent = n;
 }
@@ -8365,14 +8449,6 @@ function populateCalibrationForm(result) {
     setVal('f-sign2',     c.DIRECTOR);
 
     const savedPoints = measurementReport.withMieleWasherReferences(result.points || [], resolvedName, c.EQUIPMENT_ID, c.INSTRUMENT_NAME_EN);
-    if (/^(?:Color Fastness to wash tester|EQ-000023)$/i.test(resolvedName || c.EQUIPMENT_ID || '') && savedPoints.length) {
-        const existingCups = new Set(savedPoints.filter(row => /1200/.test(row.PARAMETER_NAME)).map(row => String(row.CAL_POINT).match(/\d+/)?.[0]));
-        for (const point of eq?.formPoints || []) {
-            const cup = String(point.point).match(/\d+/)?.[0];
-            if (!/Cup Volume 1200 ml/i.test(point.paramName) || existingCups.has(cup)) continue;
-            savedPoints.push({ PARAMETER_NAME: point.paramName, CAL_POINT: point.point, REFERENCE_VALUE: point.refValue });
-        }
-    }
     const rangePoints = measurementReport.filterBySpecRange(eq?.reportProfile, savedPoints, specRange);
     if (eq?.reportProfile?.rangeLimit && rangePoints.length < savedPoints.length) {
         const visible = new Set(rangePoints);
