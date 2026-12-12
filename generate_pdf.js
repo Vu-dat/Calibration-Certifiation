@@ -338,6 +338,8 @@ function drawFooter(doc, pg, totalPg) {
   doc.text(t3, px + w1 + w2, 816.1, {lineGap: 0});
 }
 
+const certificateBodyTop = 153;
+
 function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limit) {
   var name = (cert.CUSTOMER_NAME && cert.CUSTOMER_NAME !== 'null') ? cert.CUSTOMER_NAME : '';
   var addr = (cert.CUSTOMER_ADDRESS && cert.CUSTOMER_ADDRESS !== 'null') ? cert.CUSTOMER_ADDRESS : '';
@@ -360,7 +362,7 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
   var proc = (cert.PROCEDURE && cert.PROCEDURE !== 'null') ? cert.PROCEDURE : '';
   var refStd = (cert.REF_STANDARD && cert.REF_STANDARD !== 'null') ? cert.REF_STANDARD : '';
 
-  const bodyTop = 146;
+  const bodyTop = certificateBodyTop;
   const minGap = 4;
   const maxGap = compactFirstPage ? 27 : 29;
   const valueWidth = CONTENT_R - VAL_X;
@@ -410,7 +412,7 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     columns([LBL_X, leftLabelWidth, labels('14. Điều kiện môi trường:', VN.sec14En)],
       [VAL_X, 106, labels(VN.temp, VN.tempEn)], [246.8, 105, [entry(normalizeDegree(temp))]],
       [360.4, 88, labels(VN.humi, VN.humiEn)], [452.4, CONTENT_R - 452.4, [entry(humi)]]),
-    (top, settings, render, place) => drawStandardsTable(doc, stds, top, settings, render, place)
+    (top, settings, render, place) => drawStandardsTable(doc, stds, top, settings, render, place, [tpl?.NAME, cert.EQUIPMENT_ID, cert.INSTRUMENT_NAME_EN].some(measurementReport.isMieleWasher))
   ];
   const noBreak = (y) => y;
   const measure = settings => blocks.reduce((height, block) => height + block(0, settings, false, noBreak), 0);
@@ -703,7 +705,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
 }
 
 // Standards table (section 15)
-function drawStandardsTable(doc, stds, top, settings, render, place) {
+function drawStandardsTable(doc, stds, top, settings, render, place, mieleWasher) {
   var STD_X = [27.0, 133.6, 251.1, 363.1, 475.2];
   sf(doc, false); doc.fontSize(settings.fontSize);
   const lineHeight = doc.currentLineHeight(true);
@@ -732,9 +734,11 @@ function drawStandardsTable(doc, stds, top, settings, render, place) {
       var vs = [name, s.EQ_CODE || '', certNo, trace, displayStandardDueDate(due)];
       sf(doc, false); doc.fontSize(settings.fontSize).fillColor('#000000');
       const rowHeight = Math.max(lineHeight, ...vs.map((value, index) =>
-        doc.heightOfString(String(value), {width: widths[index], lineGap: 0}))) + pad;
+        doc.fontSize(mieleWasher && s.EQ_CODE === 'LAB-THERMO.03' && index === 0 ? 8.5 : settings.fontSize)
+          .heightOfString(String(value), {width: widths[index], lineGap: 0}))) + pad;
       y = place(y, rowHeight);
-      if (render) for (var ci = 0; ci < 5; ci++) doc.text(String(vs[ci]), STD_X[ci], y, {width: widths[ci], lineGap: 0});
+      if (render) for (var ci = 0; ci < 5; ci++) doc.fontSize(mieleWasher && s.EQ_CODE === 'LAB-THERMO.03' && ci === 0 ? 8.5 : settings.fontSize)
+        .text(String(vs[ci]), STD_X[ci], y, {width: widths[ci], lineGap: 0});
       y += rowHeight;
     }
   }
@@ -2235,6 +2239,11 @@ async function main(opts) {
     const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);
     if (reportProfile && cert.SPEC_RANGE) cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
     const isWascator = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID].some(measurementReport.isWascator);
+    pts = measurementReport.withMieleWasherReferences(pts, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
+    if ([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID].some(measurementReport.isMieleWasher)) {
+      cert.INSTRUMENT_NAME = measurementReport.mieleWasherName(cert.INSTRUMENT_NAME, 'EQ-000024');
+      cert.INSTRUMENT_NAME_EN = measurementReport.mieleWasherName(cert.INSTRUMENT_NAME_EN, 'EQ-000024');
+    }
     pts = measurementReport.withWascatorPoints(pts, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
     var expandedPoints = [];
     pts.forEach(function(p) {
@@ -2340,9 +2349,9 @@ async function main(opts) {
       signatureTop - signatureTopGap);
     const bodyLimit = body.fits ? signatureTop - signatureTopGap : signatureBottomLimit;
     const paginate = nextPage => (y, height) => {
-      if (!body.fits && y + height > bodyLimit && y > 146) {
+      if (!body.fits && y + height > bodyLimit && y > certificateBodyTop) {
         nextPage();
-        return 146;
+        return certificateBodyTop;
       }
       return y;
     };

@@ -74,6 +74,36 @@ const measurementReport = (() => {
       ? points : [...points, jis.hammer];
   }
 
+  const isMieleWasher = name => /^(?:EQ-000024)$|miele.*(?:washing machine|pwm\s*906)|(?:washing machine|máy giặt lồng ngang).*miele/i.test(String(name || '').trim());
+  function mieleWasherName(name, ...identity) {
+    return [name, ...identity].some(isMieleWasher)
+      ? String(name || '').replace(/\s*\bPWM\s*906\b/gi, '').trim()
+      : name;
+  }
+
+  function mieleWasherReference(param, point, value) {
+    const label = String(param || '').normalize('NFC');
+    const program = ['coloured items', 'minimum iron', 'delicates'].indexOf(String(point || '').trim().toLowerCase());
+    if (program < 0) return value;
+    const current = String(value ?? '').trim();
+    if (/spin time|thời gian vắt/i.test(label)) return !current || /^(?:5|300)$/.test(current) ? '300 (5 min)' : value;
+    const washing = /washing time|thời gian giặt/i.test(label);
+    if (!washing && !/total time|tổng thời gian/i.test(label)) return value;
+    const seconds = [3540, 2700, 2100][program];
+    const legacy = washing ? [59, 43, 30][program] : seconds;
+    return !current || current === String(legacy) || current === String(seconds)
+      ? seconds + ' (' + seconds / 60 + ' min)' : value;
+  }
+
+  function withMieleWasherReferences(points, ...identity) {
+    if (!identity.some(isMieleWasher)) return points;
+    return points.map(point => {
+      const row = read(point);
+      const reference = mieleWasherReference(row.param, row.point, row.refValue);
+      return reference === row.refValue ? point : { ...point, REFERENCE_VALUE: reference, refValue: reference };
+    });
+  }
+
   const isWascator = value => /wascator|^eq-000021$/i.test(String(value ?? '').trim());
   function withWascatorPoints(points, ...names) {
     if (!names.some(isWascator)) return points;
@@ -1025,7 +1055,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

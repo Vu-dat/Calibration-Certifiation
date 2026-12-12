@@ -121,8 +121,8 @@ function mapDataToCert(data, cNo) {
         CERT_NO: cNo,
         CUSTOMER_NAME: data.customerName || data.customer_name || '',
         CUSTOMER_ADDRESS: data.customerAddress || data.customer_address || '',
-        INSTRUMENT_NAME: data.instrumentName || data.instrument_name || '',
-        INSTRUMENT_NAME_EN: data.instrumentNameEn || data.instrument_name_en || '',
+        INSTRUMENT_NAME: measurementReport.mieleWasherName(data.instrumentName || data.instrument_name || '', data.equipmentId || data.equipment_id),
+        INSTRUMENT_NAME_EN: measurementReport.mieleWasherName(data.instrumentNameEn || data.instrument_name_en || '', data.equipmentId || data.equipment_id),
         MANUFACTURER: data.manufacturer || '',
         MANUFACTURER_ID: data.manufacturerId || data.manufacturer_id || '',
         MODEL: data.model || '',
@@ -447,6 +447,7 @@ function addBalanceWorksheet(workbook, balance) {
 
         // ===== SHEET 2: RAW DATA =====
         var ws2 = workbook.addWorksheet('Dữ Liệu Chi Tiết');
+        points = measurementReport.withMieleWasherReferences(points, eqName, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
         if ([eqName, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID].some(chamberReport.matches)) {
             for (const table of chamberReport.tables(points)) {
                 const title = ws2.addRow([table.heading]);

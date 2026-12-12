@@ -1118,6 +1118,7 @@ textarea {
 .cert-page-1 { height: 297mm; }
 .cert-page-1.cert-page-overflow { height: auto; }
 .cert-page-1-body {
+  margin-top: 7pt;
   --page-body-font: 10pt;
   --page-table-font: 9pt;
   --page-table-pad: 1.5mm;

@@ -1386,6 +1386,12 @@ async function main(opts) {
             standards = await resolveStoredStandards(cert, standards, eqName, tpl?.STANDARDS_USED);
         }
 
+        points = measurementReport.withMieleWasherReferences(points, ...names, tpl?.NAME, cert.EQUIPMENT_ID);
+        const mieleWasher = [...names, tpl?.NAME, cert.EQUIPMENT_ID].some(measurementReport.isMieleWasher);
+        if (mieleWasher) {
+            cert.INSTRUMENT_NAME = measurementReport.mieleWasherName(cert.INSTRUMENT_NAME, 'EQ-000024');
+            cert.INSTRUMENT_NAME_EN = measurementReport.mieleWasherName(cert.INSTRUMENT_NAME_EN, 'EQ-000024');
+        }
         points = measurementReport.withWascatorPoints(points, ...names, tpl?.NAME, cert.EQUIPMENT_ID);
 
         // Dữ liệu thô của Cân (nếu có) — dùng cho 3 bảng đặc thù ở Mục 16
@@ -1626,7 +1632,7 @@ async function main(opts) {
 
         const nameText = truncateText(cert.CUSTOMER_NAME || '', MAX_NAME_LEN);
         const addressText = truncateText(cert.CUSTOMER_ADDRESS || '', MAX_ADDR_LEN);
-        const displayInstVi = truncateText(instVi, MAX_INST_LEN);
+        const displayInstVi = truncateText(measurementReport.mieleWasherName(instVi, cert.EQUIPMENT_ID), MAX_INST_LEN);
         const displayInstEn = truncateText(instEn, MAX_INST_LEN);
         const specsTemp = specs;
         const specRangeText = martindale9?.specRange || specsTemp.range || '';
@@ -1667,6 +1673,7 @@ async function main(opts) {
                 1
             ];
         };
+        const customerTopPadding = 140; // 7 pt below the certificate number.
         const pageFit = fitCertificateFirstPage(fit => {
             const counts = rowLineCounts(fit);
             const standardsHeight = stdDataRows.reduce((height, std) => {
@@ -1675,7 +1682,7 @@ async function main(opts) {
                     .map((value, index) => fit.lines(value, index === 0 ? 1892 : 2001, fit.fontSize));
                 return height + fit.tableHeight(Math.max(...lines));
             }, fit.tableHeight(2));
-            const height = counts.reduce((sum, count) => sum + fit.bodyHeight(count), 0)
+            const height = customerTopPadding + counts.reduce((sum, count) => sum + fit.bodyHeight(count), 0)
                 + specificationRows(...specArgs, fit, true) + standardsHeight;
             return { height, gapCount: counts.length };
         }, compactFirstPage ? 500 : 540);
@@ -1691,17 +1698,18 @@ async function main(opts) {
         });
 
         // Row 1: Customer Name & Address
+        const customerCell = { vAlign: 'top', margins: { top: customerTopPadding, bottom: 0, left: 120, right: 120 } };
         t1Rows.push(new TableRow({
-            height: rowHeight[0],
+            height: { ...rowHeight[0], value: rowHeight[0].value + customerTopPadding },
             children: [
                 bodyCell([
                     firstPagePara('1. Khách hàng:', { fontSize: 10 }),
                     firstPagePara('Customer', { fontSize: 10, italics: true }),
-                ], 2132, 2, { vAlign: 'top' }),
+                ], 2132, 2, customerCell),
                 bodyCell([
                     firstPagePara(displayCustomerName, { fontSize: 10, bold: true, alignment: AlignmentType.LEFT }),
                     firstPagePara(displayCustomerAddress, { fontSize: 10, bold: true, alignment: AlignmentType.LEFT }),
-                ], 9072, 13, { vAlign: 'top' }),
+                ], 9072, 13, customerCell),
             ]
         }));
 
@@ -1875,7 +1883,7 @@ async function main(opts) {
             const { EQ_NAME: name = '', STD_CERT_NO: certNo = '', LINK: trace = '', VALIDITY: due = '' } = std || {};
             t1Rows.push(new TableRow({
                 children: [
-                    bodyCell(std ? standardPara(name, { fontSize: reportProfile?.aatccWasher ? 8.5 : 10 }) : [], 2132, 2),
+                    bodyCell(std ? standardPara(name, { fontSize: reportProfile?.aatccWasher || mieleWasher && std.EQ_CODE === 'LAB-THERMO.03' ? 8.5 : 10 }) : [], 2132, 2),
                     bodyCell(std ? standardPara(std.EQ_CODE || '', { fontSize: 10 }) : [], 2349, 2),
                     bodyCell(std ? standardPara(certNo, { fontSize: 10 }) : [], 2241, 5),
                     bodyCell(std ? standardPara(trace, { fontSize: 10 }) : [], 2241, 3),
