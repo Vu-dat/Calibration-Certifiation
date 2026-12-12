@@ -197,7 +197,7 @@ const measurementReport = (() => {
     {"heading": ["Độ song song giữa bề mặt bàn đặt mẫu và tấm dẫn động:", "Parallelism between abrading table and top plate"], "widths": [1696, 1843, 1701, 1985, 1661], "heights": [890, 432]},
   ];
 
-  const fields = ['param', 'point', 'found', 'refValue', 'unc', 'tol', 'conf'];
+  const fields = ['param', 'point', 'stage', 'found', 'refValue', 'unc', 'tol', 'conf'];
   const number = value => {
     const input = String(value ?? '').trim().replace(',', '.');
     return /^[-+]?\d+(?:\.\d+)?$/.test(input) ? Number(input) : NaN;
@@ -706,7 +706,11 @@ const measurementReport = (() => {
         });
         return { ...table, unitValue: unit, rows: [...ordered, ...remaining] };
       }
-      return { ...table, rows: prepareRows(table, rows), unitValue: unit };
+      const tableRows = table.aatccTime ? rows.map(row => {
+        const [program, ...stages] = String(row.point).split(/\s+[-–—]\s+/);
+        return { ...row, point: program, stage: stages.join(' - ') };
+      }) : rows;
+      return { ...table, rows: prepareRows(table, tableRows), unitValue: unit };
     });
   }
 
@@ -819,6 +823,7 @@ const measurementReport = (() => {
       const width = widths.reduce((sum, columnWidth) => sum + columnWidth, 0);
       const result = {
         heading: table.heading,
+        ...(table.aatccTime ? { mergedProgramHeader: true } : {}),
         headers: headers(table),
         ...((table.hydraulicGrid || table.resultGrid) ? { widths: table.widths, heights: table.heights, fontSize: 10, pressureTesterGrid: true } : {}),
         labelColumns: table.columns.flatMap((column, index) => column.field === 'param' ? [index] : []),

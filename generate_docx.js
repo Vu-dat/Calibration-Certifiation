@@ -18,7 +18,7 @@ const { resolveEquipmentReportProfile } = require('./equipment_report_profile_de
 const { createTearingTable } = require('./tearing_results');
 const { createMullenResults } = require('./mullen_results');
 const { signatureWidths, signatureClearance } = require('./signature_layout');
-const { displayStandardDueDate, excelStandardFields, resolveStoredStandards } = require('./public/standard_report_fields');
+const { displayStandardDueDate, resolveStoredStandards } = require('./public/standard_report_fields');
 
 // Adapter: SQLite ? → PostgreSQL $1, $2 for backward-compatible queries
 async function dbGet(query, params) {
@@ -281,7 +281,7 @@ function t1Cell(children, width, colSpan = 1, opts = {}) {
     });
 }
 
-function specificationRows(range, resolution, procedure, reference, accreditedMethods, wideLabels = false, randomTumble = false, compact = false, fit, measure = false) {
+function specificationRows(range, resolution, procedure, reference, accreditedMethods, wideLabels = false, randomTumble = false, compact = false, washer = false, fit, measure = false) {
     const specPara = (text, options) => para(text, {
         ...options, fontSize: Math.max(8.5, options.fontSize - (10 - fit.fontSize)),
         spacing: { before: 0, after: 0, line: fit.tableLine, lineRule: 'auto' }
@@ -364,7 +364,7 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
             cell([], 0),
             cell((tumbleLines || [runs]).map(line => specPara(line, { fontSize: 9 })), 1),
             cell(specPara(measurementReport.keepCelsiusWithValue(value), { fontSize: 9 }), 2, showResolution ? 0 : 1),
-            ...(showResolution ? [cell(specPara(measurementReport.hasSpecResolution([res]) ? measurementReport.keepCelsiusWithValue(res) : '', {
+            ...(showResolution ? [cell(specPara(measurementReport.hasSpecResolution([res]) ? measurementReport.keepCelsiusWithValue(res) : washer ? '--' : '', {
                 fontSize: 9, alignment: AlignmentType.CENTER
             }), 3)] : []),
             cell(specPara(procedures[index] || '', { fontSize: 9 }), 4),
@@ -594,12 +594,12 @@ function createResultTables(tables, fixedLayout = false) {
             new TableRow({
                 height: height(table.heights?.[0]),
                 tableHeader: true,
-                children: table.headers.map(([vi, en, unit], col) => t2Cell([
+                children: table.headers.flatMap(([vi, en, unit], col) => table.mergedProgramHeader && col === 1 ? [] : [t2Cell([
                     para(vi, { fontSize, bold: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
                     para(en, { fontSize, bold: !!table.widths, italics: !table.pressureTesterGrid || col < table.headers.length - 1, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
                     ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths && !table.pressureTesterGrid, alignment, keepNext: !!table.widths, spacing: cellSpacing })] : [])
-                ], widths[col], 1, { keepNext: true, margins: cellMargins, vAlign,
-                    shading: table.headerFill || table.pressureTesterGrid ? { fill: table.headerFill || 'F2F2F2' } : undefined }))
+                ], widths[col] + (table.mergedProgramHeader && col === 0 ? widths[1] : 0), table.mergedProgramHeader && col === 0 ? 2 : 1, { keepNext: true, margins: cellMargins, vAlign,
+                    shading: table.headerFill || table.pressureTesterGrid ? { fill: table.headerFill || 'F2F2F2' } : undefined })])
             }),
             ...(table.rows.length ? table.rows : [Array(table.headers.length).fill('')]).map((row, index) => new TableRow({
                 cantSplit: fixedLayout,
@@ -1651,7 +1651,7 @@ async function main(opts) {
         const displayRefStandard = refStandardText;
 
         const specArgs = [specRangeText, martindale9 ? '' : specs.resolution, displayProcedure,
-            displayRefStandard, accMethods, Boolean(martindale9), Boolean(randomTumbleName), compactFirstPage];
+            displayRefStandard, accMethods, Boolean(martindale9), Boolean(randomTumbleName), compactFirstPage, Boolean(reportProfile?.aatccWasher)];
         const stdDataRows = standards.filter(s => s && (s.EQ_NAME || s.EQ_CODE));
         const rowLineCounts = fit => {
             const count = (value, width) => fit.lines(value, width - 240, fit.fontSize);
@@ -1670,7 +1670,7 @@ async function main(opts) {
         const pageFit = fitCertificateFirstPage(fit => {
             const counts = rowLineCounts(fit);
             const standardsHeight = stdDataRows.reduce((height, std) => {
-                const { name, certNo, trace, due } = excelStandardFields(std.EQ_CODE);
+                const { EQ_NAME: name, STD_CERT_NO: certNo, LINK: trace, VALIDITY: due } = std;
                 const lines = [name, std.EQ_CODE, certNo, trace, displayStandardDueDate(due)]
                     .map((value, index) => fit.lines(value, index === 0 ? 1892 : 2001, fit.fontSize));
                 return height + fit.tableHeight(Math.max(...lines));
@@ -1795,12 +1795,12 @@ async function main(opts) {
                     firstPagePara(parseDate(cert.CAL_DATE || ''), { fontSize: 10, bold: true }),
                 ], 4536, 6),
                 bodyCell([
-                    firstPagePara('13. Ngày thực hiện tiếp theo:', { fontSize: 10 }),
+                    firstPagePara('13. Ngày thực hiện tiếp theo:', { fontSize: 8.5 }),
                     firstPagePara('Date of next performance', { fontSize: 10, italics: true }),
-                ], 2830, 5),
+                ], 2830, 5, { vAlign: 'top' }),
                 bodyCell([
-                    firstPagePara(parseDate(measurementReport.nextCalibrationDate(cert.CAL_DATE)), { fontSize: 10, bold: true }),
-                ], 1706, 2),
+                    firstPagePara(parseDate(measurementReport.nextCalibrationDate(cert.CAL_DATE)), { fontSize: 8.5, bold: true }),
+                ], 1706, 2, { vAlign: 'top' }),
             ]
         }));
 
@@ -1872,10 +1872,10 @@ async function main(opts) {
         const stdRowCount = Math.max(stdDataRows.length, 1);
         for (let idx = 0; idx < stdRowCount; idx++) {
             const std = stdDataRows[idx];
-            const { name, certNo, trace, due } = excelStandardFields(std?.EQ_CODE);
+            const { EQ_NAME: name = '', STD_CERT_NO: certNo = '', LINK: trace = '', VALIDITY: due = '' } = std || {};
             t1Rows.push(new TableRow({
                 children: [
-                    bodyCell(std ? standardPara(name, { fontSize: 10 }) : [], 2132, 2),
+                    bodyCell(std ? standardPara(name, { fontSize: reportProfile?.aatccWasher ? 8.5 : 10 }) : [], 2132, 2),
                     bodyCell(std ? standardPara(std.EQ_CODE || '', { fontSize: 10 }) : [], 2349, 2),
                     bodyCell(std ? standardPara(certNo, { fontSize: 10 }) : [], 2241, 5),
                     bodyCell(std ? standardPara(trace, { fontSize: 10 }) : [], 2241, 3),

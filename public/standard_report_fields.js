@@ -248,7 +248,9 @@ const standardReportFields = (() => {
   }
 
   function resolveStandards({ names = [], templateIds, saved }) {
-    const referenceIds = referenceRows(names)?.map(([, id]) => id) ?? [];
+    const reference = referenceRows(names) || [];
+    const referenceIds = reference.map(([, id]) => id);
+    const washer = names.some(name => /^(?:aatcc washing machine|eq-000022|máy giặt tiêu chuẩn aatcc)$/i.test(String(name ?? '').trim()));
     const canonical = id => findStandard(id)?.ID || id;
     const configuredMatchesReference = templateIds?.length === referenceIds.length &&
       referenceIds.every(id => templateIds.some(configured => canonical(configured) === canonical(id)));
@@ -259,9 +261,11 @@ const standardReportFields = (() => {
       const rawId = String(row.EQ_CODE ?? row.eq_code ?? row.id ?? row.code ?? '').trim();
       const id = findStandard(rawId)?.ID || rawId;
       const catalogFields = excelStandardFields(id);
+      const storedName = row.EQ_NAME ?? row.eq_name ?? row.name;
+      const sampleName = washer && reference.find(([, code]) => canonical(code) === id)?.[0];
       const entry = {
         id,
-        name: row.EQ_NAME ?? row.eq_name ?? row.name ?? catalogFields.name,
+        name: sampleName && (!storedName || storedName === catalogFields.name) ? sampleName : storedName ?? catalogFields.name,
         certNo: row.STD_CERT_NO ?? row.std_cert_no ?? row.certNo ?? catalogFields.certNo,
         trace: row.LINK ?? row.link ?? row.trace ?? catalogFields.trace,
         due: standardDueDate(row.VALIDITY ?? row.validity ?? row.due ?? catalogFields.due)

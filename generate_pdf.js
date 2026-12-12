@@ -12,7 +12,7 @@ const { resolveEquipmentReportProfile } = require('./equipment_report_profile_de
 const { createTearingTable, tearingGrid } = require('./tearing_results');
 const { createMullenResults } = require('./mullen_results');
 const { signatureWidths, signatureClearance, signatureTopGap } = require('./signature_layout');
-const { displayStandardDueDate, excelStandardFields, resolveStoredStandards } = require('./public/standard_report_fields');
+const { displayStandardDueDate, resolveStoredStandards } = require('./public/standard_report_fields');
 
 async function g(query, params) {
   g._idx = 0;
@@ -406,7 +406,7 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     pair(labels(VN.sec4, VN.sec4En), eid, labels(VN.sec6, VN.sec6En), serial, false, referenceX, procedureX),
     (top, settings, render, place) => drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place),
     party(labels(VN.sec11, 'Place of Performance')),
-    pair(labels(VN.sec12, VN.sec12En), calDate, labels(VN.sec13, VN.sec13En), reCal, true, 526.4),
+    pair(labels(VN.sec12, VN.sec12En), calDate, labels(VN.sec13, VN.sec13En), reCal, true, 526.4, R_LBL_X - 16),
     columns([LBL_X, leftLabelWidth, labels('14. Điều kiện môi trường:', VN.sec14En)],
       [VAL_X, 106, labels(VN.temp, VN.tempEn)], [246.8, 105, [entry(normalizeDegree(temp))]],
       [360.4, 88, labels(VN.humi, VN.humiEn)], [452.4, CONTENT_R - 452.4, [entry(humi)]]),
@@ -600,7 +600,9 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
     var resVal = '';
     if (is5Col || isLightbox) {
       resVal = measurementReport.keepCelsiusWithValue(resLines[r]);
-      if (is5Col && !measurementReport.hasSpecResolution([resVal])) resVal = '';
+      if (is5Col && !measurementReport.hasSpecResolution([resVal])) {
+        resVal = [tpl?.NAME, cert?.INSTRUMENT_NAME_EN, cert?.EQUIPMENT_ID].some(name => /^(?:AATCC Washing Machine|EQ-000022)$/i.test(name || '')) ? '--' : '';
+      }
     }
 
     // Draw Range column (col 2)
@@ -726,7 +728,7 @@ function drawStandardsTable(doc, stds, top, settings, render, place) {
   if (stds && stds.length) {
     for (var si = 0; si < stds.length; si++) {
       var s = stds[si];
-      const { name, certNo, trace, due } = excelStandardFields(s.EQ_CODE);
+      const { EQ_NAME: name = '', STD_CERT_NO: certNo = '', LINK: trace = '', VALIDITY: due = '' } = s;
       var vs = [name, s.EQ_CODE || '', certNo, trace, displayStandardDueDate(due)];
       sf(doc, false); doc.fontSize(settings.fontSize).fillColor('#000000');
       const rowHeight = Math.max(lineHeight, ...vs.map((value, index) =>
@@ -1125,7 +1127,8 @@ function drawConfiguredResultsPage(doc, page) {
       const width = table.weights[col] * tableWidth / 100;
       const y = table.headerY;
       doc.lineWidth(0.4).strokeColor('#000000');
-      if (headerHeight) {
+      if (headerHeight && !(table.mergedProgramHeader && col === 1)) {
+        const headerWidth = width + (table.mergedProgramHeader && col === 0 ? table.weights[1] * tableWidth / 100 : 0);
         const lines = unit ? [vi, en, unit] : [vi, en];
         if (table.headerFill) {
           doc.rect(x, y, width, headerHeight).fillAndStroke('#' + table.headerFill, '#000000');
@@ -1139,14 +1142,14 @@ function drawConfiguredResultsPage(doc, page) {
             drawCell(doc, text, x + 3, y + 11.8 * index, width - 6, 11.8);
           }
         } else {
-          if (table.pressureTesterGrid) doc.rect(x, y, width, headerHeight).fillAndStroke('#F2F2F2', '#000000');
-          else doc.rect(x, y, width, headerHeight).stroke();
+          if (table.pressureTesterGrid) doc.rect(x, y, headerWidth, headerHeight).fillAndStroke('#F2F2F2', '#000000');
+          else doc.rect(x, y, headerWidth, headerHeight).stroke();
           doc.fillColor('#000000');
           const offset = (headerHeight - lines.length * lineHeight) / 2;
           lines.forEach((label, index) => {
             sf(doc, table.widths ? true : index === 0, index === 1 || !!table.widths && index === 2);
             doc.fontSize(fontSize);
-            drawCell(doc, label, x + 3, y + offset + index * lineHeight, width - 6, lineHeight);
+            drawCell(doc, label, x + 3, y + offset + index * lineHeight, headerWidth - 6, lineHeight);
           });
         }
       }

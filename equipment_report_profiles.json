@@ -1950,8 +1950,8 @@
               "Cài đặt",
               "Setting"
             ],
-            "width": 22,
-            "unit": "°C"
+            "width": 1701,
+            "unit": "⁰C"
           },
           {
             "field": "found",
@@ -1959,8 +1959,8 @@
               "Giá trị đo được",
               "As Found Value"
             ],
-            "width": 17,
-            "unit": "°C"
+            "width": 1866,
+            "unit": "⁰C"
           },
           {
             "field": "unc",
@@ -1968,17 +1968,17 @@
               "Độ KĐBĐ",
               "Uncertainty"
             ],
-            "width": 14,
-            "unit": "°C"
+            "width": 1536,
+            "unit": "⁰C"
           },
           {
             "field": "refValue",
             "label": [
               "Giá trị tham chiếu",
-              "Reference Value"
+              "Referance Value"
             ],
-            "width": 17,
-            "unit": "°C"
+            "width": 1984,
+            "unit": "⁰C"
           },
           {
             "field": "tol",
@@ -1986,18 +1986,33 @@
               "Dung sai",
               "Tolerance"
             ],
-            "width": 14,
-            "unit": "°C"
+            "width": 1702,
+            "unit": "⁰C"
           },
           {
             "field": "conf",
             "label": [
               "Kết luận",
-              "Conclusion"
+              "Conslution"
             ],
-            "width": 14
+            "width": 1417
           }
-        ]
+        ],
+        "heading": "Nhiệt độ giặt / Washing Temperature:",
+        "resultGrid": true,
+        "widths": [
+          1701,
+          1866,
+          1536,
+          1984,
+          1702,
+          1417
+        ],
+        "heights": [
+          1025,
+          432
+        ],
+        "averageLegacyReadings": true
       },
       {
         "parameters": [
@@ -2011,7 +2026,7 @@
               "Cài đặt",
               "Setting"
             ],
-            "width": 22,
+            "width": 1701,
             "unit": "L"
           },
           {
@@ -2020,7 +2035,7 @@
               "Giá trị đo được",
               "As Found Value"
             ],
-            "width": 17,
+            "width": 1863,
             "unit": "L"
           },
           {
@@ -2029,16 +2044,16 @@
               "Độ KĐBĐ",
               "Uncertainty"
             ],
-            "width": 14,
+            "width": 1535,
             "unit": "L"
           },
           {
             "field": "refValue",
             "label": [
               "Giá trị tham chiếu",
-              "Reference Value"
+              "Referance Value"
             ],
-            "width": 17,
+            "width": 1946,
             "unit": "L"
           },
           {
@@ -2047,18 +2062,33 @@
               "Dung sai",
               "Tolerance"
             ],
-            "width": 14,
+            "width": 1744,
             "unit": "L"
           },
           {
             "field": "conf",
             "label": [
               "Kết luận",
-              "Conclusion"
+              "Conslution"
             ],
-            "width": 14
+            "width": 1417
           }
-        ]
+        ],
+        "heading": "Mực nước / Water Level:",
+        "resultGrid": true,
+        "widths": [
+          1701,
+          1863,
+          1535,
+          1946,
+          1744,
+          1417
+        ],
+        "heights": [
+          1025,
+          485
+        ],
+        "averageLegacyReadings": true
       },
       {
         "parameters": [
@@ -2072,7 +2102,7 @@
               "Chương trình",
               "Program"
             ],
-            "width": 24
+            "width": 1713
           },
           {
             "field": "found",
@@ -2080,8 +2110,8 @@
               "Giá trị đo được",
               "As Found Value"
             ],
-            "width": 17,
-            "unit": "spm"
+            "width": 1831,
+            "unit": "(spm)"
           },
           {
             "field": "unc",
@@ -2089,17 +2119,17 @@
               "Độ KĐBĐ",
               "Uncertainty"
             ],
-            "width": 14,
-            "unit": "spm"
+            "width": 1595,
+            "unit": "(spm)"
           },
           {
             "field": "refValue",
             "label": [
               "Giá trị tham chiếu",
-              "Reference Value"
+              "Referance Value"
             ],
-            "width": 17,
-            "unit": "spm"
+            "width": 1949,
+            "unit": "(spm)"
           },
           {
             "field": "tol",
@@ -2107,18 +2137,33 @@
               "Dung sai",
               "Tolerance"
             ],
-            "width": 14,
-            "unit": "spm"
+            "width": 1646,
+            "unit": "(spm)"
           },
           {
             "field": "conf",
             "label": [
               "Kết luận",
-              "Conclusion"
+              "Conslution"
             ],
-            "width": 14
+            "width": 1526
           }
-        ]
+        ],
+        "heading": "Tốc độ giặt / Agitation Speed:",
+        "resultGrid": true,
+        "widths": [
+          1713,
+          1831,
+          1595,
+          1949,
+          1646,
+          1526
+        ],
+        "heights": [
+          1025,
+          432
+        ],
+        "averageLegacyReadings": true
       },
       {
         "parameters": [
@@ -2132,7 +2177,15 @@
               "Chương trình",
               "Program"
             ],
-            "width": 24
+            "width": 1195
+          },
+          {
+            "field": "stage",
+            "label": [
+              "Công đoạn",
+              "Stage"
+            ],
+            "width": 1190
           },
           {
             "field": "found",
@@ -2140,8 +2193,8 @@
               "Giá trị đo được",
               "As Found Value"
             ],
-            "width": 17,
-            "unit": "min"
+            "width": 1772,
+            "unit": "(min)"
           },
           {
             "field": "unc",
@@ -2149,17 +2202,17 @@
               "Độ KĐBĐ",
               "Uncertainty"
             ],
-            "width": 14,
-            "unit": "s"
+            "width": 1317,
+            "unit": "(sec)"
           },
           {
             "field": "refValue",
             "label": [
               "Giá trị tham chiếu",
-              "Reference Value"
+              "Referance Value"
             ],
-            "width": 17,
-            "unit": "min"
+            "width": 1922,
+            "unit": "(min)"
           },
           {
             "field": "tol",
@@ -2167,18 +2220,36 @@
               "Dung sai",
               "Tolerance"
             ],
-            "width": 14,
-            "unit": "min"
+            "width": 1404,
+            "unit": "(min)"
           },
           {
             "field": "conf",
             "label": [
               "Kết luận",
-              "Conclusion"
+              "Conslution"
             ],
-            "width": 14
+            "width": 1478
           }
-        ]
+        ],
+        "heading": "Thời gian / Time:",
+        "resultGrid": true,
+        "widths": [
+          1195,
+          1190,
+          1772,
+          1317,
+          1922,
+          1404,
+          1478
+        ],
+        "heights": [
+          1025,
+          432
+        ],
+        "averageLegacyReadings": true,
+        "aatccTime": true,
+        "groupBy": "point"
       },
       {
         "parameters": [
@@ -2192,7 +2263,7 @@
               "Chương trình",
               "Program"
             ],
-            "width": 24
+            "width": 1560
           },
           {
             "field": "found",
@@ -2200,8 +2271,8 @@
               "Giá trị đo được",
               "As Found Value"
             ],
-            "width": 17,
-            "unit": "rpm"
+            "width": 1866,
+            "unit": "(rpm)"
           },
           {
             "field": "unc",
@@ -2209,17 +2280,17 @@
               "Độ KĐBĐ",
               "Uncertainty"
             ],
-            "width": 14,
-            "unit": "rpm"
+            "width": 1713,
+            "unit": "(rpm)"
           },
           {
             "field": "refValue",
             "label": [
               "Giá trị tham chiếu",
-              "Reference Value"
+              "Referance Value"
             ],
-            "width": 17,
-            "unit": "rpm"
+            "width": 1949,
+            "unit": "(rpm)"
           },
           {
             "field": "tol",
@@ -2227,19 +2298,35 @@
               "Dung sai",
               "Tolerance"
             ],
-            "width": 14,
-            "unit": "rpm"
+            "width": 1646,
+            "unit": "(rpm)"
           },
           {
             "field": "conf",
             "label": [
-              "Kết luận",
-              "Conclusion"
+              "Sự phù hợp",
+              "Conformity"
             ],
-            "width": 14
+            "width": 1526
           }
-        ]
+        ],
+        "heading": "Tốc độ vắt / Final Spin Speed:",
+        "resultGrid": true,
+        "widths": [
+          1560,
+          1866,
+          1713,
+          1949,
+          1646,
+          1526
+        ],
+        "heights": [
+          1025,
+          432
+        ],
+        "averageLegacyReadings": true
       }
-    ]
+    ],
+    "aatccWasher": true
   }
 }
