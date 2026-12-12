@@ -1112,7 +1112,7 @@ function drawConfiguredResultsPage(doc, page) {
       let headingY = table.headingY + 2;
       for (const [index, line] of table.heading.split('\n').entries()) {
         doc.fontSize(table.headingFontSize ?? 9).fillColor('#000000');
-        drawLabelRuns(doc, measurementReport.labelRuns(line), table.headerFill ? 36 : 28.7, headingY, 545.6, true);
+        drawLabelRuns(doc, measurementReport.labelRuns(line), table.headerFill || table.pressureTesterGrid ? 36 : 28.7, headingY, 545.6, true);
         headingY = doc.y + (table.headingGaps?.[index] ?? 0);
       }
     }
@@ -1120,7 +1120,7 @@ function drawConfiguredResultsPage(doc, page) {
     const tableWidth = table.widths ? table.widths.reduce((sum, width) => sum + width, 0) / 20 : 545.6;
     const lineHeight = headerHeight / 3;
     const fontSize = table.fontSize ?? (table.widths ? 10 : 9);
-    let x = 28.7;
+    let x = table.pressureTesterGrid ? (table.sectionRows ? 42 : 36) : 28.7;
     table.headers.forEach(([vi, en, unit], col) => {
       const width = table.weights[col] * tableWidth / 100;
       const y = table.headerY;
@@ -1139,7 +1139,9 @@ function drawConfiguredResultsPage(doc, page) {
             drawCell(doc, text, x + 3, y + 11.8 * index, width - 6, 11.8);
           }
         } else {
-          doc.rect(x, y, width, headerHeight).stroke();
+          if (table.pressureTesterGrid) doc.rect(x, y, width, headerHeight).fillAndStroke('#F2F2F2', '#000000');
+          else doc.rect(x, y, width, headerHeight).stroke();
+          doc.fillColor('#000000');
           const offset = (headerHeight - lines.length * lineHeight) / 2;
           lines.forEach((label, index) => {
             sf(doc, table.widths ? true : index === 0, index === 1 || !!table.widths && index === 2);
@@ -1156,7 +1158,7 @@ function drawConfiguredResultsPage(doc, page) {
         if (table.sectionRows && row.length === 1) {
           if (col === 0) {
             doc.rect(x, top, tableWidth, currentHeight).stroke();
-            doc.text(row[0], x + 3, top + 3, { lineBreak: false });
+            drawLabelRuns(doc, measurementReport.labelRuns(row[0]), x + 4, top + 5, tableWidth - 8, true);
           }
           top += currentHeight;
           return;
@@ -1191,7 +1193,7 @@ function drawConfiguredResultsPage(doc, page) {
               }
               sf(doc, false, runs[0].italics);
             } else {
-              sf(doc, false, isLabel && measurementReport.isEnglishLabel(line));
+              sf(doc, table.pressureTesterGrid && col === table.headers.length - 1, isLabel && measurementReport.isEnglishLabel(line));
             }
             drawCell(doc, line, x + 3, lineY, width - 6, lineHeight);
           });
@@ -2379,7 +2381,7 @@ async function main(opts) {
           sf(doc, false, true);
           doc.fontSize(10).text(en, 36, 348, { align: 'center', width: doc.page.width - 72 });
         }
-        if (index === measurementPages.length - 1) drawSection17(doc, page.end + 8, cNo, pts, !page.diagram);
+        if (index === measurementPages.length - 1) drawSection17(doc, page.end + 8, cNo, pts, !page.diagram && !reportProfile?.hydrostatic);
         drawFooter(doc, index + firstResultsPage, totalPages);
       });
     } else {

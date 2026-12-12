@@ -472,12 +472,13 @@ function addBalanceWorksheet(workbook, balance) {
                 cell.border = defaultBorder();
             });
 
-            points.forEach(function(p, i) {
+            points.filter(point => !measurementReport.isHydrostaticLayoutPoint(point)).forEach(function(p, i) {
                 var row = ws2.getRow(i + 2);
                 row.height = 20;
                 var vals = [
                     i + 1,
-                    p.PARAMETER_NAME || '–',
+                    (p.PARAMETER_NAME?.startsWith(measurementReport.hydrostaticCustomTable)
+                        ? p.PARAMETER_NAME.slice(measurementReport.hydrostaticCustomTable.length) : p.PARAMETER_NAME) || '–',
                     p.CAL_POINT || '–',
                     p.AS_FOUND_VALUE || '–',
                     p.UNCERTAINTY || '–',

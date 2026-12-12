@@ -548,6 +548,33 @@ const measurementReport = (() => {
     return value.normalize('NFC').replace(/\s*([/()])\s*/g, '$1').toLowerCase();
   }
 
+  const hydrostaticHiddenTable = 'Hydrostatic: hidden table';
+  const hydrostaticCustomTable = 'Hydrostatic: custom table: ';
+  const isHydrostaticLayoutPoint = point => read(point).param === hydrostaticHiddenTable;
+
+  function configureHydrostaticTables(config, points) {
+    if (!config?.hydrostatic) return config;
+    const base = config.baseTables || config.tables;
+    const records = points.map(read);
+    const hidden = new Set(records.filter(isHydrostaticLayoutPoint).map(row => row.point));
+    const names = [...new Set(records.map(row => row.param).filter(name => name.startsWith(hydrostaticCustomTable)))];
+    const columns = [
+      { field: 'point', label: ['Thông số / Điểm đo', 'Parameter / Point'], width: 22 },
+      { ...hydraulicFound, width: 18 },
+      { ...hydraulicReference, width: 17 },
+      { ...hydraulicUncertainty, width: 15 },
+      { ...hydraulicTolerance, width: 14 },
+      { ...hydraulicConclusion, width: 14 }
+    ];
+    return { ...config, baseTables: base, tables: [
+      ...base.filter(table => !hidden.has(table.parameters[0])),
+      ...names.map((name, index) => ({
+        heading: '16.' + (base.length + index + 1) + ' ' + name.slice(hydrostaticCustomTable.length),
+        parameters: [name], columns, hydrostaticCustom: true
+      }))
+    ] };
+  }
+
   function withHydraulicExtraParameters(config, points) {
     if (!config?.hydraulic) return config;
     const base = config.tables.filter(table => !table.hydraulicExtra);
@@ -745,7 +772,7 @@ const measurementReport = (() => {
   }
 
   function tables(config, points) {
-    return readTables(withHydraulicExtraParameters(config, points), points).map(table => {
+    return readTables(configureHydrostaticTables(withHydraulicExtraParameters(config, points), points), points).map(table => {
       const tensile = isTensileTable(table);
       const loadcells = new Map();
       if (tensile) {
@@ -798,7 +825,13 @@ const measurementReport = (() => {
   }
 
   function pages(config, points, notesHeight) {
-    return pagesFromTables(tables(config, points), notesHeight);
+    const resultTables = tables(config, points);
+    if (!config.hydrostatic) return pagesFromTables(resultTables, notesHeight);
+    const ring = resultTables.findIndex(table => table.sectionRows);
+    const pages = ring > 0
+      ? [...pagesFromTables(resultTables.slice(0, ring), 0), ...pagesFromTables(resultTables.slice(ring), notesHeight, 146.1)]
+      : pagesFromTables(resultTables, notesHeight);
+    return pages.map((page, index) => ({ ...page, showResultsTitle: index === 0 }));
   }
 
   function martindalePages(tables, notesHeight, equipmentName) {
@@ -936,7 +969,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

@@ -1022,7 +1022,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=7"></script>
-    <script src="./measurement_report.js?v=27"></script>
+    <script src="./measurement_report.js?v=28"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -6213,8 +6213,12 @@ function changeMullenGroups(button) {
 }
 
 function renderMeasurementEditor(config, points = []) {
-  config = measurementReport.withHydraulicExtraParameters(config, points);
-  activeMeasurementProfile = config;
+  config = measurementReport.configureHydrostaticTables(measurementReport.withHydraulicExtraParameters(config, points), points);
+  const hydrostaticLayout = config?.hydrostatic ? points.filter(measurementReport.isHydrostaticLayoutPoint).map(row => ({
+    param: measurementReport.hydrostaticHiddenTable,
+    point: row.point ?? row.CAL_POINT ?? row.calPoint
+  })) : [];
+  activeMeasurementProfile = config?.hydrostatic ? { ...config, layoutPoints: hydrostaticLayout } : config;
   const editor = document.getElementById('measurement-results-editor');
   editor.hidden = !config;
   document.getElementById('generic-results-editor').hidden = Boolean(config);
@@ -6259,7 +6263,17 @@ function renderMeasurementEditor(config, points = []) {
       </select>
     </div>`).join('')}
   </div>` : '';
-  editor.innerHTML = (config.mullenInput ? mullenEditorToolbar() : sourceControls) + tables.map((table, index) => {
+  const hydrostaticToolbar = config.hydrostatic ? `<div class="field-row" style="align-items:end;margin-bottom:16px">
+    <div class="field"><label for="hydrostatic-new-table">Tên bảng kết quả</label>
+      <input id="hydrostatic-new-table" class="lab-input-cell" maxlength="120"></div>
+    <button type="button" class="btn-add-row" data-hydrostatic-action="add-table">+ Thêm bảng</button>
+    ${config.baseTables.filter(table => !config.tables.includes(table)).length ? `
+      <div class="field"><label for="hydrostatic-restore-table">Bảng mẫu đã xóa</label>
+        <select id="hydrostatic-restore-table">${config.baseTables.filter(table => !config.tables.includes(table))
+          .map(table => `<option value="${escHtml(table.parameters[0])}">${escHtml(table.heading)}</option>`).join('')}</select></div>
+      <button type="button" class="btn-add-row" data-hydrostatic-action="restore-table">Khôi phục bảng</button>` : ''}
+  </div>` : '';
+  editor.innerHTML = hydrostaticToolbar + (config.mullenInput ? mullenEditorToolbar() : sourceControls) + tables.map((table, index) => {
     const groups = new Map();
     const tensile = measurementReport.isTensileTable(table);
     const rows = tensile ? tensileEditorRows(table) : table.rows.length ? table.rows : measurementReport.defaultRows(table);
@@ -6303,6 +6317,7 @@ function renderMeasurementEditor(config, points = []) {
         <div class="mullen-editor-content">
           <button type="button" class="btn btn-secondary btn-sm mullen-delete-group" data-mullen-group-action="remove">${mullenGauge ? 'Xóa đồng hồ' : 'Xóa mục'}</button>`
         : heading ? `<h4>${printLabelHtml(heading)}</h4>` : ''}
+      ${config.hydrostatic ? `<button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="remove-table">Xóa bảng</button>` : ''}
       ${mullenGauge ? `<div class="field-row">
         ${select('mullen-unit', 'Đơn vị áp suất', Object.keys(mullenPressureFactors),
           Object.keys(mullenPressureFactors).find(unit => unit.toLowerCase() === mullenUnit.toLowerCase()))}
@@ -6372,10 +6387,16 @@ function renderMeasurementEditor(config, points = []) {
             }
             return `<td>${input(column, value)}</td>`;
           }).join('')}
-          ${tensile || mullenPointTable || config.hydraulic || config.hydrostatic ? tensileActionCell(row, group.length, mullenPointTable, (config.hydraulic || config.hydrostatic) && !table.hydraulicExtra && !table.hydraulicDiameter) : ''}
+          ${tensile || mullenPointTable || config.hydraulic || config.hydrostatic ? tensileActionCell(row, group.length, mullenPointTable, config.hydrostatic || config.hydraulic && !table.hydraulicExtra && !table.hydraulicDiameter) : ''}
         </tr>`).join('')}</tbody>`).join('')}
       </table></div>
-      ${(config.hydraulic || config.hydrostatic) && !rows.length ? '<button type="button" class="btn-add-row" data-tensile-action="add-point">+ Thêm điểm đo</button>' : ''}
+      ${config.hydrostatic && table.hydraulicDiameter ? [
+        ['Vòm kẹp mẫu trên/ Dome', 'Vòm kẹp mẫu trên - '],
+        ['Vòng kẹp mẫu dưới/ Clamping Ring', 'Vòng kẹp mẫu dưới - ']
+      ].filter(([label]) => !groups.has(label)).map(([label, point]) =>
+        `<button type="button" class="btn-add-row" data-tensile-action="add-point" data-new-point="${escHtml(point)}">+ ${escHtml(label)}</button>`
+      ).join('') : (config.hydraulic || config.hydrostatic) && !rows.length
+        ? '<button type="button" class="btn-add-row" data-tensile-action="add-point">+ Thêm điểm đo</button>' : ''}
       ${table.groupBy && table.addGroupLabel ? `<button type="button" class="btn-add-row" data-measurement-add>+ ${escHtml(table.addGroupLabel)}</button>` : ''}
     ${config.mullenInput ? '</div>' : ''}</${tag}>`;
   }).join('');
@@ -6485,6 +6506,38 @@ function renderMeasurementEditor(config, points = []) {
     updateRowCount();
   };
   editor.onclick = event => {
+    const tableAction = event.target.closest('[data-hydrostatic-action]');
+    if (config.hydrostatic && tableAction) {
+      const action = tableAction.dataset.hydrostaticAction;
+      let records = collectMeasurementResults();
+      if (action === 'add-table') {
+        const nameInput = editor.querySelector('#hydrostatic-new-table');
+        const name = nameInput.value.trim();
+        const param = measurementReport.hydrostaticCustomTable + name;
+        if (!name || tables.some(table => table.parameters.includes(param))) {
+          nameInput.setCustomValidity(name ? 'Tên bảng đã tồn tại.' : 'Nhập tên bảng.');
+          nameInput.reportValidity();
+          nameInput.setCustomValidity('');
+          return;
+        }
+        records.push({ param, point: '' });
+      } else if (action === 'restore-table') {
+        const param = editor.querySelector('#hydrostatic-restore-table').value;
+        records = records.filter(row => !measurementReport.isHydrostaticLayoutPoint(row) || row.point !== param);
+      } else if (action === 'remove-table') {
+        const section = tableAction.closest('[data-measurement-table]');
+        const table = tables[Number(section.dataset.measurementTable)];
+        const removed = new Set([...section.querySelectorAll('[data-measurement-row]')]
+          .map(row => row.dataset.param));
+        records = records.filter(row => !removed.has(row.param));
+        if (!table.hydrostaticCustom) {
+          records.push({ param: measurementReport.hydrostaticHiddenTable, point: table.parameters[0] });
+        }
+      }
+      renderMeasurementEditor(config, records);
+      updateRowCount();
+      return;
+    }
     const groupAction = event.target.closest('[data-mullen-group-action]');
     if (groupAction && config.mullenInput) {
       changeMullenGroups(groupAction);
@@ -6502,7 +6555,13 @@ function renderMeasurementEditor(config, points = []) {
       const allRows = collectMeasurementResults();
       const index = [...editor.querySelectorAll('[data-measurement-row]')].indexOf(row);
       const openParam = allRows[index]?.param;
-      if (action === 'remove-point' && index >= 0) allRows.splice(index, 1);
+      if (action === 'remove-point' && index >= 0) {
+        if (table.hydrostaticCustom && section.querySelectorAll('[data-measurement-row]').length === 1) {
+          allRows[index] = { param: table.parameters[0], point: '' };
+        } else {
+          allRows.splice(index, 1);
+        }
+      }
       if (action === 'add-loadcell') {
         const loadcells = allRows.filter(item => measurementReport.isPullForce(item.param));
         const next = Math.max(0, ...loadcells.map(item => Number(measurementReport.forceGroup(item.point)))) + 1;
@@ -6513,7 +6572,7 @@ function renderMeasurementEditor(config, points = []) {
         allRows.splice(index + 1, 0, { param, point: config.hydraulic || config.hydrostatic ? measurementReport.newHydraulicPoint(point) : config.mullenInput ? '' : point, refEq });
       }
       if (action === 'add-point' && (config.hydraulic || config.hydrostatic) && index < 0) {
-        allRows.push({ param: table.parameters[0], refEq: table.standard || '' });
+        allRows.push({ param: table.parameters[0], point: button.dataset.newPoint || '', refEq: table.standard || '' });
       }
       if (config.mullenInput) renderMullenEditor(allRows, openParam);
       else renderMeasurementEditor(config, allRows);
@@ -6614,10 +6673,11 @@ function readMeasurementRow(row, table, section) {
 }
 
 function collectMeasurementResults() {
-  return [...document.querySelectorAll('#measurement-results-editor [data-measurement-table]')].flatMap(section => {
+  const rows = [...document.querySelectorAll('#measurement-results-editor [data-measurement-table]')].flatMap(section => {
     const table = activeMeasurementProfile.tables[Number(section.dataset.measurementTable)];
     return [...section.querySelectorAll('[data-measurement-row]')].map(row => readMeasurementRow(row, table, section));
   });
+  return [...rows, ...(activeMeasurementProfile?.layoutPoints || [])];
 }
 
 function collectCalibrationResults() {
