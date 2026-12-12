@@ -1621,8 +1621,9 @@
               "Giá trị chuẩn",
               "Standard Value"
             ],
-            "width": 18,
-            "unit": "cmH₂O"
+            "width": 1887,
+            "unit": "cmH2O",
+            "format": "decimalComma"
           },
           {
             "field": "found",
@@ -1630,8 +1631,9 @@
               "Giá trị hiển thị",
               "Indication Value"
             ],
-            "width": 18,
-            "unit": "cmH₂O"
+            "width": 2077,
+            "unit": "cmH2O",
+            "format": "decimalComma"
           },
           {
             "formula": "indicationMinusReference",
@@ -1639,8 +1641,8 @@
               "Sai số",
               "Error"
             ],
-            "width": 17,
-            "unit": "cmH₂O"
+            "width": 1367,
+            "unit": "cmH2O"
           },
           {
             "field": "unc",
@@ -1648,8 +1650,9 @@
               "Độ KĐBĐ",
               "Uncertainty"
             ],
-            "width": 17,
-            "unit": "cmH₂O"
+            "width": 1387,
+            "unit": "cmH2O",
+            "format": "decimalComma"
           },
           {
             "field": "tol",
@@ -1657,18 +1660,35 @@
               "Dung sai",
               "Tolerance"
             ],
-            "width": 16,
-            "unit": "cmH₂O"
+            "width": 1387,
+            "unit": "cmH2O",
+            "format": "decimalComma"
           },
           {
             "field": "conf",
             "label": [
               "Kết luận",
-              "Conclusion"
+              "Conslution"
             ],
-            "width": 14
+            "width": 1494
           }
-        ]
+        ],
+        "heading": "16.1 Áp suất/ Pressure (M):",
+        "resultGrid": true,
+        "widths": [
+          1887,
+          2077,
+          1367,
+          1387,
+          1387,
+          1494
+        ],
+        "heights": [
+          998,
+          432
+        ],
+        "averageLegacyReadings": true,
+        "legacyReference": "point"
       },
       {
         "parameters": [
@@ -1683,17 +1703,19 @@
               "Giá trị cài đặt",
               "Setting Value"
             ],
-            "width": 18,
-            "unit": "cmH₂O/min"
+            "width": 1974,
+            "unit": "cmH2O/min",
+            "format": "decimalComma"
           },
           {
             "field": "found",
             "label": [
               "Giá trị đo được",
-              "As Found Value"
+              "As found Value"
             ],
-            "width": 18,
-            "unit": "cmH₂O/min"
+            "width": 1979,
+            "unit": "cmH2O/min",
+            "format": "decimalComma"
           },
           {
             "formula": "difference",
@@ -1701,8 +1723,8 @@
               "Sai số",
               "Error"
             ],
-            "width": 17,
-            "unit": "cmH₂O/min"
+            "width": 1416,
+            "unit": "cmH2O/min"
           },
           {
             "field": "unc",
@@ -1710,8 +1732,9 @@
               "Độ KĐBĐ",
               "Uncertainty"
             ],
-            "width": 17,
-            "unit": "cmH₂O/min"
+            "width": 1328,
+            "unit": "cmH2O/min",
+            "format": "decimalComma"
           },
           {
             "field": "tol",
@@ -1719,18 +1742,35 @@
               "Dung sai",
               "Tolerance"
             ],
-            "width": 16,
-            "unit": "cmH₂O/min"
+            "width": 1424,
+            "unit": "cmH2O/min",
+            "format": "decimalComma"
           },
           {
             "field": "conf",
             "label": [
               "Kết luận",
-              "Conclusion"
+              "Conslution"
             ],
-            "width": 14
+            "width": 1543
           }
-        ]
+        ],
+        "heading": "16.2 Tốc độ tăng áp/ Pressure Gradient (*):",
+        "resultGrid": true,
+        "widths": [
+          1974,
+          1979,
+          1416,
+          1328,
+          1424,
+          1543
+        ],
+        "heights": [
+          962,
+          432
+        ],
+        "averageLegacyReadings": true,
+        "legacyReference": "point"
       },
       {
         "parameters": [
@@ -1744,8 +1784,9 @@
               "Giá trị chuẩn",
               "Standard Value"
             ],
-            "width": 18,
-            "unit": "s"
+            "width": 1967,
+            "unit": "s",
+            "format": "decimalComma"
           },
           {
             "field": "found",
@@ -1753,8 +1794,9 @@
               "Giá trị hiển thị",
               "Indication Value"
             ],
-            "width": 18,
-            "unit": "s"
+            "width": 1972,
+            "unit": "s",
+            "format": "decimalComma"
           },
           {
             "formula": "difference",
@@ -1762,7 +1804,7 @@
               "Sai số",
               "Error"
             ],
-            "width": 17,
+            "width": 1408,
             "unit": "s"
           },
           {
@@ -1771,8 +1813,9 @@
               "Độ KĐBĐ",
               "Uncertainty"
             ],
-            "width": 17,
-            "unit": "s"
+            "width": 1317,
+            "unit": "s",
+            "format": "decimalComma"
           },
           {
             "field": "tol",
@@ -1780,18 +1823,35 @@
               "Dung sai",
               "Tolerance"
             ],
-            "width": 16,
-            "unit": "s"
+            "width": 1411,
+            "unit": "s",
+            "format": "decimalComma"
           },
           {
             "field": "conf",
             "label": [
               "Kết luận",
-              "Conclusion"
+              "Conslution"
             ],
-            "width": 14
+            "width": 1505
           }
-        ]
+        ],
+        "heading": "16.3 Thời gian / Time (C):",
+        "resultGrid": true,
+        "widths": [
+          1967,
+          1972,
+          1408,
+          1317,
+          1411,
+          1505
+        ],
+        "heights": [
+          962,
+          432
+        ],
+        "averageLegacyReadings": true,
+        "legacyReference": "point"
       },
       {
         "parameters": [
@@ -1802,58 +1862,79 @@
           {
             "field": "point",
             "label": [
-              "Thông số",
-              "Parameter"
+              "",
+              ""
             ],
-            "width": 26
+            "width": 1712
           },
           {
             "field": "found",
             "label": [
-              "Giá trị đo được",
-              "As Found Value"
+              "As Found Value",
+              "Giá trị đo được"
             ],
-            "width": 17,
-            "unit": "mm"
+            "width": 1827,
+            "unit": "(mm)",
+            "format": "decimalComma"
           },
           {
             "field": "unc",
             "label": [
-              "Độ KĐBĐ",
-              "Uncertainty"
+              "Uncertainty",
+              "Độ KĐBĐ"
             ],
-            "width": 17,
-            "unit": "mm"
+            "width": 1713,
+            "unit": "(mm)",
+            "format": "decimalComma"
           },
           {
             "field": "refValue",
             "label": [
-              "Giá trị tham chiếu",
-              "Target"
+              "Target",
+              "Giá trị tham chiếu"
             ],
-            "width": 17,
-            "unit": "mm"
+            "width": 1973,
+            "unit": "(mm)",
+            "format": "decimalComma"
           },
           {
             "field": "tol",
             "label": [
-              "Dung sai",
-              "Tolerance"
+              "Tolerance",
+              "Dung sai"
             ],
-            "width": 16,
-            "unit": "mm"
+            "width": 1425,
+            "unit": "(mm)",
+            "format": "decimalComma"
           },
           {
             "field": "conf",
             "label": [
               "Kết luận",
-              "Conclusion"
+              "Conslution"
             ],
-            "width": 14
+            "width": 1549
           }
-        ]
+        ],
+        "heading": "16.4 Đường kính vòng kẹp mẫu/ Dome and clamping ring diameter (M):",
+        "resultGrid": true,
+        "widths": [
+          1712,
+          1827,
+          1713,
+          1973,
+          1425,
+          1549
+        ],
+        "heights": [
+          962,
+          432
+        ],
+        "averageLegacyReadings": true,
+        "hydraulicDiameter": true
       }
-    ]
+    ],
+    "hydrostatic": true
   },
   "AATCC Washing Machine": {
     "tables": [

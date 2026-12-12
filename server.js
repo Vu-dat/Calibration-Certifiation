@@ -88,7 +88,7 @@ function readSession(req) {
 const sql = require('./db');
 const { standardDueDate, standardCertificateNumber, resolveStoredStandards } = require('./public/standard_report_fields');
 const { nextCalibrationDate } = require('./public/measurement_report');
-const { equipmentReportProfileDefault } = require('./equipment_report_profile_defaults');
+const { resolveEquipmentReportProfile } = require('./equipment_report_profile_defaults');
 const snaggingBoxNames = { vi: 'Hộp thử nghiệm xước móc', en: 'Snagging Box' };
 const balanceLookup = require('./public/data/balance_matrix.json');
 
@@ -803,7 +803,7 @@ app.get('/api/init', async (req, res) => {
                 SPEC_RANGE: t.spec_range,
                 SPEC_RESOLUTION: t.spec_resolution,
                 STANDARDS_USED: t.standards_used,
-                REPORT_PROFILE: t.report_profile ?? equipmentReportProfileDefault(t.name),
+                REPORT_PROFILE: resolveEquipmentReportProfile(t.report_profile, t.name, t.equipment_id),
                 formPoints: formPoints
             };
         });
@@ -1448,7 +1448,7 @@ async function getEquipmentTemplatesHelper(req, res) {
             template.SPEC_RANGE = template.spec_range;
             template.SPEC_RESOLUTION = template.spec_resolution;
             template.STANDARDS_USED = template.standards_used;
-            template.REPORT_PROFILE = template.report_profile ?? equipmentReportProfileDefault(templateName);
+            template.REPORT_PROFILE = resolveEquipmentReportProfile(template.report_profile, templateName, template.equipment_id);
             template.formPoints = formPoints;
         }
         serverCache.equipmentTemplates[cacheKey] = templates;
@@ -2057,6 +2057,7 @@ app.post('/api/calibration/export-docx', async (req, res) => {
             mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         });
     } catch (err) {
+        console.error('Word export failed:', err);
         res.status(500).json({ success: false, error: err.message });
     }
 });
@@ -2426,7 +2427,7 @@ async function prewarmServerCache() {
             SPEC_RANGE: t.spec_range,
             SPEC_RESOLUTION: t.spec_resolution,
             STANDARDS_USED: t.standards_used,
-            REPORT_PROFILE: t.report_profile ?? equipmentReportProfileDefault(t.name),
+            REPORT_PROFILE: resolveEquipmentReportProfile(t.report_profile, t.name, t.equipment_id),
             formPoints: pointsByTemplate[t.name] || []
         }));
 

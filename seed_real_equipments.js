@@ -4442,7 +4442,7 @@ const templates = [
     "next_due": "2027-06-25",
     "equipment_id": "EQ-000020",
     "procedure": "PRESSURE-01:2026\nPRESSURE-02:2026\nTIME-02:2026\nLINEAR-05:2026",
-    "ref_standard": "ISO 811\nAATCC 127",
+    "ref_standard": "ISO 811, AATCC 127",
     "model": "Titan 5",
     "serial_number": "TM092026",
     "model_serial": "TM092026",

@@ -14,7 +14,7 @@ const PDFDocument = require('pdfkit');
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
 const chamberReport = require('./public/chamber_report');
-const { equipmentReportProfileDefault } = require('./equipment_report_profile_defaults');
+const { resolveEquipmentReportProfile } = require('./equipment_report_profile_defaults');
 const { createTearingTable } = require('./tearing_results');
 const { createMullenResults } = require('./mullen_results');
 const { signatureWidths, signatureClearance } = require('./signature_layout');
@@ -590,10 +590,10 @@ function createResultTables(tables, fixedLayout = false) {
                 tableHeader: true,
                 children: table.headers.map(([vi, en, unit], col) => t2Cell([
                     para(vi, { fontSize, bold: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
-                    para(en, { fontSize, bold: !!table.widths, italics: !table.hydraulicGrid || col < table.headers.length - 1, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
-                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths && !table.hydraulicGrid, alignment, keepNext: !!table.widths, spacing: cellSpacing })] : [])
+                    para(en, { fontSize, bold: !!table.widths, italics: !table.pressureTesterGrid || col < table.headers.length - 1, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
+                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths && !table.pressureTesterGrid, alignment, keepNext: !!table.widths, spacing: cellSpacing })] : [])
                 ], widths[col], 1, { keepNext: true, margins: cellMargins, vAlign,
-                    shading: table.headerFill || table.hydraulicGrid ? { fill: table.headerFill || 'F2F2F2' } : undefined }))
+                    shading: table.headerFill || table.pressureTesterGrid ? { fill: table.headerFill || 'F2F2F2' } : undefined }))
             }),
             ...(table.rows.length ? table.rows : [Array(table.headers.length).fill('')]).map((row, index) => new TableRow({
                 cantSplit: fixedLayout,
@@ -609,7 +609,7 @@ function createResultTables(tables, fixedLayout = false) {
                         : String(value ?? '').split('\n');
                     const paragraphs = lines.map(line => para(line, {
                         fontSize: size, alignment, spacing: cellSpacing,
-                        bold: table.hydraulicGrid && col === row.length - 1,
+                        bold: table.pressureTesterGrid && col === row.length - 1,
                         keepNext: Boolean(table.widths) && !table.headerFill && index < table.rows.length - 1
                     }));
                     if (table.sectionRows && row.length === 1) {
@@ -629,14 +629,14 @@ function createResultTables(tables, fixedLayout = false) {
                 spacing: {
                     ...cellSpacing,
                     ...(table.headingGaps ? { line: line.startsWith('(*') ? 324 : 259, lineRule: 'auto' } : {}),
-                    ...((table.topLeft || table.hydraulicGrid) && tableIndex > 0 && index === 0 && !table.startOnNewPage ? { before: table.hydraulicGrid ? 100 : 240 } : {}),
+                    ...((table.topLeft || table.pressureTesterGrid) && tableIndex > 0 && index === 0 && !table.startOnNewPage ? { before: table.pressureTesterGrid ? 100 : 240 } : {}),
                     after: (table.headingGaps?.[index] ?? (index === headingLines.length - 1 ? measurementReport.tableHeadingGap : 0)) * 20
                 }
             })) :
                 tableIndex ? [para('', { keepNext: true, spacing: { before: 0, after: 0, line: 150 } })] : []),
             new Table({ rows, columnWidths: widths, width: { size: tableWidth, type: WidthType.DXA },
                 layout: fixedLayout ? TableLayoutType.FIXED : undefined, borders: TABLE_BORDER_GRID,
-                indent: table.hydraulicGrid && table.sectionRows ? { size: 120, type: WidthType.DXA }
+                indent: table.pressureTesterGrid && table.sectionRows ? { size: 120, type: WidthType.DXA }
                     : table.headerFill ? { size: -147, type: WidthType.DXA } : undefined }),
             ...createResultFigures(table.images, fixedLayout)
         ];
@@ -1372,8 +1372,7 @@ async function main(opts) {
         const balanceData = parseBalanceRaw(cert, opts && opts.data);
         const mullenProfile = measurementReport.mullenResultsProfile([...names, tpl?.NAME], points);
         const reportProfile = mullenProfile
-            || measurementReport.profile(tpl?.REPORT_PROFILE)
-            || equipmentReportProfileDefault(eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN);
+            || resolveEquipmentReportProfile(tpl?.REPORT_PROFILE, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
         const ovenData = parseOvenRaw(cert, opts && opts.data);
         if (ovenData && !reportProfile && !balanceData) {
             const buffer = await createOvenDocx({
@@ -1402,7 +1401,8 @@ async function main(opts) {
         }
         specResolution = cert.SPEC_RESOLUTION || specResolution;
         const specs = {
-            range: measurementReport.normalizeSpecRange(reportProfile, specRange),
+            range: measurementReport.normalizeSpecRange(reportProfile, reportProfile?.hydrostatic
+                ? measurementReport.normalizeBilingualRange(specRange) : specRange),
             resolution: specResolution
         };
 
@@ -1611,7 +1611,10 @@ async function main(opts) {
         const specsTemp = specs;
         const specRangeText = martindale9?.specRange || specsTemp.range || '';
         const procedureText = truncateText(cert.PROCEDURE || '', MAX_PROC_LEN);
-        const refStandardText = truncateText(cert.REF_STANDARD || '', MAX_REF_LEN);
+        const referenceStandard = cert.REF_STANDARD || tpl?.REF_STANDARD || '';
+        const refStandardText = truncateText(reportProfile?.hydrostatic
+            ? measurementReport.normalizeReferenceStandard(referenceStandard, 'EQ-000020')
+            : referenceStandard, MAX_REF_LEN);
 
         // Truncate standards names too
         for (let i = 0; i < standards.length; i++) {
@@ -2265,12 +2268,12 @@ async function main(opts) {
 
         // ─── TABLE 3: Notes, Disclaimers, and Other Information (completely borderless, 8pt) ───
         const t3Rows = [];
-        const hydraulicNotes = !!reportProfile?.hydraulic;
-        const notesWidth = hydraulicNotes ? 11140 : 11483;
-        const notesPara = hydraulicNotes
+        const pressureTesterNotes = Boolean(reportProfile?.hydraulic || reportProfile?.hydrostatic);
+        const notesWidth = pressureTesterNotes ? 11140 : 11483;
+        const notesPara = pressureTesterNotes
             ? (text, options) => para(text, { ...options, spacing: { before: 0, after: 0, line: 260, lineRule: 'auto' } })
             : para;
-        const notesCell = hydraulicNotes
+        const notesCell = pressureTesterNotes
             ? (content, width) => t1Cell(content, width, 1, {
                 borders: TABLE_BORDER_NONE, margins: { top: 0, bottom: 0, left: 0, right: 0 }
             })
@@ -2304,7 +2307,7 @@ async function main(opts) {
         }));
 
         // Row 4: 17. Thông tin khác
-        if (isChamber || hydraulicNotes) t3Rows.splice(0, 3);
+        if (isChamber || pressureTesterNotes) t3Rows.splice(0, 3);
         t3Rows.push(new TableRow({
             children: [
                 notesCell(notesPara([
@@ -2370,7 +2373,7 @@ async function main(opts) {
                     notesCell(notesPara([
                         { text: item.prefix, fontSize: 8, bold: true },
                         { text: item.vn, fontSize: 8 },
-                        { text: item.en, break: hydraulicNotes ? 1 : undefined, fontSize: 8, italics: true }
+                        { text: item.en, break: pressureTesterNotes ? 1 : undefined, fontSize: 8, italics: true }
                     ]), notesWidth)
                 ]
             }));
@@ -2391,7 +2394,7 @@ async function main(opts) {
             children: [
                 notesCell(notesPara([
                     { text: 'Các thông số được đánh dấu (*) là không đạt công nhận ISO/IEC 17025 ', fontSize: 8 },
-                    { break: hydraulicNotes ? 1 : undefined, text: 'The characteristics marked with (*) is not accredited to comply with ISO/IEC 17025', fontSize: 8, italics: true }
+                    { break: pressureTesterNotes ? 1 : undefined, text: 'The characteristics marked with (*) is not accredited to comply with ISO/IEC 17025', fontSize: 8, italics: true }
                 ]), notesWidth)
             ]
         }));
@@ -2412,7 +2415,7 @@ async function main(opts) {
                 children: [
                     notesCell(notesPara([
                         { text: 'Các thông số đánh dấu (C) là kết quả hiệu chuẩn, các thông số đánh dấu (M) là kết quả đo thử nghiệm ', fontSize: 8 },
-                        { break: hydraulicNotes ? 1 : undefined, text: 'The characteristics marked with (C) are results of calibration, (M) are results of measurement', fontSize: 8, italics: true }
+                        { break: pressureTesterNotes ? 1 : undefined, text: 'The characteristics marked with (C) are results of calibration, (M) are results of measurement', fontSize: 8, italics: true }
                     ]), notesWidth)
                 ]
             }));
@@ -2435,7 +2438,7 @@ async function main(opts) {
                     ]),
                     notesPara([
                         { text: 'Phương tiện đo này không được để sử dụng định lượng hàng hóa, dịch vụ trong mua bán, thanh toán, đảm bảo an toàn, bảo vệ sức khỏe cộng đồng, bảo vệ môi trường, trong thanh tra, kiểm tra, giám định tư pháp và trong các hoạt động công vụ khác. Phương tiện đo này không được sử dụng trực tiếp để kiểm định phương tiện đo nhóm 2. ', fontSize: 8 },
-                        { break: hydraulicNotes ? 1 : undefined, text: 'This instrument do not used for quantifying goods, service in trading, payment, safety assurance, social healthcare, protecting the environment, inspection law and in other public service activities. This instrument shall not be used directly for the verification of group 2 instruments.', fontSize: 8, italics: true }
+                        { break: pressureTesterNotes ? 1 : undefined, text: 'This instrument do not used for quantifying goods, service in trading, payment, safety assurance, social healthcare, protecting the environment, inspection law and in other public service activities. This instrument shall not be used directly for the verification of group 2 instruments.', fontSize: 8, italics: true }
                     ])
                 ], notesWidth)
             ]
@@ -2456,7 +2459,7 @@ async function main(opts) {
             rows: t3Rows,
             width: { size: notesWidth, type: WidthType.DXA },
             columnWidths: [notesWidth],
-            indent: hydraulicNotes ? { size: -300, type: WidthType.DXA } : undefined,
+            indent: pressureTesterNotes ? { size: -300, type: WidthType.DXA } : undefined,
             borders: TABLE_BORDER_NONE
         });
 
@@ -2481,7 +2484,7 @@ async function main(opts) {
             borders: TABLE_BORDER_NONE
         });
 
-        if (reportProfile?.hydraulic) {
+        if (pressureTesterNotes) {
             children.push(para('', { spacing: { before: 0, after: 0, line: 320, lineRule: 'exact' } }), notesTable);
         } else {
             children.push(parentNotesTable);

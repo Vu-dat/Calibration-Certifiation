@@ -8,7 +8,7 @@ const { Writable } = require('stream');
 const db = require('./db');
 const measurementReport = require('./public/measurement_report');
 const chamberReport = require('./public/chamber_report');
-const { equipmentReportProfileDefault } = require('./equipment_report_profile_defaults');
+const { resolveEquipmentReportProfile } = require('./equipment_report_profile_defaults');
 const { createTearingTable, tearingGrid } = require('./tearing_results');
 const { createMullenResults } = require('./mullen_results');
 const { signatureWidths, signatureClearance, signatureTopGap } = require('./signature_layout');
@@ -588,7 +588,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
   const procX = SPEC_X[is5Col ? 3 : 2];
   const refX = SPEC_X[is5Col ? 4 : 3];
   const procWidth = refX - procX - 5;
-  var refLines = splitRef(refStd);
+  var refLines = splitRef(measurementReport.normalizeReferenceStandard(refStd || tpl?.REF_STANDARD, tpl?.NAME, cert?.INSTRUMENT_NAME_EN, cert?.EQUIPMENT_ID));
   var rows = Math.max(rangeLines.length, procLines.length, refLines.length, resLines.length);
   if (rows === 0) rows = 1;
   const specFontSize = tableSize(isLightbox ? 10 : 9);
@@ -2222,8 +2222,8 @@ async function main(opts) {
     const isTearing = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].some(measurementReport.isTearingTester);
     const mullenProfile = measurementReport.mullenResultsProfile([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN], pts);
     const reportProfile = mullenProfile
-      || (isTearing ? measurementReport.tearingProfile : measurementReport.profile(tpl?.REPORT_PROFILE))
-      || equipmentReportProfileDefault(eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN);
+      || (isTearing ? measurementReport.tearingProfile
+        : resolveEquipmentReportProfile(tpl?.REPORT_PROFILE, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID));
     const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);
     if (reportProfile && cert.SPEC_RANGE) cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
     var expandedPoints = [];

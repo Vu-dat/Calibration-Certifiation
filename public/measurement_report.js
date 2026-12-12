@@ -470,7 +470,15 @@ const measurementReport = (() => {
 
   const hydraulicName = 'Hydraulic Bursting Strength Tester';
   const hydraulicDiameter = 'Đường kính vòng kẹp mẫu/ Dome and clamping ring diameter (M)';
-  const hydraulicPointPattern = /^(Vòm kẹp mẫu trên|Vòng kẹp mẫu dưới)\s*(?:-\s*|$)/i;
+  const hydraulicPointPattern = /^(Vòm kẹp mẫu trên|Vòng kẹp mẫu dưới)(?:\s*\/\s*(?:Dome|Clamping Ring))?\s*(?:-\s*|$)/i;
+  const isHydrostaticTester = name => /^(?:Hydrostatic (?:Test Head|Head Tester)|EQ-000020)$/i.test(String(name || '').trim());
+
+  function normalizeReferenceStandard(reference, ...names) {
+    const value = String(reference ?? '');
+    if (!names.some(isHydrostaticTester)) return value;
+    const parts = value.split(/[,;\r\n]+/).map(part => part.trim()).filter(Boolean);
+    return parts.join(', ');
+  }
   const isHydraulicTester = name => /^(?:Hydraulic Bursting Strength Tester|EQ-000018)$/i.test(String(name || '').trim());
 
   const hydraulicDiameterLabels = ['Vòm kẹp mẫu trên/ Dome', 'Vòng kẹp mẫu dưới/ Clamping Ring'];
@@ -595,7 +603,7 @@ const measurementReport = (() => {
     const records = points.map(read);
     return config.tables.map(table => {
       const removeUnit = name => table.unit ? name.replace(/\s*\([^()]+\)\s*$/, '') : name;
-      const normalize = name => table.hydraulicGrid ? hydraulicParameter(name) : removeUnit(table.tearingSlots ? name.replace(/\/\s*(?=\([a-z]+\)\s*$)/i, '') : name)
+      const normalize = name => (table.hydraulicGrid || table.resultGrid) ? hydraulicParameter(name) : removeUnit(table.tearingSlots ? name.replace(/\/\s*(?=\([a-z]+\)\s*$)/i, '') : name)
         .normalize('NFC').replace(crossheadSpeed, 'Crosshead speed')
         .replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
       const accepted = table.parameters.map(normalize);
@@ -727,6 +735,7 @@ const measurementReport = (() => {
     const value = String(row[column.field] ?? '');
     if (column.valueLabels && Object.hasOwn(column.valueLabels, value)) return column.valueLabels[value];
     if (formatted && column.format === 'decimal') return /^[-+]?\d+$/.test(value) ? value + ',0' : value.replace('.', ',');
+    if (formatted && column.format === 'decimalComma') return decimalComma(value);
     if (formatted && column.format === 'bilingual') return splitLabelTranslation(value).join('\n');
     return value;
   }
@@ -751,7 +760,7 @@ const measurementReport = (() => {
       const result = {
         heading: table.heading,
         headers: headers(table),
-        ...(table.hydraulicGrid ? { widths: table.widths, heights: table.heights, fontSize: 10, hydraulicGrid: true } : {}),
+        ...((table.hydraulicGrid || table.resultGrid) ? { widths: table.widths, heights: table.heights, fontSize: 10, pressureTesterGrid: true } : {}),
         labelColumns: table.columns.flatMap((column, index) => column.field === 'param' ? [index] : []),
         pointColumn: table.columns.findIndex(column => column.field === 'point'),
         weights: widths.map(columnWidth => columnWidth * 100 / width),
@@ -927,7 +936,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

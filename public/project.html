@@ -1022,7 +1022,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=7"></script>
-    <script src="./measurement_report.js?v=26"></script>
+    <script src="./measurement_report.js?v=27"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -2142,7 +2142,7 @@ async function syncEquipmentDBFromAPI(force) {
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
       if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
-      cacheSet('lm_equipment_templates_v2', templates, 30000);
+      cacheSet('lm_equipment_templates_v3', templates, 30000);
       applyEquipmentCache(templates);
       return true;
     })().catch(error => {
@@ -2152,7 +2152,7 @@ async function syncEquipmentDBFromAPI(force) {
     return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
-  const data = await swrFetch('lm_equipment_templates_v2', async () => {
+  const data = await swrFetch('lm_equipment_templates_v3', async () => {
     const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
     if (!response.ok) throw new Error('API equipment-templates failed');
     const templates = await response.json();
@@ -2249,7 +2249,7 @@ function applyEquipmentCache(templates) {
 
 // Khởi tạo tức thì (0ms) từ bộ nhớ LocalStorage nếu có sẵn
 try {
-  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v2') : null;
+  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v3') : null;
   if (cachedTpl && Array.isArray(cachedTpl) && cachedTpl.length > 0) {
     applyEquipmentCache(cachedTpl);
   }
@@ -2258,7 +2258,7 @@ try {
 // Re-sync từ SQL khi tab được focus lại (SWR: chỉ background refresh nếu stale)
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
-    if (cacheIsStale('lm_equipment_templates_v2')) {
+    if (cacheIsStale('lm_equipment_templates_v3')) {
       // Background refresh - không await, không block UI
       syncEquipmentDBFromAPI().then(() => showDbSyncBadge());
     }
@@ -2444,8 +2444,8 @@ async function initPageData() {
     }, 30000);
     if (initData && Array.isArray(initData.templates)) {
       initProvidedTemplates = true;
-      const oldTtl = cacheIsStale('lm_equipment_templates_v2') ? 0 : 30000;
-      cacheSet('lm_equipment_templates_v2', initData.templates, oldTtl);
+      const oldTtl = cacheIsStale('lm_equipment_templates_v3') ? 0 : 30000;
+      cacheSet('lm_equipment_templates_v3', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
 
@@ -2457,7 +2457,7 @@ async function initPageData() {
   
   // B??c 2: ??m b?o equipment ?ã s?n s?ng (t? cache ho?c fetch)
   if (!initProvidedTemplates && Object.keys(MockDatabaseEquipment).length === 0) {
-    await swrFetch('lm_equipment_templates_v2', async () => {
+    await swrFetch('lm_equipment_templates_v3', async () => {
       const res = await fetch(`${API_BASE_URL}/api/equipment-templates`);
       if (!res.ok) throw new Error('API failed');
       const t = await res.json();
@@ -3938,7 +3938,7 @@ function getSpecRefTableData() {
     const val = (tr.querySelector('.spec-ref-input')?.value || '').trim();
     lines.push(val);
   });
-  return lines.join('\n');
+  return measurementReport.normalizeReferenceStandard(lines.join('\n'), window._currentWorkingEquipment, txt('f-inst-en'), txt('f-id'));
 }
 
 function normalizeWorkspaceSpecRange(range) {
@@ -3966,7 +3966,7 @@ function setSpecTableFromData(specRange, specResolution, procedure, refStandard)
   };
   
   const procLines = splitMulti(procedure);
-  const refLines = splitRef(refStandard);
+  const refLines = splitRef(measurementReport.normalizeReferenceStandard(refStandard, window._currentWorkingEquipment, txt('f-inst-en'), txt('f-id')));
   
   // Smart fallback logic for old certificates or missing parameter names
   const resolvedName = window._currentWorkingEquipment;
@@ -4129,9 +4129,9 @@ function selectEquipmentTemplate(key) {
     checkAndToggleBalanceWorkspace();
     return;
   }
-  const useTemplateReadings = eq.reportProfile?.hydraulic || eq.reportProfile?.tearing || eq.reportProfile?.tables.some(measurementReport.isTensileTable);
+  const useTemplateReadings = eq.reportProfile?.hydraulic || eq.reportProfile?.hydrostatic || eq.reportProfile?.tearing || eq.reportProfile?.tables.some(measurementReport.isTensileTable);
   renderMeasurementEditor(martindale || eq.reportProfile, eq.reportProfile ? templateMeasurementPoints(resultPoints, useTemplateReadings) : []);
-  if (martindale || eq.reportProfile?.hydraulic) {
+  if (martindale || eq.reportProfile?.hydraulic || eq.reportProfile?.hydrostatic) {
     updateRowCount();
     checkAndToggleOvenWorkspace();
     checkAndToggleBalanceWorkspace();
@@ -6323,7 +6323,7 @@ function renderMeasurementEditor(config, points = []) {
       </div>` : ''}
       <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}${table.topLeft ? ' martindale-top-left' : ''}"><table>
         ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
-          ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}${tensile || mullenPointTable || config.hydraulic ? '<th scope="col">Thao tác</th>' : ''}</tr></thead>
+          ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}${tensile || mullenPointTable || config.hydraulic || config.hydrostatic ? '<th scope="col">Thao tác</th>' : ''}</tr></thead>
         ${Array.from(groups, ([groupLabel, group]) => `<tbody>${table.hydraulicDiameter && groupLabel
           ? `<tr><th scope="rowgroup" colspan="${table.columns.length + 1}">${printLabelHtml(groupLabel)}</th></tr>` : ''}${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
@@ -6372,10 +6372,10 @@ function renderMeasurementEditor(config, points = []) {
             }
             return `<td>${input(column, value)}</td>`;
           }).join('')}
-          ${tensile || mullenPointTable || config.hydraulic ? tensileActionCell(row, group.length, mullenPointTable, config.hydraulic && !table.hydraulicExtra && !table.hydraulicDiameter) : ''}
+          ${tensile || mullenPointTable || config.hydraulic || config.hydrostatic ? tensileActionCell(row, group.length, mullenPointTable, (config.hydraulic || config.hydrostatic) && !table.hydraulicExtra && !table.hydraulicDiameter) : ''}
         </tr>`).join('')}</tbody>`).join('')}
       </table></div>
-      ${config.hydraulic && !rows.length ? '<button type="button" class="btn-add-row" data-tensile-action="add-point">+ Thêm điểm đo</button>' : ''}
+      ${(config.hydraulic || config.hydrostatic) && !rows.length ? '<button type="button" class="btn-add-row" data-tensile-action="add-point">+ Thêm điểm đo</button>' : ''}
       ${table.groupBy && table.addGroupLabel ? `<button type="button" class="btn-add-row" data-measurement-add>+ ${escHtml(table.addGroupLabel)}</button>` : ''}
     ${config.mullenInput ? '</div>' : ''}</${tag}>`;
   }).join('');
@@ -6510,9 +6510,9 @@ function renderMeasurementEditor(config, points = []) {
       }
       if (action === 'add-point' && index >= 0) {
         const { param, point, refEq } = allRows[index];
-        allRows.splice(index + 1, 0, { param, point: config.hydraulic ? measurementReport.newHydraulicPoint(point) : config.mullenInput ? '' : point, refEq });
+        allRows.splice(index + 1, 0, { param, point: config.hydraulic || config.hydrostatic ? measurementReport.newHydraulicPoint(point) : config.mullenInput ? '' : point, refEq });
       }
-      if (action === 'add-point' && config.hydraulic && index < 0) {
+      if (action === 'add-point' && (config.hydraulic || config.hydrostatic) && index < 0) {
         allRows.push({ param: table.parameters[0], refEq: table.standard || '' });
       }
       if (config.mullenInput) renderMullenEditor(allRows, openParam);
@@ -7166,7 +7166,7 @@ function renderMeasurementPrintTable(table) {
     `<span style="display:block;padding-bottom:${table.headingGaps[index]}pt">${printLabelHtml(line)}</span>`).join('')
     : printLabelHtml(table.heading);
   return `${table.heading ? `<b style="${headingStyle}">${headingHtml}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
-        <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}${table.headerFill ? `background:#${table.headerFill};` : ''}${table.hydraulicGrid ? 'background:#F2F2F2;' : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
+        <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}${table.headerFill ? `background:#${table.headerFill};` : ''}${table.pressureTesterGrid ? 'background:#F2F2F2;' : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
         <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeights?.[rowIndex] ?? table.rowHeight}pt"` : ''}>${row.map((value, col) => {
           if (table.sectionRows && row.length === 1) return `<td colspan="${table.headers.length}" style="${cellStyle}font-weight:bold;text-align:left">${printLabelHtml(value)}</td>`;
           const span = measurementReport.cellSpan(table, rowIndex, col);
@@ -7357,7 +7357,7 @@ function buildPrintTemplateHtml() {
         ${tables}
         ${rawTables}
         ${diagram}
-        ${index === measurementPages.length - 1 ? buildSection17Html(hasMCMark, !page.diagram && !printProfile?.hydraulic) : ''}
+        ${index === measurementPages.length - 1 ? buildSection17Html(hasMCMark, !page.diagram && !printProfile?.hydraulic && !printProfile?.hydrostatic) : ''}
         <div class="cert-footer">
           <span>www.labmaster.vn &nbsp;|&nbsp; Textile – Footwear – Leather - Children product Safety Tester</span>
           <span class="cert-page-num">Trang/<i>Page</i>: ${index + 2}/${totalPages}</span>
