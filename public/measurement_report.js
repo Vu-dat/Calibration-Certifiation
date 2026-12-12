@@ -193,6 +193,7 @@ const measurementReport = (() => {
   }
   const formulas = new Map([
     ['difference', difference],
+    ['hydraulicPressureError', row => difference(row, -1).replace(',', '.')],
     ['indicationMinusReference', row => difference(row, -1)]
   ]);
 
@@ -467,6 +468,110 @@ const measurementReport = (() => {
     return { tables };
   }
 
+  const hydraulicName = 'Hydraulic Bursting Strength Tester';
+  const hydraulicDiameter = 'Đường kính vòng kẹp mẫu/ Dome and clamping ring diameter (M)';
+  const hydraulicPointPattern = /^(Vòm kẹp mẫu trên|Vòng kẹp mẫu dưới)\s*(?:-\s*|$)/i;
+  const isHydraulicTester = name => /^(?:Hydraulic Bursting Strength Tester|EQ-000018)$/i.test(String(name || '').trim());
+
+  const hydraulicDiameterLabels = ['Vòm kẹp mẫu trên/ Dome', 'Vòng kẹp mẫu dưới/ Clamping Ring'];
+
+  function hydraulicDiameterLabel(point) {
+    const match = hydraulicPointPattern.exec(String(point || ''));
+    return match ? hydraulicDiameterLabels[/^vòm/i.test(match[1]) ? 0 : 1] : '';
+  }
+
+  function newHydraulicPoint(point) {
+    const prefix = hydraulicPointPattern.exec(String(point || ''))?.[1];
+    return prefix ? prefix + ' - ' : '';
+  }
+
+  const hydraulicConclusion = { field: 'conf', label: ['Kết luận', 'Conslution'] };
+  const hydraulicFound = { field: 'found', label: ['Giá trị đo được', 'As Found Value'] };
+  const hydraulicUncertainty = { field: 'unc', label: ['Độ KĐBĐ', 'Uncertainty'] };
+  const hydraulicTolerance = { field: 'tol', label: ['Dung sai', 'Tolerance'] };
+  const hydraulicReference = { field: 'refValue', label: ['Giá trị chuẩn', 'Standard Value'] };
+
+  function hydraulicGrid(heading, parameter, unit, widths, standard, reversed = false) {
+    const reference = reversed ? 'found' : 'refValue';
+    const indication = reversed ? 'refValue' : 'found';
+    const columns = [
+      { field: reference, label: hydraulicReference.label },
+      { field: indication, label: ['Giá trị hiển thị', 'Indication Value'] },
+      { formula: reversed ? 'difference' : 'hydraulicPressureError', label: ['Sai số', 'Error'] },
+      hydraulicUncertainty, hydraulicTolerance, hydraulicConclusion
+    ];
+    return {
+      heading, parameters: [parameter + ' (' + unit + ')'], standard, hydraulicGrid: true,
+      widths, heights: [unit === 'kPa' ? 998 : 962, 432],
+      averageLegacyReadings: true, legacyReference: 'point',
+      columns: columns.map((column, index) => ({
+        ...column, width: widths[index], unit: index === 5 ? undefined : unit
+      }))
+    };
+  }
+
+  const hydraulicProfile = {
+    hydraulic: true,
+    tables: [
+      hydraulicGrid('16.1 Áp suất/ Pressure (M):', 'Áp suất/ Pressure (M)', 'kPa',
+        [1887, 2077, 1367, 1387, 1387, 1494], 'LAB-PRESSURE.01'),
+      hydraulicGrid('16.2 Thời gian / Time (C):', 'Thời gian / Time (C)', 's',
+        [1967, 1972, 1408, 1317, 1411, 1505], 'LAB-TIMER.02', true),
+      hydraulicGrid('16.3 Chiều cao phồng/ Distension (C):', 'Chiều cao phồng/ Distension (C)', 'mm',
+        [1977, 1983, 1417, 1317, 1425, 1545], 'LAB-DIS.01', true),
+      {
+        heading: '16.4 ' + hydraulicDiameter + ':', parameters: [hydraulicDiameter + ' (mm)'],
+        standard: 'LAB-CALIPER.01', hydraulicGrid: true, hydraulicDiameter: true,
+        widths: [1712, 1827, 1713, 1973, 1425, 1549], heights: [962, 432],
+        averageLegacyReadings: true,
+        columns: [
+          { field: 'point', label: ['', ''], width: 1712 },
+          { ...hydraulicFound, label: [...hydraulicFound.label].reverse(), unit: '(mm)', width: 1827 },
+          { ...hydraulicUncertainty, label: [...hydraulicUncertainty.label].reverse(), unit: '(mm)', width: 1713 },
+          { field: 'refValue', label: ['Target', 'Giá trị tham chiếu'], unit: '(mm)', width: 1973 },
+          { ...hydraulicTolerance, label: [...hydraulicTolerance.label].reverse(), unit: '(mm)', width: 1425 },
+          { ...hydraulicConclusion, width: 1549 }
+        ]
+      }
+    ]
+  };
+
+  function hydraulicParameter(value) {
+    return value.normalize('NFC').replace(/\s*([/()])\s*/g, '$1').toLowerCase();
+  }
+
+  function withHydraulicExtraParameters(config, points) {
+    if (!config?.hydraulic) return config;
+    const base = config.tables.filter(table => !table.hydraulicExtra);
+    const known = new Set(base.flatMap(table => table.parameters.map(hydraulicParameter)));
+    const extras = [...new Set(points.map(point => read(point).param).filter(name => name && !known.has(hydraulicParameter(name))))];
+    return { ...config, tables: [...base, ...extras.map((param, index) => ({
+      parameters: [param], heading: '16.' + (index + 5) + ' ' + param, hydraulicExtra: true,
+      columns: [
+        { field: 'point', label: ['Điểm hiệu chuẩn', 'Cal. Point'], width: 15 },
+        { ...hydraulicFound, width: 18 },
+        { ...hydraulicReference, width: 18 },
+        { ...hydraulicUncertainty, width: 17 },
+        { ...hydraulicTolerance, width: 17 },
+        { ...hydraulicConclusion, width: 15 }
+      ]
+    }))] };
+  }
+
+  function hydraulicDiameterRows(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+      const prefix = hydraulicPointPattern.exec(row[0]);
+      const label = hydraulicDiameterLabel(row[0]);
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(prefix ? [row[0].slice(prefix[0].length), ...row.slice(1)] : row);
+    }
+    return [...hydraulicDiameterLabels, ''].flatMap(label => {
+      const entries = groups.get(label);
+      return entries ? (label ? [[label], ...entries] : entries) : [];
+    });
+  }
+
   const forceUnits = ['N', 'kg', 'lb'];
   const isTensileTable = table => table.annotations?.parameter === pullForce + ' (N)';
   const forceUnit = param => {
@@ -490,7 +595,7 @@ const measurementReport = (() => {
     const records = points.map(read);
     return config.tables.map(table => {
       const removeUnit = name => table.unit ? name.replace(/\s*\([^()]+\)\s*$/, '') : name;
-      const normalize = name => removeUnit(table.tearingSlots ? name.replace(/\/\s*(?=\([a-z]+\)\s*$)/i, '') : name)
+      const normalize = name => table.hydraulicGrid ? hydraulicParameter(name) : removeUnit(table.tearingSlots ? name.replace(/\/\s*(?=\([a-z]+\)\s*$)/i, '') : name)
         .normalize('NFC').replace(crossheadSpeed, 'Crosshead speed')
         .replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ').trim().toLowerCase();
       const accepted = table.parameters.map(normalize);
@@ -631,7 +736,7 @@ const measurementReport = (() => {
   }
 
   function tables(config, points) {
-    return readTables(config, points).map(table => {
+    return readTables(withHydraulicExtraParameters(config, points), points).map(table => {
       const tensile = isTensileTable(table);
       const loadcells = new Map();
       if (tensile) {
@@ -643,9 +748,10 @@ const measurementReport = (() => {
       // Column proportions and minimum row heights from the Word sample.
       const widths = tensile ? [2087, 1736, 1691, 1085, 1391, 1382, 1427] : table.columns.map(column => column.width);
       const width = widths.reduce((sum, columnWidth) => sum + columnWidth, 0);
-      return {
+      const result = {
         heading: table.heading,
         headers: headers(table),
+        ...(table.hydraulicGrid ? { widths: table.widths, heights: table.heights, fontSize: 10, hydraulicGrid: true } : {}),
         labelColumns: table.columns.flatMap((column, index) => column.field === 'param' ? [index] : []),
         pointColumn: table.columns.findIndex(column => column.field === 'point'),
         weights: widths.map(columnWidth => columnWidth * 100 / width),
@@ -663,6 +769,11 @@ const measurementReport = (() => {
           return note ? value + '\n' + note : value;
         }))
       };
+      if (table.hydraulicDiameter) {
+        result.sectionRows = true;
+        result.rows = hydraulicDiameterRows(result.rows);
+      }
+      return result;
     });
   }
 
@@ -754,6 +865,7 @@ const measurementReport = (() => {
         }
         const capacityEnd = end;
         while (end > index && end < rows.length && cellSpan(table, end, table.groupColumn) === 0) end--;
+        if (table.sectionRows && rows[end - 1]?.length === 1 && end > index + 1) end--;
         if (index === end && page.tables.length) {
           result.push({ tables: [], end: startY });
           continue;
@@ -815,7 +927,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

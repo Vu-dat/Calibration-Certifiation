@@ -1477,46 +1477,48 @@ app.post('/api/equipment', async (req, res) => {
 
         const englishName = name_en || nameEn || instrumentNameEn || '';
 
-        await sql`
-            INSERT INTO EQUIPMENT_TEMPLATES (NAME, MANUFACTURER, NEXT_DUE, EQUIPMENT_ID, PROCEDURE, REF_STANDARD, MODEL, SERIAL_NUMBER, MODEL_SERIAL, MANUFACTURER_ID, SPEC_RANGE, SPEC_RESOLUTION, STANDARDS_USED, NAME_VI, NAME_EN)
-            VALUES (${standard_name}, ${manufacturer || ''}, ${due_date || ''}, ${equipment_id}, ${procedure || ''}, ${ref_standard || ''}, ${model || ''}, ${serial_number || ''}, ${model_serial || ''}, ${manufacturer_id || ''}, ${spec_range || ''}, ${spec_resolution || ''}, ${standards_used || ''}, ${name_vi || ''}, ${englishName})
-            ON CONFLICT (NAME) DO UPDATE SET 
-                MANUFACTURER = EXCLUDED.MANUFACTURER, 
-                NEXT_DUE = EXCLUDED.NEXT_DUE, 
-                EQUIPMENT_ID = EXCLUDED.EQUIPMENT_ID, 
-                PROCEDURE = EXCLUDED.PROCEDURE, 
-                REF_STANDARD = EXCLUDED.REF_STANDARD,
-                MODEL = EXCLUDED.MODEL,
-                SERIAL_NUMBER = EXCLUDED.SERIAL_NUMBER,
-                MODEL_SERIAL = EXCLUDED.MODEL_SERIAL,
-                MANUFACTURER_ID = EXCLUDED.MANUFACTURER_ID,
-                SPEC_RANGE = EXCLUDED.SPEC_RANGE,
-                SPEC_RESOLUTION = EXCLUDED.SPEC_RESOLUTION,
-                STANDARDS_USED = EXCLUDED.STANDARDS_USED,
-                NAME_VI = EXCLUDED.NAME_VI,
-                NAME_EN = COALESCE(NULLIF(EXCLUDED.NAME_EN, ''), EQUIPMENT_TEMPLATES.NAME_EN)
-        `;
-
-        await sql`DELETE FROM TEMPLATE_POINTS WHERE TEMPLATE_NAME = ${standard_name}`;
-
-        if (points && points.length > 0) {
-            const ptRows = points.map(p => ({
-                template_name: standard_name,
-                parameter_name: p.parameter || p.parameterName || '',
-                cal_point: p.value || p.calPoint || '',
-                as_found_value: p.asFoundValue || '',
-                reference_value: p.referenceValue || p.refValue || '',
-                uncertainty: p.uncertainty || '',
-                tolerance: p.tolerance || '',
-                conformity: p.conformity || '',
-                standard_equipment: p.standardEquipment || ''
-            }));
-            await sql`
-                INSERT INTO TEMPLATE_POINTS ${
-                    sql(ptRows, 'template_name', 'parameter_name', 'cal_point', 'as_found_value', 'reference_value', 'uncertainty', 'tolerance', 'conformity', 'standard_equipment')
-                }
+        await sql.begin(async tx => {
+            await tx`
+                INSERT INTO EQUIPMENT_TEMPLATES (NAME, MANUFACTURER, NEXT_DUE, EQUIPMENT_ID, PROCEDURE, REF_STANDARD, MODEL, SERIAL_NUMBER, MODEL_SERIAL, MANUFACTURER_ID, SPEC_RANGE, SPEC_RESOLUTION, STANDARDS_USED, NAME_VI, NAME_EN)
+                VALUES (${standard_name}, ${manufacturer || ''}, ${due_date || ''}, ${equipment_id}, ${procedure || ''}, ${ref_standard || ''}, ${model || ''}, ${serial_number || ''}, ${model_serial || ''}, ${manufacturer_id || ''}, ${spec_range || ''}, ${spec_resolution || ''}, ${standards_used || ''}, ${name_vi || ''}, ${englishName})
+                ON CONFLICT (NAME) DO UPDATE SET
+                    MANUFACTURER = EXCLUDED.MANUFACTURER,
+                    NEXT_DUE = EXCLUDED.NEXT_DUE,
+                    EQUIPMENT_ID = EXCLUDED.EQUIPMENT_ID,
+                    PROCEDURE = EXCLUDED.PROCEDURE,
+                    REF_STANDARD = EXCLUDED.REF_STANDARD,
+                    MODEL = COALESCE(${model ?? null}, EQUIPMENT_TEMPLATES.MODEL),
+                    SERIAL_NUMBER = COALESCE(${serial_number ?? null}, EQUIPMENT_TEMPLATES.SERIAL_NUMBER),
+                    MODEL_SERIAL = COALESCE(${model_serial ?? null}, EQUIPMENT_TEMPLATES.MODEL_SERIAL),
+                    MANUFACTURER_ID = COALESCE(${manufacturer_id ?? null}, EQUIPMENT_TEMPLATES.MANUFACTURER_ID),
+                    SPEC_RANGE = COALESCE(${spec_range ?? null}, EQUIPMENT_TEMPLATES.SPEC_RANGE),
+                    SPEC_RESOLUTION = COALESCE(${spec_resolution ?? null}, EQUIPMENT_TEMPLATES.SPEC_RESOLUTION),
+                    STANDARDS_USED = COALESCE(${standards_used ?? null}, EQUIPMENT_TEMPLATES.STANDARDS_USED),
+                    NAME_VI = EXCLUDED.NAME_VI,
+                    NAME_EN = COALESCE(NULLIF(EXCLUDED.NAME_EN, ''), EQUIPMENT_TEMPLATES.NAME_EN)
             `;
-        }
+
+            await tx`DELETE FROM TEMPLATE_POINTS WHERE TEMPLATE_NAME = ${standard_name}`;
+
+            if (points && points.length > 0) {
+                const ptRows = points.map(p => ({
+                    template_name: standard_name,
+                    parameter_name: p.parameter || p.parameterName || '',
+                    cal_point: p.value || p.calPoint || '',
+                    as_found_value: p.asFoundValue || '',
+                    reference_value: p.referenceValue || p.refValue || '',
+                    uncertainty: p.uncertainty || '',
+                    tolerance: p.tolerance || '',
+                    conformity: p.conformity || '',
+                    standard_equipment: p.standardEquipment || ''
+                }));
+                await tx`
+                    INSERT INTO TEMPLATE_POINTS ${
+                        tx(ptRows, 'template_name', 'parameter_name', 'cal_point', 'as_found_value', 'reference_value', 'uncertainty', 'tolerance', 'conformity', 'standard_equipment')
+                    }
+                `;
+            }
+        });
 
         invalidateServerCache();
         logActivity("Hệ thống / KTV", "UPDATE", "EQUIPMENT_TEMPLATES", equipment_id, `Lưu mẫu thiết bị: ${standard_name}`).catch(e => console.warn('Lỗi log:', e.message));
@@ -1760,15 +1762,15 @@ async function saveCalibrationDataToDBHelper(data, cert_no) {
     const eqName = data.equipmentName || data.equipment_name || '';
     const compositeCertNo = eqName ? `${cert_no}_${eqName}` : cert_no;
 
-    const certPromise = sql`
-        INSERT INTO CERTIFICATES 
-        (CERT_NO, INSTRUMENT_NAME, INSTRUMENT_NAME_EN, MANUFACTURER, MANUFACTURER_ID, MODEL, MODEL_SERIAL, EQUIPMENT_ID, SERIAL_NUMBER, CUSTOMER_NAME, CUSTOMER_ADDRESS, CAL_DATE, RE_CAL_DATE, PROCEDURE, REF_STANDARD, TEMP_ENV, HUMI_ENV, HEAD_OF_LAB, DIRECTOR, SPEC_RANGE, SPEC_RESOLUTION)
-        VALUES (${compositeCertNo}, ${data.instrumentName || data.instrument_name || ''}, ${data.instrumentNameEn || data.instrument_name_en || ''}, ${data.manufacturer || ''}, ${data.manufacturerId || data.manufacturer_id || ''}, ${data.model || ''}, ${data.modelSerial || data.model_serial || ''}, ${data.equipmentId || data.equipment_id || ''}, ${data.serialNumber || data.serial_number || ''}, ${data.customerName || data.customer_name || ''}, ${data.customerAddress || data.customer_address || ''}, ${data.calDate || data.cal_date || ''}, ${nextCalibrationDate(data.calDate || data.cal_date)}, ${data.procedure || ''}, ${data.refStandard || data.ref_standard || ''}, ${data.tempEnv || data.temp_env || ''}, ${data.humiEnv || data.humi_env || ''}, ${data.headOfLab || data.head_of_lab || ''}, ${data.director || ''}, ${data.specRange || ''}, ${data.specResolution || ''})
-        ON CONFLICT (CERT_NO) DO UPDATE SET INSTRUMENT_NAME = EXCLUDED.INSTRUMENT_NAME, INSTRUMENT_NAME_EN = EXCLUDED.INSTRUMENT_NAME_EN, MANUFACTURER = EXCLUDED.MANUFACTURER, MANUFACTURER_ID = EXCLUDED.MANUFACTURER_ID, MODEL = EXCLUDED.MODEL, MODEL_SERIAL = EXCLUDED.MODEL_SERIAL, EQUIPMENT_ID = EXCLUDED.EQUIPMENT_ID, SERIAL_NUMBER = EXCLUDED.SERIAL_NUMBER, CUSTOMER_NAME = EXCLUDED.CUSTOMER_NAME, CUSTOMER_ADDRESS = EXCLUDED.CUSTOMER_ADDRESS, CAL_DATE = EXCLUDED.CAL_DATE, RE_CAL_DATE = EXCLUDED.RE_CAL_DATE, PROCEDURE = EXCLUDED.PROCEDURE, REF_STANDARD = EXCLUDED.REF_STANDARD, TEMP_ENV = EXCLUDED.TEMP_ENV, HUMI_ENV = EXCLUDED.HUMI_ENV, HEAD_OF_LAB = EXCLUDED.HEAD_OF_LAB, DIRECTOR = EXCLUDED.DIRECTOR, SPEC_RANGE = EXCLUDED.SPEC_RANGE, SPEC_RESOLUTION = EXCLUDED.SPEC_RESOLUTION
-    `;
+    await sql.begin(async tx => {
+        await tx`
+            INSERT INTO CERTIFICATES
+            (CERT_NO, INSTRUMENT_NAME, INSTRUMENT_NAME_EN, MANUFACTURER, MANUFACTURER_ID, MODEL, MODEL_SERIAL, EQUIPMENT_ID, SERIAL_NUMBER, CUSTOMER_NAME, CUSTOMER_ADDRESS, CAL_DATE, RE_CAL_DATE, PROCEDURE, REF_STANDARD, TEMP_ENV, HUMI_ENV, HEAD_OF_LAB, DIRECTOR, SPEC_RANGE, SPEC_RESOLUTION)
+            VALUES (${compositeCertNo}, ${data.instrumentName || data.instrument_name || ''}, ${data.instrumentNameEn || data.instrument_name_en || ''}, ${data.manufacturer || ''}, ${data.manufacturerId || data.manufacturer_id || ''}, ${data.model || ''}, ${data.modelSerial || data.model_serial || ''}, ${data.equipmentId || data.equipment_id || ''}, ${data.serialNumber || data.serial_number || ''}, ${data.customerName || data.customer_name || ''}, ${data.customerAddress || data.customer_address || ''}, ${data.calDate || data.cal_date || ''}, ${nextCalibrationDate(data.calDate || data.cal_date)}, ${data.procedure || ''}, ${data.refStandard || data.ref_standard || ''}, ${data.tempEnv || data.temp_env || ''}, ${data.humiEnv || data.humi_env || ''}, ${data.headOfLab || data.head_of_lab || ''}, ${data.director || ''}, ${data.specRange || ''}, ${data.specResolution || ''})
+            ON CONFLICT (CERT_NO) DO UPDATE SET INSTRUMENT_NAME = EXCLUDED.INSTRUMENT_NAME, INSTRUMENT_NAME_EN = EXCLUDED.INSTRUMENT_NAME_EN, MANUFACTURER = EXCLUDED.MANUFACTURER, MANUFACTURER_ID = EXCLUDED.MANUFACTURER_ID, MODEL = EXCLUDED.MODEL, MODEL_SERIAL = EXCLUDED.MODEL_SERIAL, EQUIPMENT_ID = EXCLUDED.EQUIPMENT_ID, SERIAL_NUMBER = EXCLUDED.SERIAL_NUMBER, CUSTOMER_NAME = EXCLUDED.CUSTOMER_NAME, CUSTOMER_ADDRESS = EXCLUDED.CUSTOMER_ADDRESS, CAL_DATE = EXCLUDED.CAL_DATE, RE_CAL_DATE = EXCLUDED.RE_CAL_DATE, PROCEDURE = EXCLUDED.PROCEDURE, REF_STANDARD = EXCLUDED.REF_STANDARD, TEMP_ENV = EXCLUDED.TEMP_ENV, HUMI_ENV = EXCLUDED.HUMI_ENV, HEAD_OF_LAB = EXCLUDED.HEAD_OF_LAB, DIRECTOR = EXCLUDED.DIRECTOR, SPEC_RANGE = EXCLUDED.SPEC_RANGE, SPEC_RESOLUTION = EXCLUDED.SPEC_RESOLUTION
+        `;
 
-    const replacePointsPromise = (async () => {
-        await sql`DELETE FROM CALIBRATION_POINTS WHERE CERT_NO = ${compositeCertNo}`;
+        await tx`DELETE FROM CALIBRATION_POINTS WHERE CERT_NO = ${compositeCertNo}`;
         const points = data.points || [];
         if (points.length > 0) {
             const ptRows = points.map(p => {
@@ -1788,16 +1790,14 @@ async function saveCalibrationDataToDBHelper(data, cert_no) {
                     standard_equipment: standardVal
                 };
             });
-            await sql`
+            await tx`
                 INSERT INTO CALIBRATION_POINTS ${
-                    sql(ptRows, 'cert_no', 'equipment_name', 'parameter_name', 'cal_point', 'as_found_value', 'reference_value', 'uncertainty', 'tolerance', 'conformity', 'ref_equipment', 'standard_equipment')
+                    tx(ptRows, 'cert_no', 'equipment_name', 'parameter_name', 'cal_point', 'as_found_value', 'reference_value', 'uncertainty', 'tolerance', 'conformity', 'ref_equipment', 'standard_equipment')
                 }
             `;
         }
-    })();
 
-    const replaceStdsPromise = (async () => {
-        await sql`DELETE FROM CERTIFICATE_STANDARDS WHERE CERT_NO = ${compositeCertNo}`;
+        await tx`DELETE FROM CERTIFICATE_STANDARDS WHERE CERT_NO = ${compositeCertNo}`;
         const stds = await resolveStoredStandards({
             CERT_NO: compositeCertNo,
             EQUIPMENT_ID: data.equipmentId || data.equipment_id,
@@ -1813,15 +1813,14 @@ async function saveCalibrationDataToDBHelper(data, cert_no) {
                 link: s.LINK,
                 validity: s.VALIDITY
             }));
-            await sql`
+            await tx`
                 INSERT INTO CERTIFICATE_STANDARDS ${
-                    sql(stdRows, 'cert_no', 'eq_code', 'eq_name', 'std_cert_no', 'link', 'validity')
+                    tx(stdRows, 'cert_no', 'eq_code', 'eq_name', 'std_cert_no', 'link', 'validity')
                 }
             `;
         }
-    })();
 
-    await Promise.all([certPromise, replacePointsPromise, replaceStdsPromise]);
+    });
     serverCache.projects = {};
     serverCache.machines = {};
     serverCache.statsSummary = null;

@@ -247,12 +247,31 @@ const standardReportFields = (() => {
     };
   }
 
-  function resolveStandards({ names, templateIds = [], saved = [] }) {
-    const source = referenceRows(names);
-    const ids = source ? source.map(([, id]) => id)
-      : saved.length ? saved.map(row => row.EQ_CODE || row.eq_code || row.id || row.code) : templateIds;
-    return [...new Set(ids.map(id => findStandard(id)?.ID).filter(Boolean))]
-      .slice(0, 5).map(id => ({ id, ...excelStandardFields(id) }));
+  function resolveStandards({ names = [], templateIds, saved }) {
+    const referenceIds = referenceRows(names)?.map(([, id]) => id) ?? [];
+    const canonical = id => findStandard(id)?.ID || id;
+    const configuredMatchesReference = templateIds?.length === referenceIds.length &&
+      referenceIds.every(id => templateIds.some(configured => canonical(configured) === canonical(id)));
+    const defaults = !templateIds || configuredMatchesReference ? referenceIds : templateIds;
+    const rows = saved ?? defaults.map(id => ({ id }));
+    const result = new Map();
+    for (const row of rows) {
+      const rawId = String(row.EQ_CODE ?? row.eq_code ?? row.id ?? row.code ?? '').trim();
+      const id = findStandard(rawId)?.ID || rawId;
+      const catalogFields = excelStandardFields(id);
+      const entry = {
+        id,
+        name: row.EQ_NAME ?? row.eq_name ?? row.name ?? catalogFields.name,
+        certNo: row.STD_CERT_NO ?? row.std_cert_no ?? row.certNo ?? catalogFields.certNo,
+        trace: row.LINK ?? row.link ?? row.trace ?? catalogFields.trace,
+        due: standardDueDate(row.VALIDITY ?? row.validity ?? row.due ?? catalogFields.due)
+      };
+      if (!Object.values(entry).some(Boolean)) continue;
+      const key = id.toUpperCase() || entry.name.trim().toLowerCase();
+      if (!result.has(key)) result.set(key, entry);
+      if (result.size === 5) break;
+    }
+    return [...result.values()];
   }
 
   function standardCertificateNumber(value, ...instrumentIds) {
@@ -264,11 +283,11 @@ const standardReportFields = (() => {
     const names = [equipmentName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME, cert.EQUIPMENT_ID];
     let templateIds;
     try {
-      templateIds = Array.isArray(configured) ? configured : JSON.parse(configured || '[]');
+      templateIds = Array.isArray(configured) ? configured : configured ? JSON.parse(configured) : undefined;
     } catch {
       templateIds = String(configured).split(/[\s,;]+/).filter(Boolean);
     }
-    if (!Array.isArray(templateIds)) templateIds = [];
+    if (!Array.isArray(templateIds)) templateIds = undefined;
     return resolveStandards({ names, saved, templateIds }).map(row => ({
       CERT_NO: cert.CERT_NO,
       EQ_CODE: row.id,

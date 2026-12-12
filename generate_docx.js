@@ -590,10 +590,10 @@ function createResultTables(tables, fixedLayout = false) {
                 tableHeader: true,
                 children: table.headers.map(([vi, en, unit], col) => t2Cell([
                     para(vi, { fontSize, bold: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
-                    para(en, { fontSize, bold: !!table.widths, italics: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
-                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths, alignment, keepNext: !!table.widths, spacing: cellSpacing })] : [])
+                    para(en, { fontSize, bold: !!table.widths, italics: !table.hydraulicGrid || col < table.headers.length - 1, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
+                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths && !table.hydraulicGrid, alignment, keepNext: !!table.widths, spacing: cellSpacing })] : [])
                 ], widths[col], 1, { keepNext: true, margins: cellMargins, vAlign,
-                    shading: table.headerFill ? { fill: table.headerFill } : undefined }))
+                    shading: table.headerFill || table.hydraulicGrid ? { fill: table.headerFill || 'F2F2F2' } : undefined }))
             }),
             ...(table.rows.length ? table.rows : [Array(table.headers.length).fill('')]).map((row, index) => new TableRow({
                 cantSplit: fixedLayout,
@@ -609,8 +609,14 @@ function createResultTables(tables, fixedLayout = false) {
                         : String(value ?? '').split('\n');
                     const paragraphs = lines.map(line => para(line, {
                         fontSize: size, alignment, spacing: cellSpacing,
+                        bold: table.hydraulicGrid && col === row.length - 1,
                         keepNext: Boolean(table.widths) && !table.headerFill && index < table.rows.length - 1
                     }));
+                    if (table.sectionRows && row.length === 1) {
+                        return t2Cell([para(measurementReport.labelRuns(value), {
+                            fontSize, bold: true, alignment: AlignmentType.LEFT, keepNext: true, spacing: cellSpacing
+                        })], tableWidth, widths.length, { margins: cellMargins, vAlign });
+                    }
                     return t2Cell(span ? paragraphs : [], widths[col], 1, { verticalMerge, margins: cellMargins, vAlign });
                 })
             }))
@@ -623,14 +629,15 @@ function createResultTables(tables, fixedLayout = false) {
                 spacing: {
                     ...cellSpacing,
                     ...(table.headingGaps ? { line: line.startsWith('(*') ? 324 : 259, lineRule: 'auto' } : {}),
-                    ...(table.topLeft && tableIndex > 0 && index === 0 ? { before: 240 } : {}),
+                    ...((table.topLeft || table.hydraulicGrid) && tableIndex > 0 && index === 0 && !table.startOnNewPage ? { before: table.hydraulicGrid ? 100 : 240 } : {}),
                     after: (table.headingGaps?.[index] ?? (index === headingLines.length - 1 ? measurementReport.tableHeadingGap : 0)) * 20
                 }
             })) :
                 tableIndex ? [para('', { keepNext: true, spacing: { before: 0, after: 0, line: 150 } })] : []),
             new Table({ rows, columnWidths: widths, width: { size: tableWidth, type: WidthType.DXA },
                 layout: fixedLayout ? TableLayoutType.FIXED : undefined, borders: TABLE_BORDER_GRID,
-                indent: table.headerFill ? { size: -147, type: WidthType.DXA } : undefined }),
+                indent: table.hydraulicGrid && table.sectionRows ? { size: 120, type: WidthType.DXA }
+                    : table.headerFill ? { size: -147, type: WidthType.DXA } : undefined }),
             ...createResultFigures(table.images, fixedLayout)
         ];
     });
@@ -1310,7 +1317,7 @@ async function main(opts) {
         if (opts && opts.data) {
             cert = mapDataToCert(opts.data, cNo);
             points = mapDataToPoints(opts.data.points);
-            standards = mapDataToStandards(opts.data.standards);
+            standards = Array.isArray(opts.data.standards) ? mapDataToStandards(opts.data.standards) : undefined;
         } else {
             cert = await dbGet(`SELECT * FROM CERTIFICATES WHERE CERT_NO = ?`, [compositeCNo]);
             if (!cert && compositeCNo !== cNo) {
@@ -1909,7 +1916,9 @@ async function main(opts) {
                 ...table, startOnNewPage: index > 0
             })), true));
         } else if (reportProfile) {
-            children.push(...createResultTables(measurementReport.tables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range)), true));
+            const tables = measurementReport.tables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range));
+            if (reportProfile.hydraulic) tables.find(table => table.sectionRows).startOnNewPage = true;
+            children.push(...createResultTables(tables, true));
         } else if (balanceData) {
             // Cân điện tử: 3 bảng Sai lệch chỉ thị / Độ lặp lại / Độ lệch góc
             children.push(...createBalanceResultTables(balanceData));
@@ -2256,68 +2265,78 @@ async function main(opts) {
 
         // ─── TABLE 3: Notes, Disclaimers, and Other Information (completely borderless, 8pt) ───
         const t3Rows = [];
+        const hydraulicNotes = !!reportProfile?.hydraulic;
+        const notesWidth = hydraulicNotes ? 11140 : 11483;
+        const notesPara = hydraulicNotes
+            ? (text, options) => para(text, { ...options, spacing: { before: 0, after: 0, line: 260, lineRule: 'auto' } })
+            : para;
+        const notesCell = hydraulicNotes
+            ? (content, width) => t1Cell(content, width, 1, {
+                borders: TABLE_BORDER_NONE, margins: { top: 0, bottom: 0, left: 0, right: 0 }
+            })
+            : bodyCell;
 
         // Row 1: Ghi chú/ Note:
         t3Rows.push(new TableRow({
             children: [
-                bodyCell(para('Ghi chú/ Note:', { fontSize: 8, bold: true }), 11483)
+                notesCell(notesPara('Ghi chú/ Note:', { fontSize: 8, bold: true }), notesWidth)
             ]
         }));
 
         // Row 2: Note 1
         t3Rows.push(new TableRow({
             children: [
-                bodyCell(para([
+                notesCell(notesPara([
                     { text: '*        Đánh giá theo thông số kỹ thuật của nhà sản xuất/ ', fontSize: 8, bold: true },
                     { text: "Acceptance limit base on Manufacturer's specifications.", fontSize: 8, italics: true }
-                ]), 11483)
+                ]), notesWidth)
             ]
         }));
 
         // Row 3: Note 2
         t3Rows.push(new TableRow({
             children: [
-                bodyCell(para([
+                notesCell(notesPara([
                     { text: '*        Đánh giá theo yêu cầu kỹ thuật của khách hàng/ ', fontSize: 8, bold: true },
                     { text: 'Acceptance limit base on Customer request.', fontSize: 8, italics: true }
-                ]), 11483)
+                ]), notesWidth)
             ]
         }));
 
         // Row 4: 17. Thông tin khác
-        if (isChamber) t3Rows.splice(0, 3);
+        if (isChamber || hydraulicNotes) t3Rows.splice(0, 3);
         t3Rows.push(new TableRow({
             children: [
-                bodyCell(para([
+                notesCell(notesPara([
                     { text: '17. Thông tin khác/ ', fontSize: 8, bold: true },
                     { text: 'Other information:', fontSize: 8, bold: true, italics: true }
-                ]), 11483)
+                ]), notesWidth)
             ]
         }));
 
         // Row 5: 17.1 Độ không đảm bảo đo
         t3Rows.push(new TableRow({
             children: [
-                bodyCell([
-                    para([
+                notesCell([
+                    notesPara([
                         { text: '17.1 Độ không đảm bảo đo ', fontSize: 8, bold: true },
                         { text: '/ Uncertainty:', fontSize: 8, bold: true, italics: true }
                     ]),
-                    para([
+                    notesPara([
                         { text: 'Độ không đảm bảo đo là độ không đảm bảo đo mở rộng được tính từ độ không đảm bảo đo chuẩn nhân với hệ số phủ k=2, phân bố chuẩn tương đương với 95% độ tin cậy/ ', fontSize: 8 },
                         { text: 'The reported expanded uncertainty of measurement is stated as the standard uncertainty multiplied by a coverage factor k=2, which for a normal distribution corresponds to a coverage probability of approximately 95%.', fontSize: 8, italics: true }
                     ])
-                ], 11483)
+                ], notesWidth)
             ]
         }));
 
         // Row 6: 17.2 Công bố sự phù hợp
         t3Rows.push(new TableRow({
             children: [
-                bodyCell(para([
+                notesCell(notesPara([
                     { text: '17.2. Công bố về sự phù hợp ', fontSize: 8, bold: true },
                     { text: '/ Statements of conformity:', fontSize: 8, bold: true, italics: true }
-                ]), 11483)
+                ]), notesWidth)
             ]
         }));
 
@@ -2348,11 +2367,11 @@ async function main(opts) {
         confTexts.forEach(item => {
             t3Rows.push(new TableRow({
                 children: [
-                    bodyCell(para([
+                    notesCell(notesPara([
                         { text: item.prefix, fontSize: 8, bold: true },
                         { text: item.vn, fontSize: 8 },
-                        { text: item.en, fontSize: 8, italics: true }
-                    ]), 11483)
+                        { text: item.en, break: hydraulicNotes ? 1 : undefined, fontSize: 8, italics: true }
+                    ]), notesWidth)
                 ]
             }));
         });
@@ -2360,20 +2379,20 @@ async function main(opts) {
         // Row 11: 17.3 Khác
         t3Rows.push(new TableRow({
             children: [
-                bodyCell(para([
+                notesCell(notesPara([
                     { text: '17.3 Khác/', fontSize: 8, bold: true },
                     { text: ' Other:', fontSize: 8, bold: true, italics: true }
-                ]), 11483)
+                ]), notesWidth)
             ]
         }));
 
         // Row 12: ISO warning
         t3Rows.push(new TableRow({
             children: [
-                bodyCell(para([
+                notesCell(notesPara([
                     { text: 'Các thông số được đánh dấu (*) là không đạt công nhận ISO/IEC 17025 ', fontSize: 8 },
-                    { text: 'The characteristics marked with (*) is not accredited to comply with ISO/IEC 17025', fontSize: 8, italics: true }
-                ]), 11483)
+                    { break: hydraulicNotes ? 1 : undefined, text: 'The characteristics marked with (*) is not accredited to comply with ISO/IEC 17025', fontSize: 8, italics: true }
+                ]), notesWidth)
             ]
         }));
 
@@ -2391,10 +2410,10 @@ async function main(opts) {
         if (hasMCMark) {
             t3Rows.push(new TableRow({
                 children: [
-                    bodyCell(para([
+                    notesCell(notesPara([
                         { text: 'Các thông số đánh dấu (C) là kết quả hiệu chuẩn, các thông số đánh dấu (M) là kết quả đo thử nghiệm ', fontSize: 8 },
-                        { text: 'The characteristics marked with (C) are results of calibration, (M) are results of measurement', fontSize: 8, italics: true }
-                    ]), 11483)
+                        { break: hydraulicNotes ? 1 : undefined, text: 'The characteristics marked with (C) are results of calibration, (M) are results of measurement', fontSize: 8, italics: true }
+                    ]), notesWidth)
                 ]
             }));
         }
@@ -2402,41 +2421,42 @@ async function main(opts) {
         // Row 13: Empty
         t3Rows.push(new TableRow({
             children: [
-                bodyCell([], 11483)
+                notesCell([], notesWidth)
             ]
         }));
 
         // Row 14: Legal disclaimer paragraph
         t3Rows.push(new TableRow({
             children: [
-                bodyCell([
-                    para([
+                notesCell([
+                    notesPara([
                         { text: 'Giấy chứng nhận này không được sao chép dưới bất kỳ hình thức nào nếu không có sự đồng ý bằng văn bản của LabMaster./', fontSize: 8, bold: true },
                         { text: ' This form shall not be reproduced, without the expressed written consent of LabMaster.', fontSize: 8, italics: true }
                     ]),
-                    para([
+                    notesPara([
                         { text: 'Phương tiện đo này không được để sử dụng định lượng hàng hóa, dịch vụ trong mua bán, thanh toán, đảm bảo an toàn, bảo vệ sức khỏe cộng đồng, bảo vệ môi trường, trong thanh tra, kiểm tra, giám định tư pháp và trong các hoạt động công vụ khác. Phương tiện đo này không được sử dụng trực tiếp để kiểm định phương tiện đo nhóm 2. ', fontSize: 8 },
-                        { text: 'This instrument do not used for quantifying goods, service in trading, payment, safety assurance, social healthcare, protecting the environment, inspection law and in other public service activities. This instrument shall not be used directly for the verification of group 2 instruments.', fontSize: 8, italics: true }
+                        { break: hydraulicNotes ? 1 : undefined, text: 'This instrument do not used for quantifying goods, service in trading, payment, safety assurance, social healthcare, protecting the environment, inspection law and in other public service activities. This instrument shall not be used directly for the verification of group 2 instruments.', fontSize: 8, italics: true }
                     ])
-                ], 11483)
+                ], notesWidth)
             ]
         }));
 
         // Row 15: Traceability statement
         t3Rows.push(new TableRow({
             children: [
-                bodyCell(para([
+                notesCell(notesPara([
                     { text: 'Chứng chỉ cung cấp khả năng truy xuất nguồn gốc phép đo theo các tiêu chuẩn quốc gia được công nhận hoặc các phòng thí nghiệm tiêu chuẩn quốc gia được công nhận khác./', fontSize: 8, bold: true },
                     { text: 'This certificate provides traceability of measurement to recognised national standards or other national standards laboratories.', fontSize: 8, italics: true }
-                ]), 11483)
+                ]), notesWidth)
             ]
         }));
 
         // Assemble Table 3 (nested inside a single-cell parent table to prevent splitting across pages)
         const notesTable = new Table({
             rows: t3Rows,
-            width: { size: 11483, type: WidthType.DXA },
-            columnWidths: [11483],
+            width: { size: notesWidth, type: WidthType.DXA },
+            columnWidths: [notesWidth],
+            indent: hydraulicNotes ? { size: -300, type: WidthType.DXA } : undefined,
             borders: TABLE_BORDER_NONE
         });
 
@@ -2461,7 +2481,11 @@ async function main(opts) {
             borders: TABLE_BORDER_NONE
         });
 
-        children.push(parentNotesTable);
+        if (reportProfile?.hydraulic) {
+            children.push(para('', { spacing: { before: 0, after: 0, line: 320, lineRule: 'exact' } }), notesTable);
+        } else {
+            children.push(parentNotesTable);
+        }
 
         // ═══════════════════════════════════════════════════════════════
         //  BUILD DOCUMENT

@@ -1152,8 +1152,16 @@ function drawConfiguredResultsPage(doc, page) {
       doc.fontSize(col === table.pointColumn ? 10 : fontSize);
       let top = y + headerHeight;
       table.rows.forEach((row, index) => {
-        const span = measurementReport.cellSpan(table, index, col);
         const currentHeight = table.rowHeights?.[index] ?? rowHeight;
+        if (table.sectionRows && row.length === 1) {
+          if (col === 0) {
+            doc.rect(x, top, tableWidth, currentHeight).stroke();
+            doc.text(row[0], x + 3, top + 3, { lineBreak: false });
+          }
+          top += currentHeight;
+          return;
+        }
+        const span = measurementReport.cellSpan(table, index, col);
         if (span) {
           const height = table.rowHeights
             ? table.rowHeights.slice(index, index + span).reduce((sum, rowHeight) => sum + rowHeight, 0)
@@ -2138,7 +2146,7 @@ async function main(opts) {
     if (opts && opts.data) {
       cert = mapDataToCert(opts.data, cNo);
       pts = mapDataToPoints(opts.data.points);
-      stds = mapDataToStandards(opts.data.standards);
+      stds = Array.isArray(opts.data.standards) ? mapDataToStandards(opts.data.standards) : undefined;
     } else {
       cert = toUpperKeys(await g('SELECT * FROM CERTIFICATES WHERE CERT_NO = ?', [compositeCNo]));
       if (!cert && compositeCNo !== cNo) {
@@ -2194,10 +2202,7 @@ async function main(opts) {
         pts = toUpperKeys(await a("SELECT * FROM CALIBRATION_POINTS WHERE CERT_NO = ? ORDER BY ID ASC", [cNo]));
       }
 
-      stds = toUpperKeys(await a('SELECT * FROM CERTIFICATE_STANDARDS WHERE CERT_NO = ? ORDER BY ID ASC', [compositeCNo]));
-      if (stds.length === 0 && compositeCNo !== cNo) {
-        stds = toUpperKeys(await a('SELECT * FROM CERTIFICATE_STANDARDS WHERE CERT_NO = ? ORDER BY ID ASC', [cNo]));
-      }
+      stds = toUpperKeys(await a('SELECT * FROM CERTIFICATE_STANDARDS WHERE CERT_NO = ? ORDER BY ID ASC', [cert.CERT_NO || compositeCNo]));
     }
 
     const jis = measurementReport.jis;

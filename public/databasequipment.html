@@ -869,11 +869,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
         <div class="edit-view-actions" style="display:flex; gap:0; margin: 15px 0;">
             <div class="btn-add-row-group" style="flex:1;">
-              <button class="btn-add-row btn-add-param" onclick="addDbParameterRow()">
+              <button type="button" class="btn-add-row btn-add-param" onclick="addDbParameterRow()">
                 <span class="btn-add-icon">+</span> Thêm thông số
                 <span class="btn-add-hint">(Parameter)</span>
               </button>
-              <button class="btn-add-row btn-add-point" onclick="addDbPointRow()">
+              <button type="button" class="btn-add-row btn-add-point" onclick="addDbPointRow()">
                 <span class="btn-add-icon">◈</span> Thêm điểm đo
                 <span class="btn-add-hint">(dưới thông số hiện tại)</span>
               </button>
@@ -1628,6 +1628,12 @@ async function fetchEquipmentTemplates(searchQuery = '') {
         renderTable(localList, true);
     }
 
+    let initialDbStandardIds = [];
+
+    function dbStandardIds(points) {
+      return [...new Set(points.flatMap(point => String(point.standardEquipment || '').split(/[\s,;]+/).filter(Boolean)))];
+    }
+
     function editEqFromAPI(index) {
         const eq = fetchedEquipments[index];
         if (!eq) return;
@@ -1646,6 +1652,7 @@ async function fetchEquipmentTemplates(searchQuery = '') {
         if (document.getElementById('in-ref-standard')) document.getElementById('in-ref-standard').value = eq.REF_STANDARD || eq.ref_standard || '';
 
         const points = eq.formPoints || [];
+        initialDbStandardIds = dbStandardIds(points.map(point => ({ standardEquipment: point.STANDARD_EQUIPMENT })));
         if (points.length > 0) {
             const dataForTable = points.map(p => ({
                 paramName: measurementReport.templateParameterName(eq.NAME, p),
@@ -1711,19 +1718,11 @@ async function fetchEquipmentTemplates(searchQuery = '') {
     function captureDbTableData() {
       const rows = document.querySelectorAll('#calibration-table-rows tr');
       const data = [];
+      let stdEq = '';
       rows.forEach(function(row) {
-        var paramName = row.dataset.parameterName || '';
-        if (!paramName) {
-          var groupHeader = row.querySelector('.group-header');
-          if (groupHeader) {
-            var textarea = groupHeader.querySelector('textarea');
-            if (textarea) paramName = textarea.value;
-            if (!paramName) paramName = groupHeader.innerText;
-          }
-        }
-
-        var stdCell = row.querySelector('.standard-eq-cell');
-        var stdEq = stdCell ? getStdSearchValue(stdCell) : '';
+        const paramName = row.querySelector('.param-input')?.value ?? row.dataset.parameterName ?? '';
+        const stdCell = row.querySelector('.standard-eq-cell');
+        if (stdCell) stdEq = getStdSearchValue(stdCell);
 
         var v1 = (row.querySelector('.v1') || {}).value || '';
         var v2 = (row.querySelector('.v2') || {}).value || '';
@@ -1786,7 +1785,10 @@ async function fetchEquipmentTemplates(searchQuery = '') {
               '<textarea class="param-input" style="width:100%;border:none;background:transparent;font-family:Inter,sans-serif;font-weight:600;font-size:13px;resize:vertical;min-height:36px;"' +
               ' oninput="syncDbGroupParamName(this.closest(\'tr\'), this.value)"' +
               ' placeholder="Tên thông số (Parameter)">' + escHtml(paramName) + '</textarea>' +
-            '</td>';
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+                '<button type="button" class="btn-add-row" onclick="addDbPointRow(this)">+ Điểm đo</button>' +
+                '<button type="button" class="btn-add-row" onclick="deleteDbParameter(this)">Xóa thông số</button>' +
+              '</div></td>';
             html += renderCells(r.calPoint, r.asFound, r.uncertainty, r.refValue, r.tolerance, r.conformity);
             html += '<td rowspan="' + groupSize + '" class="standard-eq-cell" style="vertical-align:middle;min-width:140px;"></td>';
           } else {
@@ -1843,11 +1845,8 @@ async function fetchEquipmentTemplates(searchQuery = '') {
       // Update ref-eq widget (e.g., "Nhiệt độ" → clock select)
       if (typeof renderRefEqControl === 'function') {
         var stdCell = firstRow.querySelector('.standard-eq-cell');
-        if (stdCell) {
-          var oldVal = '';
-          var valEl = stdCell.querySelector('.ref-eq-val');
-          if (valEl) oldVal = valEl.value;
-          renderRefEqControl(stdCell, newName, oldVal);
+        if (stdCell && Boolean(stdCell.querySelector('.ref-eq-clock-select')) !== isTemperatureParameter(newName)) {
+          renderRefEqControl(stdCell, newName, getStdSearchValue(stdCell));
         }
       }
     }
@@ -1864,20 +1863,33 @@ async function fetchEquipmentTemplates(searchQuery = '') {
       renderDbTableFromData(existing);
     }
 
-    // Add a calibration point under the last parameter (kế thừa tên)
-    function addDbPointRow() {
-      var data = captureDbTableData();
-      if (data.length === 0) {
-        addDbParameterRow();
-        return;
-      }
-      var lastParam = data[data.length - 1].paramName;
-      data.push({
-        paramName: lastParam,
-        calPoint: '', asFound: '',
-        uncertainty: '', refValue: '', tolerance: '', conformity: '',
-        standardEquipment: ''
+    function dbParameterBounds(button) {
+      const rows = [...document.querySelectorAll('#calibration-table-rows tr')];
+      if (!rows.length) return [0, 0];
+      const selected = button ? rows.indexOf(button.closest('tr')) : rows.length - 1;
+      let start = selected;
+      while (start > 0 && !rows[start].querySelector('.group-header')) start--;
+      let end = selected + 1;
+      while (end < rows.length && !rows[end].querySelector('.group-header')) end++;
+      return [start, end];
+    }
+
+    function addDbPointRow(button) {
+      const data = captureDbTableData();
+      if (!data.length) return addDbParameterRow();
+      const [start, end] = dbParameterBounds(button);
+      data.splice(end, 0, {
+        paramName: data[start].paramName, standardEquipment: data[start].standardEquipment,
+        calPoint: '', asFound: '', uncertainty: '', refValue: '', tolerance: '', conformity: ''
       });
+      renderDbTableFromData(data);
+      document.querySelectorAll('#calibration-table-rows .point-input')[end]?.focus();
+    }
+
+    function deleteDbParameter(button) {
+      const [start, end] = dbParameterBounds(button);
+      const data = captureDbTableData();
+      data.splice(start, end - start);
       renderDbTableFromData(data);
     }
 
@@ -1968,6 +1980,10 @@ async function fetchEquipmentTemplates(searchQuery = '') {
             ref_standard: refStandard,
             points: points
         };
+        const standardIds = dbStandardIds(points);
+        if (JSON.stringify([...standardIds].sort()) !== JSON.stringify([...initialDbStandardIds].sort())) {
+            payload.standards_used = JSON.stringify(standardIds);
+        }
 
         try {
             const response = await fetch(`${TARGET_URL}/api/equipment`, {
@@ -1980,6 +1996,9 @@ async function fetchEquipmentTemplates(searchQuery = '') {
             const result = await response.json();
             if (!result.success) throw new Error(result.message || 'Lỗi không xác định từ Server');
 
+            for (const key of Object.keys(localStorage)) {
+                if (key.startsWith('lm_equipment_templates')) localStorage.removeItem(key);
+            }
             alert("Dữ liệu cấu hình đã được lưu thành công vào Database SQL!");
             await fetchEquipmentTemplates();
             showView('list-view');

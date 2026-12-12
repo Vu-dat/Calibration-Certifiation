@@ -1021,8 +1021,8 @@
     }
     </style>
     <script src="/auth.js"></script>
-    <script src="./standard_report_fields.js?v=6"></script>
-    <script src="./measurement_report.js?v=25"></script>
+    <script src="./standard_report_fields.js?v=7"></script>
+    <script src="./measurement_report.js?v=26"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -2169,9 +2169,9 @@ function applyEquipmentCache(templates) {
   liveDbEquipmentKeys = new Set();
   templates.forEach(t => {
     if (!t?.NAME) return;
-    let stds = [];
+    let stds;
     try {
-      stds = Array.isArray(t.STANDARDS_USED) ? t.STANDARDS_USED : JSON.parse(t.STANDARDS_USED || '[]');
+      stds = Array.isArray(t.STANDARDS_USED) ? t.STANDARDS_USED : t.STANDARDS_USED ? JSON.parse(t.STANDARDS_USED) : undefined;
     } catch (e) {
       stds = String(t.STANDARDS_USED || '').split(/[\s,;]+/).filter(Boolean);
     }
@@ -2227,9 +2227,10 @@ function applyEquipmentCache(templates) {
       serialNumber: t.SERIAL_NUMBER || '',
       modelSerial: t.MODEL_SERIAL || '',
       manufacturerId: t.MANUFACTURER_ID || '',
-      standardsUsed: isJis && jis ? jis.standardIds : Array.isArray(stds) ? stds : [],
+      standardsUsed: isJis && jis ? jis.standardIds : Array.isArray(stds) ? stds : undefined,
       reportProfile: [name, t.NAME_EN].some(measurementReport.isTearingTester)
-        ? measurementReport.tearingProfile : measurementReport.profile(t.REPORT_PROFILE ?? t.report_profile),
+        ? measurementReport.tearingProfile : [name, t.EQUIPMENT_ID].some(measurementReport.isHydraulicTester)
+          ? measurementReport.hydraulicProfile : measurementReport.profile(t.REPORT_PROFILE ?? t.report_profile),
       procedure: t.PROCEDURE || t.procedure || '',
       refStandard: t.REF_STANDARD || t.ref_standard || '',
       specRange: martindale9?.specRange || normalizeWorkspaceSpecRange(t.SPEC_RANGE || t.spec_range),
@@ -4128,9 +4129,9 @@ function selectEquipmentTemplate(key) {
     checkAndToggleBalanceWorkspace();
     return;
   }
-  const useTemplateReadings = eq.reportProfile?.tearing || eq.reportProfile?.tables.some(measurementReport.isTensileTable);
+  const useTemplateReadings = eq.reportProfile?.hydraulic || eq.reportProfile?.tearing || eq.reportProfile?.tables.some(measurementReport.isTensileTable);
   renderMeasurementEditor(martindale || eq.reportProfile, eq.reportProfile ? templateMeasurementPoints(resultPoints, useTemplateReadings) : []);
-  if (martindale) {
+  if (martindale || eq.reportProfile?.hydraulic) {
     updateRowCount();
     checkAndToggleOvenWorkspace();
     checkAndToggleBalanceWorkspace();
@@ -5732,10 +5733,10 @@ function getStandardRowDropdown() {
 const { standardDueDate: formatStdDueDate, displayStandardDueDate: displayStdDueDate,
   clockStandardEntry, resolveStandards } = standardReportFields;
 
-function templateStandards(eq, key, saved = [], cert = {}) {
+function templateStandards(eq, key, saved, cert = {}) {
   return resolveStandards({
     names: [key, eq?.nameVi, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME, cert.EQUIPMENT_ID],
-    templateIds: eq?.standardsUsed || [],
+    templateIds: eq?.standardsUsed,
     saved,
   });
 }
@@ -6212,6 +6213,7 @@ function changeMullenGroups(button) {
 }
 
 function renderMeasurementEditor(config, points = []) {
+  config = measurementReport.withHydraulicExtraParameters(config, points);
   activeMeasurementProfile = config;
   const editor = document.getElementById('measurement-results-editor');
   editor.hidden = !config;
@@ -6264,6 +6266,7 @@ function renderMeasurementEditor(config, points = []) {
     rows.forEach(row => {
       const group = tensile && measurementReport.isPullForce(row.param)
         ? 'Loadcell #' + measurementReport.forceGroup(row.point)
+        : table.hydraulicDiameter ? measurementReport.hydraulicDiameterLabel(row.point)
         : table.groupBy ? row[table.groupBy] || '' : '';
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group).push(row);
@@ -6320,8 +6323,9 @@ function renderMeasurementEditor(config, points = []) {
       </div>` : ''}
       <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}${table.topLeft ? ' martindale-top-left' : ''}"><table>
         ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
-          ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}${tensile || mullenPointTable ? '<th scope="col">Thao tác</th>' : ''}</tr></thead>
-        ${Array.from(groups.values(), group => `<tbody>${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
+          ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}</th>`).join('')}${tensile || mullenPointTable || config.hydraulic ? '<th scope="col">Thao tác</th>' : ''}</tr></thead>
+        ${Array.from(groups, ([groupLabel, group]) => `<tbody>${table.hydraulicDiameter && groupLabel
+          ? `<tr><th scope="rowgroup" colspan="${table.columns.length + 1}">${printLabelHtml(groupLabel)}</th></tr>` : ''}${group.map((row, rowIndex) => `<tr data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
             if (isFabricInspection && column.field === 'conf') {
               return `<td>${input(column, fabricInspectionRowConclusion(row, table)).replace('<input ', '<input readonly ')}</td>`;
@@ -6348,6 +6352,10 @@ function renderMeasurementEditor(config, points = []) {
               return `<td>${formatParamNameHtml(value)}</td>`;
             }
             if (config.martindale && ['point', 'label'].includes(column.field)) return `<td>${escHtml(value).replace(/\n/g, '<br>')}</td>`;
+            if (table.hydraulicDiameter && column.field === 'point' && groupLabel) {
+              const prefix = measurementReport.newHydraulicPoint(row.point).trimEnd();
+              return `<td>${input(column, value.slice(prefix.length).trimStart())}</td>`;
+            }
             if (table.catalogColumn !== undefined && column.field === 'point') {
               return `<td>${input(column, value).replace('<input ', '<input readonly ')}</td>`;
             }
@@ -6364,9 +6372,10 @@ function renderMeasurementEditor(config, points = []) {
             }
             return `<td>${input(column, value)}</td>`;
           }).join('')}
-          ${tensile || mullenPointTable ? tensileActionCell(row, group.length, mullenPointTable) : ''}
+          ${tensile || mullenPointTable || config.hydraulic ? tensileActionCell(row, group.length, mullenPointTable, config.hydraulic && !table.hydraulicExtra && !table.hydraulicDiameter) : ''}
         </tr>`).join('')}</tbody>`).join('')}
       </table></div>
+      ${config.hydraulic && !rows.length ? '<button type="button" class="btn-add-row" data-tensile-action="add-point">+ Thêm điểm đo</button>' : ''}
       ${table.groupBy && table.addGroupLabel ? `<button type="button" class="btn-add-row" data-measurement-add>+ ${escHtml(table.addGroupLabel)}</button>` : ''}
     ${config.mullenInput ? '</div>' : ''}</${tag}>`;
   }).join('');
@@ -6501,7 +6510,10 @@ function renderMeasurementEditor(config, points = []) {
       }
       if (action === 'add-point' && index >= 0) {
         const { param, point, refEq } = allRows[index];
-        allRows.splice(index + 1, 0, { param, point: config.mullenInput ? '' : point, refEq });
+        allRows.splice(index + 1, 0, { param, point: config.hydraulic ? measurementReport.newHydraulicPoint(point) : config.mullenInput ? '' : point, refEq });
+      }
+      if (action === 'add-point' && config.hydraulic && index < 0) {
+        allRows.push({ param: table.parameters[0], refEq: table.standard || '' });
       }
       if (config.mullenInput) renderMullenEditor(allRows, openParam);
       else renderMeasurementEditor(config, allRows);
@@ -6557,11 +6569,11 @@ function tensileGroupControls(table, group, groups) {
   </div>`;
 }
 
-function tensileActionCell(row, groupSize, standardValue = false) {
+function tensileActionCell(row, groupSize, standardValue = false, allowEmpty = false) {
   const label = standardValue || measurementReport.isPullForce(row.param) ? 'dòng giá trị chuẩn' : 'điểm hiệu chuẩn';
   return `<td class="row-actions-cell">${rowActionButtons(
     'Thêm ' + label, 'data-tensile-action="add-point"', 'Xóa ' + label, 'data-tensile-action="remove-point"',
-    { disableRemove: groupSize <= 1 })}</td>`;
+    { disableRemove: groupSize <= 1 && !allowEmpty })}</td>`;
 }
 
 function readMeasurementRow(row, table, section) {
@@ -6573,6 +6585,7 @@ function readMeasurementRow(row, table, section) {
     result[table.groupBy] = row.parentElement.querySelector(`[data-measurement-field="${table.groupBy}"]`)?.value.trim() || '';
   }
   if (table.unit) result.param = measurementReport.parameter(table, section.querySelector('[data-measurement-unit]').value.trim());
+  if (table.hydraulicDiameter) result.point = measurementReport.newHydraulicPoint(row.dataset.point) + result.point;
   if (table.pointFrom) result.point = result[table.pointFrom];
   const gaugeSerial = section.querySelector('[data-mullen-serial]');
   if (gaugeSerial) {
@@ -7153,8 +7166,9 @@ function renderMeasurementPrintTable(table) {
     `<span style="display:block;padding-bottom:${table.headingGaps[index]}pt">${printLabelHtml(line)}</span>`).join('')
     : printLabelHtml(table.heading);
   return `${table.heading ? `<b style="${headingStyle}">${headingHtml}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
-        <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}${table.headerFill ? `background:#${table.headerFill};` : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
+        <thead><tr>${table.headers.map(([vi, en, unit], col) => `<th style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}${table.headerFill ? `background:#${table.headerFill};` : ''}${table.hydraulicGrid ? 'background:#F2F2F2;' : ''}width:${table.weights[col]}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
         <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeights?.[rowIndex] ?? table.rowHeight}pt"` : ''}>${row.map((value, col) => {
+          if (table.sectionRows && row.length === 1) return `<td colspan="${table.headers.length}" style="${cellStyle}font-weight:bold;text-align:left">${printLabelHtml(value)}</td>`;
           const span = measurementReport.cellSpan(table, rowIndex, col);
           const style = cellStyle + (col === table.pointColumn ? 'font-size:10pt;' : '');
           return span ? `<td style="${style}"${span > 1 ? ` rowspan="${span}"` : ''}>${table.labelColumns?.includes(col) ? printLabelHtml(value) : escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
@@ -7343,7 +7357,7 @@ function buildPrintTemplateHtml() {
         ${tables}
         ${rawTables}
         ${diagram}
-        ${index === measurementPages.length - 1 ? buildSection17Html(hasMCMark, !page.diagram) : ''}
+        ${index === measurementPages.length - 1 ? buildSection17Html(hasMCMark, !page.diagram && !printProfile?.hydraulic) : ''}
         <div class="cert-footer">
           <span>www.labmaster.vn &nbsp;|&nbsp; Textile – Footwear – Leather - Children product Safety Tester</span>
           <span class="cert-page-num">Trang/<i>Page</i>: ${index + 2}/${totalPages}</span>
@@ -8272,7 +8286,7 @@ function populateCalibrationForm(result) {
         updateRowCount();
     }
 
-    standards = templateStandards(eq, resolvedName, result.standards || [], c);
+    standards = templateStandards(eq, resolvedName, result.standards, c);
     renderStandardsForm();
 
     // Khôi phục dữ liệu thô Oven / Balance nếu có (không có thì reset về dữ liệu mẫu của máy hiện tại)
@@ -8972,7 +8986,8 @@ function getCalibrationPayload({ forExport = false } = {}) {
     uncertainty:   r.unc,
     referenceValue: r.refValue,
     tolerance:     r.tol,
-    conformity:    r.conf
+    conformity:    r.conf,
+    standardEquipment: r.refEq
   }));
 
   const standardRecords = collectAllStandards().map(s => ({
