@@ -1129,10 +1129,9 @@ const measurementReport = (() => {
         ['Dung sai', 'Tolerance', '(°C)'],
         ['Sự phù hợp', 'Conformity']
       ],
-      weights: [8.5, 11.5, 8.5, 11.5, 11, 10, 10, 10.5, 9.5, 9],
+      weights: [9, 10, 7, 11, 11, 10, 10, 11, 11, 10],
       // Header height fits the three label lines; body rows match the printed form.
-      heights: [1200, 320],
-      fontSize: 9,
+      heights: [1100, 298],
       headerFill: 'F2F2F2',
       boldLastColumn: true,
       groupColumn: 0,

@@ -598,15 +598,15 @@ function createResultTables(tables, fixedLayout = false) {
                 height: height(table.heights?.[0]),
                 tableHeader: true,
                 children: table.headers.flatMap(([vi, en, unit], col) => table.mergedProgramHeader && col === 1 ? [] : [t2Cell([
-                    para(vi, { fontSize, bold: true, alignment, keepNext: !!table.widths || !!table.headerFill, spacing: cellSpacing }),
-                    para(en, { fontSize, bold: !!table.widths || !!table.headerFill, italics: !table.pressureTesterGrid || col < table.headers.length - 1, alignment, keepNext: !!table.widths || !!table.headerFill, spacing: cellSpacing }),
-                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths || !!table.headerFill, italics: !!table.headerFill ? false : (!!table.widths && !table.pressureTesterGrid), alignment, keepNext: !!table.widths || !!table.headerFill, spacing: cellSpacing })] : [])
+                    para(vi, { fontSize, bold: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
+                    para(en, { fontSize, bold: !!table.widths, italics: !table.pressureTesterGrid || col < table.headers.length - 1, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
+                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths && !table.pressureTesterGrid, alignment, keepNext: !!table.widths, spacing: cellSpacing })] : [])
                 ], widths[col] + (table.mergedProgramHeader && col === 0 ? widths[1] : 0), table.mergedProgramHeader && col === 0 ? 2 : 1, { keepNext: true, margins: cellMargins, vAlign,
                     shading: table.headerFill || table.pressureTesterGrid ? { fill: table.headerFill || 'F2F2F2' } : undefined })])
             }),
             ...(table.rows.length ? table.rows : [Array(table.headers.length).fill('')]).map((row, index) => new TableRow({
                 cantSplit: fixedLayout,
-                height: table.headerFill ? { value: table.heights?.[1] || 288, rule: HeightRule.EXACT }
+                height: table.headerFill ? { value: 288, rule: HeightRule.EXACT }
                     : height(table.heights?.[index + 1] || table.heights?.[1]),
                 children: row.map((value, col) => {
                     const span = measurementReport.cellSpan(table, index, col);
