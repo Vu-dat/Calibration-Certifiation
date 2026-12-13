@@ -1587,26 +1587,9 @@ function drawOvenRawTables(doc, oven, pageContext, startY) {
   return y;
 }
 
-function balanceDecimals(division) {
-  var match = String(division || '').match(/\.(\d+)/);
-  return match ? match[1].length : 0;
-}
-
-function balanceFmt(value, decimals) {
-  if (value === null || value === undefined || value === '' || !isFinite(Number(value))) return '';
-  var factor = Math.pow(10, decimals);
-  return (Math.round(Number(value) * factor) / factor).toFixed(decimals);
-}
-
-function balanceNum(value) {
-  if (value === null || value === undefined || value === '') return null;
-  var n = parseFloat(String(value).replace(',', '.'));
-  return isFinite(n) ? n : null;
-}
-
 function estimateBalanceHeight(balance) {
   var rows = (balance.indication || []).length;
-  return 18 + 34 + rows * 16 + 14 + 14 + 30 + 20 + 16 + 14 + 24 + 20 + 20 + 24 + 20;
+  return 18 + 42 + rows * 16 + 14 + 14 + 30 + 20 + 16 + 14 + 24 + 20 + 20 + 24 + 20;
 }
 
 function drawBalanceTables(doc, balance, pageContext) {
@@ -1614,8 +1597,9 @@ function drawBalanceTables(doc, balance, pageContext) {
   var cNo = pageContext.cNo;
   var calDate = pageContext.calDate;
   var qr = pageContext.qr;
+  const { balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders,
+    balanceIndicationRows, balanceReportLoad } = measurementReport;
   var decimals = balanceDecimals(balance.division);
-  var displayDecimals = Math.max(decimals - 1, 0);
   var unit = balance.unit || 'g';
   var startX = 28.7, endX = 574.3;
   var y = 160.3;
@@ -1642,13 +1626,17 @@ function drawBalanceTables(doc, balance, pageContext) {
     doc.lineWidth(0.3).strokeColor('#000000');
     for (var i = 0; i < labels.length; i++) {
       var x0 = cols[i], x1 = cols[i + 1];
-      doc.rect(x0, y, x1 - x0, headerH).fillColor('#FFFFFF').fill();
+      doc.rect(x0, y, x1 - x0, headerH).fillColor('#F2F2F2').fill();
       doc.lineWidth(0.3).strokeColor('#000000');
       doc.rect(x0, y, x1 - x0, headerH).stroke();
       sf(doc, true); doc.fontSize(9); doc.fillColor('#000000');
       doc.text(labels[i][0], x0 + 3, y + 5, { width: x1 - x0 - 6, align: 'center', lineGap: 0 });
       sf(doc, true, true); doc.fontSize(8);
-      doc.text(labels[i][1], x0 + 3, y + 18, { width: x1 - x0 - 6, align: 'center', lineGap: 0 });
+      doc.text(labels[i][1], x0 + 3, y + 16, { width: x1 - x0 - 6, align: 'center', lineGap: 0 });
+      if (labels[i][2]) {
+        sf(doc, true); doc.fontSize(8);
+        doc.text(labels[i][2], x0 + 3, y + 27, { width: x1 - x0 - 6, align: 'center', lineGap: 0 });
+      }
     }
     y += headerH;
   }
@@ -1704,83 +1692,61 @@ function drawBalanceTables(doc, balance, pageContext) {
   doc.text(VN.sec16En, 100.9, 146.1, { lineGap: 0 });
 
   // ─── 1. Sai lệch của chỉ thị ───
-  drawTitle('Sai lệch của chỉ thị/ Difference of Indication :');
+  drawTitle('16.1 Sai lệch của chỉ thị/ Difference of Indication :');
 
   var indCols = [28.7, 110.0, 232.0, 342.0, 438.0, 514.0, 574.3];
-  var indLabels = [
-    ['Mức cân', 'Load (' + unit + ')'],
-    ['Giá trị hiển thị', 'Indication value (' + unit + ')'],
-    ['Độ KĐBĐ', 'Uncertainty (' + unit + ')'],
-    ['Số hiệu chính', 'Correction (' + unit + ')'],
-    ['Dung sai', 'Tolerance (' + unit + ')'],
-    ['Kết luận', 'Conclusion']
-  ];
-  var indHeaderH = 32;
+  var indLabels = balanceIndicationHeaders(unit);
+  var indHeaderH = 42;
   ensureSpace(indHeaderH + 16);
   drawHeader(indCols, indLabels, indHeaderH);
 
-  var indication = Array.isArray(balance.indication) ? balance.indication : [];
+  var indication = balanceIndicationRows(balance);
   if (!indication.length) {
     drawRow(['Chưa có dữ liệu', '', '', '', '', ''], indCols, 16);
   } else {
-    for (var i = 0; i < indication.length; i++) {
-      var item = indication[i];
-      var load = balanceNum(item.load);
-      var indicated = balanceNum(item.indicated);
-      var correction = balanceNum(item.correction);
-      if (correction === null && load !== null && indicated !== null) correction = load - indicated;
-
-      if (ensureSpace(16)) {
-        drawHeader(indCols, indLabels, indHeaderH);
-      }
-      drawRow([
-        load !== null ? balanceFmt(load, 0) : '',
-        indicated !== null ? balanceFmt(indicated, displayDecimals) : '',
-        balanceFmt(item.uncertainty, Math.max(decimals, 1)),
-        correction !== null ? balanceFmt(correction, displayDecimals) : '',
-        item.tolerance || '',
-        item.conformity || ''
-      ], indCols, 16, { bold: [0, 5] });
+    for (const row of indication) {
+      if (ensureSpace(16)) drawHeader(indCols, indLabels, indHeaderH);
+      drawRow(row, indCols, 16, { bold: [0, 5] });
     }
   }
 
   // ─── 2. Độ lặp lại ───
   y += 10;
   ensureSpace(90);
-  drawTitle('Độ lặp lại / Repeatability :');
+  drawTitle('16.2 Độ lặp lại / Repeatability :');
 
   var repCols = [28.7, 300.0, 574.3];
   var repHeaderH = 28;
   drawHeader(repCols, [
     ['Mức cân', 'Load (' + unit + ')'],
-    ['Độ lệch chuẩn', 'Standard Deviation (' + unit + ')']
+    ['Độ lệch chuẩn (' + unit + ')', 'Standard Deviation']
   ], repHeaderH);
 
   var repeatability = balance.repeatability || {};
   var repeatLoad = (repeatability.load !== undefined && repeatability.load !== '') ? repeatability.load : balance.repeatabilityLoad;
   var repeatDecimals = Math.max(decimals, 1);
   drawRow([
-    (repeatLoad !== undefined && repeatLoad !== '' ? repeatLoad : '') + ' — Mức cân độ lặp lại',
-    balanceFmt(repeatability.stdDev, repeatDecimals)
-  ], repCols, 20, { bold: [1] });
+    balanceReportLoad(repeatLoad),
+    formatBalanceNumber(repeatability.stdDev, repeatDecimals)
+  ], repCols, 20);
 
   // ─── 3. Độ lệch góc ───
   y += 10;
   ensureSpace(180);
-  drawTitle('Độ lệch góc / Eccentricity :');
+  drawTitle('16.3 Độ lệch góc / Eccentricity :');
 
   var eccCols = [28.7, 238.7, 306.0, 373.3, 440.6, 507.9, 574.3];
   var eccentricity = balance.eccentricity || {};
   var eccLoad = (eccentricity.load !== undefined && eccentricity.load !== '') ? eccentricity.load : balance.eccentricityLoad;
   var values = Array.isArray(eccentricity.values) ? eccentricity.values : [];
-  var centerValue = balanceNum(values[0]);
+  var centerValue = balanceNumber(values[0]);
   var diffs = [];
   var maxDiff = null;
   for (var k = 0; k < 5; k++) {
     var diff = null;
     if (k === 0 && centerValue !== null) diff = 0;
     else {
-      var v = balanceNum(values[k]);
+      var v = balanceNumber(values[k]);
       if (v !== null && centerValue !== null) diff = Math.abs(v - centerValue);
     }
     diffs.push(diff);
@@ -1788,7 +1754,7 @@ function drawBalanceTables(doc, balance, pageContext) {
   }
 
   // Row 1: tải áp dụng
-  drawMergedRow('Tải áp dụng / Load (g)', (eccLoad !== undefined && eccLoad !== '' ? eccLoad : '') + ' — Mức cân độ lệch góc', 20);
+  drawMergedRow('Tải áp dụng / Load (g)', balanceReportLoad(eccLoad), 20);
 
   // Row 2: sơ đồ đĩa cân (0 tâm, 1–4 bốn góc)
   var sketchRowH = 68;
@@ -1819,18 +1785,18 @@ function drawBalanceTables(doc, balance, pageContext) {
   // Row 4: sai lệch
   drawRow([
     'Sai lệch / Difference (g)',
-    diffs[0] === null ? '' : balanceFmt(diffs[0], decimals),
-    diffs[1] === null ? '' : balanceFmt(diffs[1], decimals),
-    diffs[2] === null ? '' : balanceFmt(diffs[2], decimals),
-    diffs[3] === null ? '' : balanceFmt(diffs[3], decimals),
-    diffs[4] === null ? '' : balanceFmt(diffs[4], decimals)
+    diffs[0] === null ? '' : formatBalanceNumber(diffs[0], decimals),
+    diffs[1] === null ? '' : formatBalanceNumber(diffs[1], decimals),
+    diffs[2] === null ? '' : formatBalanceNumber(diffs[2], decimals),
+    diffs[3] === null ? '' : formatBalanceNumber(diffs[3], decimals),
+    diffs[4] === null ? '' : formatBalanceNumber(diffs[4], decimals)
   ], eccCols, 18, { label: true });
 
   // Row 5: sai lệch lớn nhất
   var maxRowH = 24;
   ensureSpace(maxRowH);
   doc.lineWidth(0.3).strokeColor('#000000');
-  drawMergedRow('Sai lệch lớn nhất so với vị trí số 1 / Max. difference between position 1 & other (g)', maxDiff === null ? '' : balanceFmt(maxDiff, decimals), maxRowH, true, 7.5, 9);
+  drawMergedRow('Sai lệch lớn nhất so với vị trí số 1 / Max. difference between position 1 & other (g)', maxDiff === null ? '' : formatBalanceNumber(maxDiff, decimals), maxRowH, false, 7.5, 9);
 
   return y;
 }

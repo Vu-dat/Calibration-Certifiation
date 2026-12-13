@@ -1188,7 +1188,55 @@ const measurementReport = (() => {
     });
   }
 
-  return { isBalanceInstrument, balanceRangeValue, uniqueBalanceSpecLines, isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
+  function balanceDecimals(division) {
+    return String(division ?? '').match(/[.,](\d+)/)?.[1].length ?? 0;
+  }
+
+  function balanceNumber(value) {
+    const text = String(value ?? '').trim();
+    if (!text) return null;
+    const number = Number(text.replace(',', '.'));
+    return Number.isFinite(number) ? number : null;
+  }
+
+  function formatBalanceNumber(value, decimals) {
+    const number = balanceNumber(value);
+    if (number === null) return '';
+    const factor = 10 ** decimals;
+    return (Math.round(number * factor) / factor).toFixed(decimals);
+  }
+
+  function balanceIndicationHeaders(unit) {
+    return [
+      ['Mức cân', 'Load'], ['Giá trị hiển thị', 'Indication value'],
+      ['Độ KĐBĐ', 'Uncertainty'], ['Số hiệu chính', 'Correction'],
+      ['Dung sai', 'Tolerance'], ['Kết luận', 'Conclusion']
+    ].map(([vi, en], index) => [vi, en, index < 5 ? `(${unit})` : '']);
+  }
+
+  function balanceIndicationRows(balance) {
+    const decimals = balanceDecimals(balance.division);
+    return (balance.indication || []).map((item, index) => {
+      const load = balanceNumber(item.load);
+      const indicated = balanceNumber(item.indicated);
+      const correction = balanceNumber(item.correction) ??
+        (load !== null && indicated !== null ? load - indicated : null);
+      return [
+        item.load ?? '',
+        formatBalanceNumber(indicated, decimals),
+        item.uncertainty ?? balance.uncertainties?.[index] ?? '',
+        formatBalanceNumber(correction, decimals),
+        item.tolerance ?? balance.tolerances?.[index] ?? '',
+        item.conformity ?? ''
+      ];
+    });
+  }
+
+  function balanceReportLoad(value) {
+    return String(value ?? '').trim().match(/^[+-]?\d+(?:[.,]\d+)?/)?.[0] ?? '';
+  }
+
+  return { balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders, balanceIndicationRows, balanceReportLoad, isBalanceInstrument, balanceRangeValue, uniqueBalanceSpecLines, isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

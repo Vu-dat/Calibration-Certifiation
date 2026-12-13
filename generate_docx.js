@@ -677,37 +677,21 @@ function createSignatureTable(cert, widths) {
     });
 }
 
-function balanceDecimals(division) {
-    const match = String(division || '').match(/\.(\d+)/);
-    return match ? match[1].length : 0;
-}
-
-function balanceFmt(value, decimals) {
-    if (value === null || value === undefined || value === '' || !isFinite(Number(value))) return '';
-    const factor = Math.pow(10, decimals);
-    return (Math.round(Number(value) * factor) / factor).toFixed(decimals);
-}
-
-function balanceNum(value) {
-    if (value === null || value === undefined || value === '') return null;
-    const n = parseFloat(String(value).replace(',', '.'));
-    return isFinite(n) ? n : null;
-}
-
 // 3 bảng đặc thù của Cân theo mẫu 40. Balance.docx
 function createBalanceResultTables(balance) {
+    const { balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders,
+        balanceIndicationRows, balanceReportLoad } = measurementReport;
     const decimals = balanceDecimals(balance.division);
-    // Mẫu 40. Balance: giá trị chỉ thị/hiệu chính hiển thị theo độ chia kiểm e (10d)
-    const displayDecimals = Math.max(decimals - 1, 0);
     const unit = balance.unit || 'g';
     const blocks = [];
     const cellMargins = { top: 60, bottom: 60, left: 80, right: 80 };
     const grid = { top: BORDER_GRID, bottom: BORDER_GRID, left: BORDER_GRID, right: BORDER_GRID };
 
-    const mkHeaderCell = (vi, en, width) => new TableCell({
+    const mkHeaderCell = (vi, en, width, unitLabel) => new TableCell({
         children: [
             para(vi, { fontSize: 10, bold: true, alignment: AlignmentType.CENTER }),
-            para(en, { fontSize: 10, bold: true, italics: true, alignment: AlignmentType.CENTER })
+            para(en, { fontSize: 10, bold: true, italics: true, alignment: AlignmentType.CENTER }),
+            ...(unitLabel ? [para(unitLabel, { fontSize: 10, bold: true, alignment: AlignmentType.CENTER })] : [])
         ],
         width: { size: width, type: WidthType.DXA },
         verticalAlign: 'center',
@@ -730,7 +714,7 @@ function createBalanceResultTables(balance) {
     blocks.push(new Paragraph({
         spacing: { before: 0, after: 80 },
         children: [
-            new TextRun({ text: 'Sai lệch của chỉ thị/ ', font, size: 20, bold: true }),
+            new TextRun({ text: '16.1 Sai lệch của chỉ thị/ ', font, size: 20, bold: true }),
             new TextRun({ text: 'Difference of Indication :', font, size: 20, bold: true, italics: true })
         ]
     }));
@@ -739,33 +723,17 @@ function createBalanceResultTables(balance) {
     const indicationRows = [new TableRow({
         tableHeader: true,
         height: { value: 520, rule: HeightRule.AT_LEAST },
-        children: [
-            mkHeaderCell(`Mức cân Load (${unit})`, 'Load', indicationWidths[0]),
-            mkHeaderCell(`Giá trị hiển thị (${unit})`, 'Indication value', indicationWidths[1]),
-            mkHeaderCell(`Độ KĐBĐ (${unit})`, 'Uncertainty', indicationWidths[2]),
-            mkHeaderCell(`Số hiệu chính (${unit})`, 'Correction', indicationWidths[3]),
-            mkHeaderCell(`Dung sai (${unit})`, 'Tolerance', indicationWidths[4]),
-            mkHeaderCell('Kết luận', 'Conclusion', indicationWidths[5])
-        ]
+        children: balanceIndicationHeaders(unit).map(([vi, en, unitLabel], index) =>
+            mkHeaderCell(vi, en, indicationWidths[index], unitLabel))
     })];
 
-    const indication = Array.isArray(balance.indication) ? balance.indication : [];
-    indication.forEach(item => {
-        const load = balanceNum(item.load);
-        const indicated = balanceNum(item.indicated);
-        let correction = balanceNum(item.correction);
-        if (correction === null && load !== null && indicated !== null) correction = load - indicated;
-
+    const indication = balanceIndicationRows(balance);
+    indication.forEach(row => {
         indicationRows.push(new TableRow({
             height: { value: 300, rule: HeightRule.AT_LEAST },
-            children: [
-                mkCell(load !== null ? balanceFmt(load, 0) : '', indicationWidths[0], { bold: true }),
-                mkCell(indicated !== null ? balanceFmt(indicated, displayDecimals) : '', indicationWidths[1]),
-                mkCell(balanceFmt(item.uncertainty, Math.max(decimals, 1)), indicationWidths[2]),
-                mkCell(correction !== null ? balanceFmt(correction, displayDecimals) : '', indicationWidths[3]),
-                mkCell(item.tolerance || '', indicationWidths[4]),
-                mkCell(item.conformity || '', indicationWidths[5], { bold: true })
-            ]
+            children: row.map((value, index) => mkCell(String(value), indicationWidths[index], {
+                bold: index === 0 || index === 5
+            }))
         }));
     });
 
@@ -790,7 +758,7 @@ function createBalanceResultTables(balance) {
     blocks.push(new Paragraph({
         spacing: { before: 160, after: 80 },
         children: [
-            new TextRun({ text: 'Độ lặp lại / ', font, size: 20, bold: true }),
+            new TextRun({ text: '16.2 Độ lặp lại / ', font, size: 20, bold: true }),
             new TextRun({ text: 'Repeatability :', font, size: 20, bold: true, italics: true })
         ]
     }));
@@ -809,8 +777,8 @@ function createBalanceResultTables(balance) {
         new TableRow({
             height: { value: 320, rule: HeightRule.AT_LEAST },
             children: [
-                mkCell(`${repeatLoad !== undefined && repeatLoad !== '' ? repeatLoad : ''} ${unit} — Mức cân độ lặp lại`, 4680),
-                mkCell(balanceFmt(repeatability.stdDev, repeatDecimals), 4320, { bold: true })
+                mkCell(balanceReportLoad(repeatLoad), 4680),
+                mkCell(formatBalanceNumber(repeatability.stdDev, repeatDecimals), 4320)
             ]
         })
     ];
@@ -830,7 +798,7 @@ function createBalanceResultTables(balance) {
     blocks.push(new Paragraph({
         spacing: { before: 160, after: 80 },
         children: [
-            new TextRun({ text: 'Độ lệch góc / ', font, size: 20, bold: true }),
+            new TextRun({ text: '16.3 Độ lệch góc / ', font, size: 20, bold: true }),
             new TextRun({ text: 'Eccentricity :', font, size: 20, bold: true, italics: true })
         ]
     }));
@@ -838,14 +806,14 @@ function createBalanceResultTables(balance) {
     const eccentricity = balance.eccentricity || {};
     const eccLoad = eccentricity.load !== undefined && eccentricity.load !== '' ? eccentricity.load : balance.eccentricityLoad;
     const ecValues = Array.isArray(eccentricity.values) ? eccentricity.values : [];
-    const centerValue = balanceNum(ecValues[0]);
+    const centerValue = balanceNumber(ecValues[0]);
     const diffs = [];
     let maxDiff = null;
     for (let i = 0; i < 5; i++) {
         let diff = null;
         if (i === 0 && centerValue !== null) diff = 0;
         else {
-            const value = balanceNum(ecValues[i]);
+            const value = balanceNumber(ecValues[i]);
             if (value !== null && centerValue !== null) diff = Math.abs(value - centerValue);
         }
         diffs.push(diff);
@@ -871,7 +839,7 @@ function createBalanceResultTables(balance) {
             children: [
                 mkCell('Tải áp dụng / Load (g)', eccWidths[0], { label: true }),
                 new TableCell({
-                    children: [para(`${eccLoad !== undefined && eccLoad !== '' ? eccLoad : ''} ${unit} — Mức cân độ lệch góc`, { fontSize: 10, alignment: AlignmentType.CENTER })],
+                    children: [para(balanceReportLoad(eccLoad), { fontSize: 10, alignment: AlignmentType.CENTER })],
                     columnSpan: 5,
                     width: { size: eccWidths.slice(1).reduce((a, b) => a + b, 0), type: WidthType.DXA },
                     verticalAlign: 'center',
@@ -902,14 +870,14 @@ function createBalanceResultTables(balance) {
         new TableRow({
             children: [
                 mkCell('Sai lệch / Difference (g)', eccWidths[0], { label: true }),
-                ...diffs.map(diff => mkCell(diff === null ? '' : balanceFmt(diff, decimals), eccWidths[1]))
+                ...diffs.map(diff => mkCell(diff === null ? '' : formatBalanceNumber(diff, decimals), eccWidths[1]))
             ]
         }),
         new TableRow({
             children: [
                 mkCell('Sai lệch lớn nhất so với vị trí số 1 / Max. difference between position 1 & other (g)', eccWidths[0], { label: true }),
                 new TableCell({
-                    children: [para(maxDiff === null ? '' : balanceFmt(maxDiff, decimals), { fontSize: 10, bold: true, alignment: AlignmentType.CENTER })],
+                    children: [para(maxDiff === null ? '' : formatBalanceNumber(maxDiff, decimals), { fontSize: 10, alignment: AlignmentType.CENTER })],
                     columnSpan: 5,
                     width: { size: eccWidths.slice(1).reduce((a, b) => a + b, 0), type: WidthType.DXA },
                     verticalAlign: 'center',
