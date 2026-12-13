@@ -78,7 +78,7 @@ const measurementReport = (() => {
   function mieleWasherName(name, ...identity) {
     return [name, ...identity].some(isMieleWasher)
       ? String(name || '').replace(/\s*\bPWM\s*906\b/gi, '').trim()
-      : name;
+      : name; 
   }
 
   function mieleWasherReference(param, point, value) {

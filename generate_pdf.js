@@ -1142,16 +1142,32 @@ function drawConfiguredResultsPage(doc, page) {
         const headerWidth = width + (table.mergedProgramHeader && col === 0 ? table.weights[1] * tableWidth / 100 : 0);
         const lines = unit ? [vi, en, unit] : [vi, en];
         if (table.headerFill) {
-          doc.rect(x, y, width, headerHeight).fillAndStroke('#' + table.headerFill, '#000000');
-          doc.fillColor('#000000').fontSize(fontSize);
-          const linesWithStyle = lines.flatMap((label, index) => {
-            sf(doc, true, index === 1);
-            return wrapLines(doc, label, width - 8).map(text => ({ text, italic: index === 1 }));
-          });
-          for (const [index, { text, italic }] of linesWithStyle.entries()) {
+          doc.rect(x, y, headerWidth, headerHeight).fillAndStroke('#' + table.headerFill, '#000000');
+          doc.fillColor('#000000');
+          const padding = 3;
+          let headerFontSize = fontSize;
+          let wrapped;
+          let lineHeight;
+          do {
+            doc.fontSize(headerFontSize);
+            wrapped = lines.flatMap((label, index) => {
+              sf(doc, true, index === 1);
+              return wrapLines(doc, label, headerWidth - 2 * padding)
+                .map(text => ({ text, italic: index === 1, height: doc.currentLineHeight(true), width: doc.widthOfString(text) }));
+            });
+            lineHeight = Math.max(0, ...wrapped.map(line => line.height));
+            if (lineHeight * wrapped.length <= headerHeight - 2 * padding &&
+                wrapped.every(line => line.width <= headerWidth - 2 * padding)) break;
+            headerFontSize -= 0.5;
+          } while (headerFontSize >= 6);
+
+          const textTop = y + (headerHeight - lineHeight * wrapped.length) / 2;
+          wrapped.forEach(({ text, italic }, index) => {
             sf(doc, true, italic);
-            drawCell(doc, text, x + 3, y + 11.8 * index, width - 6, 11.8);
-          }
+            doc.text(text, x + padding, textTop + lineHeight * index, {
+              width: headerWidth - 2 * padding, align: 'center', lineBreak: false
+            });
+          });
         } else {
           if (table.pressureTesterGrid) doc.rect(x, y, headerWidth, headerHeight).fillAndStroke('#F2F2F2', '#000000');
           else doc.rect(x, y, headerWidth, headerHeight).stroke();

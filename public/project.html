@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=34"></script>
+    <script src="./measurement_report.js?v=35"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -9693,7 +9693,10 @@ async function loadPdfPreview() {
       body: payloadKey
     });
 
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) {
+      const details = await response.json().catch(() => null);
+      throw new Error(details?.error || details?.message || `HTTP ${response.status}`);
+    }
 
     const blob = await response.blob();
     if (currentPdfBlobUrl && currentPdfBlobUrl !== prewarmedBlobUrl) {
@@ -9708,7 +9711,7 @@ async function loadPdfPreview() {
   } catch (error) {
     console.error("Lỗi khi tải bản xem trước PDF:", error);
     if (currentPreviewTab === 'pdf' && !container.querySelector('iframe')) {
-      container.innerHTML = `<div style="padding:40px; color:var(--danger); text-align:center; font-weight:500;">Lỗi kết nối máy chủ khi tạo bản xem trước PDF: ${error.message}</div>`;
+      container.innerHTML = `<div style="padding:40px; color:var(--danger); text-align:center; font-weight:500;">Không thể tạo bản xem trước PDF: ${escHtml(error.message)}</div>`;
     }
   } finally {
     showPreviewLoadingBadge(false);
