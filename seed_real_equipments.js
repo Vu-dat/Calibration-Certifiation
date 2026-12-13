@@ -7092,7 +7092,7 @@ const templates = [
     "manufacturer_id": "",
     "spec_range": "",
     "spec_resolution": "",
-    "standards_used": "[\"LAB-BALANCE.01\",\"LAB-BALANCE.02\",\"LAB-BALANCE.03\",\"LAB-BALANCE.04\"]",
+    "standards_used": "[\"LAB-WEIGHTSET.01\"]",
     "name_vi": "Cân điện tử",
     "name_en": "Electronic Balance",
     "points": []

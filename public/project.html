@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=37"></script>
+    <script src="./measurement_report.js?v=38"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -1409,7 +1409,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <div class="field-row">
           <div class="field"><label>Kiểu mẫu (Model)</label><input id="f-model" autocomplete="off"></div>
           <div class="field"><label>Số sản xuất (Serial No.)</label><input id="f-sn" autocomplete="off" placeholder="Nhập số serial thiết bị..."></div>
-          <input type="hidden" id="f-id" autocomplete="off">
+          <div class="field" id="balance-equipment-id" style="display:none"><label for="f-id">Mã quản lý (ID)</label><input id="f-id" autocomplete="off"></div>
         </div>
         <div class="field-row">
           <div class="field"><label>Số chứng nhận (Cert No.)</label><input id="f-certno" autocomplete="off"></div>
@@ -1698,18 +1698,18 @@ document.addEventListener("DOMContentLoaded", () => {
           </div>
           <div class="bal-result-line">Tải kiểm độ lặp lại / Repeatability load: <b id="bal-repeat-summary-load">—</b></div>
           <div style="overflow-x:auto;">
-            <table class="bal-table" id="bal-repeat-table" style="min-width:760px;">
+            <table class="bal-table" id="bal-repeat-table" style="min-width:540px;">
               <thead>
                 <tr>
                   <th style="width:14%;">Mức cân<span>Load</span></th>
                   <th>Lần 1</th><th>Lần 2</th><th>Lần 3</th><th>Lần 4</th><th>Lần 5</th>
-                  <th>Lần 6</th><th>Lần 7</th><th>Lần 8</th><th>Lần 9</th><th>Lần 10</th>
+                  <th>Lần 6</th>
                 </tr>
               </thead>
               <tbody id="bal-repeat-body">
                 <tr>
                   <td class="bal-load" id="bal-repeat-load">—</td>
-                  <td colspan="10" style="padding:14px; color:#94a3b8;">Nhập tối thiểu 6 lần cân tại tải kiểm độ lặp lại.</td>
+                  <td colspan="6" style="padding:14px; color:#94a3b8;">Nhập 6 lần cân tại tải kiểm độ lặp lại.</td>
                 </tr>
               </tbody>
             </table>
@@ -3966,24 +3966,29 @@ function getSpecProcedureTableData() {
   const tbody = document.getElementById('spec-range-table-body');
   if (!tbody) return '';
   const rows = tbody.querySelectorAll('tr:not([data-balance-selector="1"])');
+  const selector = tbody.querySelector('tr[data-balance-selector="1"]');
   const lines = [];
   rows.forEach(tr => {
     const val = (tr.querySelector('.spec-proc-input')?.value || '').trim();
     lines.push(val);
   });
-  return lines.join('\n');
+  if (selector && !lines.some(Boolean)) lines[0] = selector.querySelector('.spec-proc-input')?.value.trim() || '';
+  return (isBalanceEquipment() ? measurementReport.uniqueBalanceSpecLines(lines) : lines).join('\n');
 }
 
 function getSpecRefTableData() {
   const tbody = document.getElementById('spec-range-table-body');
   if (!tbody) return '';
   const rows = tbody.querySelectorAll('tr:not([data-balance-selector="1"])');
+  const selector = tbody.querySelector('tr[data-balance-selector="1"]');
   const lines = [];
   rows.forEach(tr => {
     const val = (tr.querySelector('.spec-ref-input')?.value || '').trim();
     lines.push(val);
   });
-  return measurementReport.normalizeReferenceStandard(lines.join('\n'), window._currentWorkingEquipment, txt('f-inst-en'), txt('f-id'));
+  if (selector && !lines.some(Boolean)) lines[0] = selector.querySelector('.spec-ref-input')?.value.trim() || '';
+  const references = isBalanceEquipment() ? measurementReport.uniqueBalanceSpecLines(lines) : lines;
+  return measurementReport.normalizeReferenceStandard(references.join('\n'), window._currentWorkingEquipment, txt('f-inst-en'), txt('f-id'));
 }
 
 function normalizeWorkspaceSpecRange(range) {
@@ -4708,17 +4713,10 @@ window._balanceData = null;
 window._balanceLookup = null;
 window._balanceInitPromise = null;
 window._balanceLoadRequestId = 0;
+const BALANCE_REPEAT_COUNT = 6;
 
-// Nhận diện thiết bị là Cân điện tử / Cân phân tích / Cân kỹ thuật
-function isBalanceEquipment(name) {
-  const target = (name || window._currentWorkingEquipment || document.getElementById('f-inst-vi')?.value || document.getElementById('f-inst-en')?.value || '');
-  const normalized = String(target).toLowerCase()
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
-  return normalized.includes('balance')
-    || normalized.includes('can dien tu')
-    || normalized.includes('can phan tich')
-    || normalized.includes('can ky thuat')
-    || /\bcan\b/.test(normalized);
+function isBalanceEquipment() {
+  return measurementReport.isBalanceInstrument(window._currentWorkingEquipment, txt('f-inst-vi'), txt('f-inst-en'), txt('f-id'));
 }
 
 // Chỉ gửi dữ liệu thô Balance khi thiết bị hiện tại là Cân
@@ -4831,8 +4829,7 @@ function normalizeBalanceData(saved) {
 
   data.repeatability = data.repeatability || {};
   if (!Array.isArray(data.repeatability.readings)) data.repeatability.readings = [];
-  while (data.repeatability.readings.length < 10) data.repeatability.readings.push('');
-  data.repeatability.readings = data.repeatability.readings.slice(0, 10);
+  while (data.repeatability.readings.length < BALANCE_REPEAT_COUNT) data.repeatability.readings.push('');
   if (data.repeatability.load === undefined) data.repeatability.load = data.repeatabilityLoad ?? '';
 
   data.eccentricity = data.eccentricity || {};
@@ -4889,7 +4886,7 @@ function clearBalanceSelectionResults() {
   const summary = document.getElementById('bal-summary');
   if (summary) summary.innerHTML = '';
   if (indication) indication.innerHTML = '<tr><td colspan="6" style="padding:14px;color:#94a3b8;">Chọn mức cân Max để xem thông số Excel.</td></tr>';
-  if (repeat) repeat.innerHTML = '<tr><td colspan="11" style="padding:14px;color:#94a3b8;">Chọn mức cân Max để xem tải độ lặp lại.</td></tr>';
+  if (repeat) repeat.innerHTML = '<tr><td colspan="7" style="padding:14px;color:#94a3b8;">Chọn mức cân Max để xem tải độ lặp lại.</td></tr>';
   if (eccentricity) eccentricity.innerHTML = '<tr><td colspan="6" style="padding:14px;color:#94a3b8;">Chọn mức cân Max để xem tải độ lệch góc.</td></tr>';
   ['bal-repeat-s', 'bal-repeat-summary-load', 'bal-ecc-max', 'bal-ecc-load-label'].forEach(id => {
     const el = document.getElementById(id);
@@ -4966,7 +4963,10 @@ function checkAndToggleBalanceWorkspace() {
   const card = document.getElementById('card-balance-workspace');
   if (!card) return;
 
-  if (isBalanceEquipment()) {
+  const isBalance = isBalanceEquipment();
+  document.getElementById('balance-equipment-id').style.display = isBalance ? '' : 'none';
+  document.getElementById('card-results').hidden = isBalance;
+  if (isBalance) {
     card.style.display = 'block';
     if (!window._balanceData && window._balanceLookup) {
       populateBalanceSelectors();
@@ -5098,10 +5098,9 @@ function renderBalanceRepeatability() {
   const tbody = document.getElementById('bal-repeat-body');
   if (!tbody) return;
   if (!data.repeatability) data.repeatability = {};
-  if (!Array.isArray(data.repeatability.readings)) data.repeatability.readings = Array(10).fill('');
-  while (data.repeatability.readings.length < 10) data.repeatability.readings.push('');
-  data.repeatability.readings = data.repeatability.readings.slice(0, 10);
-  tbody.innerHTML = `<tr><td class="bal-load" id="bal-repeat-load">${escHtml(display)}</td>${data.repeatability.readings.map((value, index) => `<td><input type="text" class="bal-repeat-reading" data-index="${index}" value="${escHtml(value || '')}" inputmode="decimal" autocomplete="off" aria-label="Reading ${index + 1}" oninput="recalcBalanceRepeatability()"></td>`).join('')}</tr>`;
+  if (!Array.isArray(data.repeatability.readings)) data.repeatability.readings = [];
+  while (data.repeatability.readings.length < BALANCE_REPEAT_COUNT) data.repeatability.readings.push('');
+  tbody.innerHTML = `<tr><td class="bal-load" id="bal-repeat-load">${escHtml(display)}</td>${data.repeatability.readings.slice(0, BALANCE_REPEAT_COUNT).map((value, index) => `<td><input type="text" class="bal-repeat-reading" data-index="${index}" value="${escHtml(value ?? '')}" inputmode="decimal" autocomplete="off" aria-label="Reading ${index + 1}" oninput="recalcBalanceRepeatability()"></td>`).join('')}</tr>`;
   recalcBalanceRepeatability();
 }
 
@@ -5109,10 +5108,10 @@ function recalcBalanceRepeatability() {
   const data = window._balanceData;
   if (!data) return;
   const readings = Array.from(document.querySelectorAll('#bal-repeat-body .bal-repeat-reading')).map(input => input.value.trim());
-  data.repeatability.readings = readings;
+  data.repeatability.readings.splice(0, BALANCE_REPEAT_COUNT, ...readings);
   const values = readings.map(balanceParseNumber).filter(value => value !== null);
   let stdDev = null;
-  if (values.length >= 6) {
+  if (values.length === BALANCE_REPEAT_COUNT) {
     const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
     stdDev = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length - 1));
   }
@@ -5120,7 +5119,7 @@ function recalcBalanceRepeatability() {
   const result = document.getElementById('bal-repeat-s');
   const count = document.getElementById('bal-repeat-count');
   if (result) result.textContent = stdDev === null ? '—' : balanceFmt(stdDev, decimals);
-  if (count) count.textContent = `(${values.length} readings${values.length < 6 ? ', minimum 6' : ''})`;
+  if (count) count.textContent = `(${values.length}/${BALANCE_REPEAT_COUNT} lần cân)`;
   data.repeatability.stdDev = stdDev === null ? '' : balanceRound(stdDev, decimals);
 }
 
@@ -5185,7 +5184,7 @@ function findBalanceDivisionKey(value) {
   return '';
 }
 
-function createBalanceSpecSelectorRow(tbody, division, maxLabel, carriedProc, carriedRef) {
+function createBalanceSpecSelectorRow(tbody, division, maxLabel, carriedProc, carriedRef, hasData) {
   const lookup = window._balanceLookup || {};
   const matchedDivision = findBalanceDivisionKey(division);
   const maxEntries = matchedDivision ? (lookup[matchedDivision] || []) : [];
@@ -5201,6 +5200,7 @@ function createBalanceSpecSelectorRow(tbody, division, maxLabel, carriedProc, ca
     <td><input type="text" class="lab-input-cell spec-proc-input" value="${escHtml(carriedProc)}" autocomplete="off"></td>
     <td><input type="text" class="lab-input-cell spec-ref-input" value="${escHtml(carriedRef)}" autocomplete="off"></td>
     <td style="text-align:center;"><span title="Chọn độ chia và mức Max để nạp dữ liệu">↳</span></td>`;
+  row.querySelectorAll('.spec-proc-input, .spec-ref-input').forEach(input => { input.disabled = hasData; });
   const maxSelect = row.querySelector('.spec-value-input');
   const resolutionInput = row.querySelector('.spec-res-input');
   if (matchedDivision) {
@@ -5281,7 +5281,7 @@ function syncBalanceSpecFields() {
   const existingResolution = tbody.querySelector('tr[data-balance-selector="1"] .spec-res-input')?.value || '';
   const division = data?.division || document.getElementById('bal-division')?.value || existingResolution;
   const maxLabel = data?.maxLabel || '';
-  const selectorRow = createBalanceSpecSelectorRow(tbody, division, maxLabel, carriedProc, carriedRef);
+  const selectorRow = createBalanceSpecSelectorRow(tbody, division, maxLabel, data ? '' : carriedProc, data ? '' : carriedRef, Boolean(data));
   if (!data) return;
 
   const divisionLabel = /(kg|g)$/i.test(data.division)
@@ -5292,15 +5292,15 @@ function syncBalanceSpecFields() {
     { param: 'Cấp chính xác / Accuracy class', value: data.accuracyClass || '—', resolution: '' }
   ];
 
-  rows.slice().reverse().forEach(row => {
+  rows.slice().reverse().forEach((row, index) => {
     const tr = document.createElement('tr');
     tr.dataset.balanceSpec = '1';
     tr.innerHTML = `
       <td><input type="text" class="lab-input-cell spec-param-input" value="${escHtml(row.param)}" autocomplete="off"></td>
       <td><input type="text" class="lab-input-cell spec-value-input" value="${escHtml(row.value)}" autocomplete="off"></td>
       <td><input type="text" class="lab-input-cell spec-res-input" value="${escHtml(row.resolution)}" autocomplete="off"></td>
-      <td><input type="text" class="lab-input-cell spec-proc-input" value="${escHtml(carriedProc)}" autocomplete="off"></td>
-      <td><input type="text" class="lab-input-cell spec-ref-input" value="${escHtml(carriedRef)}" autocomplete="off"></td>
+      <td><input type="text" class="lab-input-cell spec-proc-input" value="${escHtml(index === rows.length - 1 ? carriedProc : '')}" autocomplete="off"></td>
+      <td><input type="text" class="lab-input-cell spec-ref-input" value="${escHtml(index === rows.length - 1 ? carriedRef : '')}" autocomplete="off"></td>
       <td class="row-actions-cell">${specRowActions()}</td>`;
     tbody.insertBefore(tr, tbody.firstChild);
   });
@@ -5878,9 +5878,15 @@ const { standardDueDate: formatStdDueDate, displayStandardDueDate: displayStdDue
   clockStandardEntry, resolveStandards } = standardReportFields;
 
 function templateStandards(eq, key, saved, cert = {}) {
+  const names = [key, eq?.nameVi, eq?.equipmentId, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME, cert.EQUIPMENT_ID];
+  let templateIds = eq?.standardsUsed;
+  if (measurementReport.isBalanceInstrument(...names) &&
+      (!templateIds || /^LAB-BALANCE\.01,LAB-BALANCE\.02,LAB-BALANCE\.03,LAB-BALANCE\.04$/.test(templateIds.join(',')))) {
+    templateIds = ['LAB-WEIGHTSET.01'];
+  }
   return resolveStandards({
-    names: [key, eq?.nameVi, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME, cert.EQUIPMENT_ID],
-    templateIds: eq?.standardsUsed,
+    names,
+    templateIds,
     saved,
   });
 }
@@ -7184,14 +7190,21 @@ function buildSpecTableHtml() {
     return measurementReport.isCelsiusMeasurement(value)
       ? `<span style="display:inline-block;white-space:nowrap">${text}</span>` : text;
   };
-  const cells = rows.map(([param, value, resolution, procedure, reference]) => `<tr><td></td>
+  const balance = isBalanceEquipment();
+  const procedures = balance ? measurementReport.uniqueBalanceSpecLines(rows.map(row => row[3])) : rows.map(row => row[3]);
+  const references = balance ? measurementReport.uniqueBalanceSpecLines(rows.map(row => row[4])) : rows.map(row => row[4]);
+  const cells = rows.map(([param, value, resolution], index) => {
+    const range = balance && measurementReport.balanceRangeValue(param, value);
+    return `<tr><td></td>
+    ${range ? `<td colspan="2" style="white-space:nowrap">${escHtml(range)}</td>` : `
     <td>${measurementReport.isHeatingRateLabel(param) ? (() => {
       const [vi, en] = measurementReport.splitRangeLabel(param);
       return escHtml(vi.replace(/\s*\/\s*$/, '')) + ':<br><i>' + escHtml(en) + '</i>';
     })() : randomTumble ? randomTumbleSpecLabelHtml(param, value) : specRangeHtml(param) + (param && value ? ':' : '')}</td>
-    <td>${specValue(value)}</td>
+    <td>${specValue(value)}</td>`}
     ${showResolution ? `<td class="spec-resolution">${measurementReport.hasSpecResolution([resolution]) ? specValue(resolution) : /^(?:AATCC Washing Machine|EQ-000022)$/i.test(window._currentWorkingEquipment || '') ? '--' : ''}</td>` : ''}
-    <td>${escHtml(procedure)}</td><td>${escHtml(reference)}</td></tr>`).join('');
+    <td>${escHtml(procedures[index])}</td><td>${escHtml(references[index])}</td></tr>`;
+  }).join('');
   return `<table class="cert-spec-table">
     <colgroup>${columns.map(width => `<col style="width:${width / 11204 * 100}%">`).join('')}</colgroup>
     <thead><tr>${header('7. Đặc trưng kĩ thuật', 'Specification')}
@@ -7725,11 +7738,11 @@ function buildPrintTemplateHtml() {
           <td class="lbl">11. Nơi thực hiện:<br><span class="lbl-en">Place of<br>Performance</span></td>
           <td class="val" colspan="3"><span class="val-b">${escHtml(cust)}</span><br><span class="val-b">${escHtml(addr)}</span></td>
         </tr>
-        <tr>
+        <tr ${isBalanceEquipment() ? 'style="grid-template-columns: 22% 34% 32% 12%"' : ''}>
           <td class="lbl">12. Ngày thực hiện:<br><span class="lbl-en">Date of performance</span></td>
-          <td class="val">${calDate}</td>
+          <td class="val" style="white-space:nowrap"><b>${calDate}</b></td>
           <td class="lbl"><span style="white-space:nowrap;font-size:.85em">13. Ngày thực hiện tiếp theo:</span><br><span class="lbl-en">Date of next performance</span></td>
-          <td class="val" style="vertical-align:top;white-space:nowrap">${reCal}</td>
+          <td class="val" style="vertical-align:top;white-space:nowrap"><b>${reCal}</b></td>
         </tr>
         <tr>
           <td class="lbl">14. Điều kiện môi trường:<br><span class="lbl-en">Environment</span></td>

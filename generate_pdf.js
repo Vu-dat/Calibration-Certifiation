@@ -400,6 +400,7 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     [rightLabelX, rightX - rightLabelX - 5, right],
     [rightX, CONTENT_R - rightX, [entry(rightValue, bold)]]
   );
+  const balanceLayout = measurementReport.isBalanceInstrument(cert.EQUIPMENT_ID, tpl?.NAME, inst, instEn);
   const blocks = [
     party(labels(VN.sec1, VN.sec1En)),
     columns([LBL_X, leftLabelWidth, labels(VN.sec2, VN.sec2En)],
@@ -408,7 +409,12 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     pair(labels(VN.sec4, VN.sec4En), eid, labels(VN.sec6, VN.sec6En), serial, false, referenceX, procedureX),
     (top, settings, render, place) => drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place),
     party(labels(VN.sec11, 'Place of Performance')),
-    pair(labels(VN.sec12, VN.sec12En), calDate, labels(VN.sec13, VN.sec13En), reCal, true, 526.4, R_LBL_X - 16),
+    balanceLayout ? columns(
+      [LBL_X, 113, labels(VN.sec12, VN.sec12En)],
+      [145, 150, [entry(calDate, true)]],
+      [R_LBL_X - 16, 178, labels(VN.sec13, VN.sec13En)],
+      [526.4, CONTENT_R - 526.4, [entry(reCal, true)]]
+    ) : pair(labels(VN.sec12, VN.sec12En), calDate, labels(VN.sec13, VN.sec13En), reCal, true, 526.4, R_LBL_X - 16),
     columns([LBL_X, leftLabelWidth, labels('14. Điều kiện môi trường:', VN.sec14En)],
       [VAL_X, 106, labels(VN.temp, VN.tempEn)], [246.8, 105, [entry(normalizeDegree(temp))]],
       [360.4, 88, labels(VN.humi, VN.humiEn)], [452.4, CONTENT_R - 452.4, [entry(humi)]]),
@@ -591,6 +597,11 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
   const refX = SPEC_X[is5Col ? 4 : 3];
   const procWidth = refX - procX - 5;
   var refLines = splitRef(measurementReport.normalizeReferenceStandard(refStd || tpl?.REF_STANDARD, tpl?.NAME, cert?.INSTRUMENT_NAME_EN, cert?.EQUIPMENT_ID));
+  const balance = measurementReport.isBalanceInstrument(cert?.EQUIPMENT_ID, tpl?.NAME, cert?.INSTRUMENT_NAME, cert?.INSTRUMENT_NAME_EN);
+  if (balance) {
+    procLines = measurementReport.uniqueBalanceSpecLines(procLines);
+    refLines = measurementReport.uniqueBalanceSpecLines(refLines);
+  }
   var rows = Math.max(rangeLines.length, procLines.length, refLines.length, resLines.length);
   if (rows === 0) rows = 1;
   const specFontSize = tableSize(isLightbox ? 10 : 9);
@@ -617,7 +628,8 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
     // Calculate dynamic height for this row (AFTER labelPart is defined)
     sf(doc, false); doc.fontSize(specFontSize);
     const lineHeight = doc.currentLineHeight(true);
-    var hRange = doc.heightOfString(rl, {
+    const balanceRange = balance && measurementReport.balanceRangeValue(labelPart, valPart);
+    var hRange = balanceRange ? lineHeight : doc.heightOfString(rl, {
       width: (isLightbox ? SPEC_X[1] - SPEC_X[0] : SPEC_X[2] - SPEC_X[1]) - 5, lineGap: 0
     });
     var rangeValW = SPEC_X[2] - valX - 5;
@@ -631,7 +643,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
       viWidth + doc.widthOfString(en + ':') > lblW);
     const labelLines = randomTumble && colon > 0 && measurementReport.randomTumbleSpecLines(labelPart, Boolean(valPart)) ||
       (splitLabel ? [[{ text: vi.replace(/\s*\/\s*$/, '') + ':' }], [{ text: en, italics: true }]] : null);
-    if (colon > 0) {
+    if (colon > 0 && !balanceRange) {
       sf(doc, false); doc.fontSize(specFontSize);
       var hLbl = doc.heightOfString(labelPart + ':', { width: lblW, lineGap: 0 });
       hRange = labelLines ? labelLines.length * lineHeight : Math.max(hRange, hLbl);
@@ -663,6 +675,9 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
       drawTextWithDegree(doc, rl, SPEC_X[0], y, { width: SPEC_X[1] - SPEC_X[0] - 5, lineGap: 0 });
       drawTextWithDegree(doc, resVal, SPEC_X[1], y, { width: SPEC_X[2] - SPEC_X[1] - 5, lineGap: 0 });
+    } else if (balanceRange) {
+      sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
+      doc.text(balanceRange, SPEC_X[1], y, { lineBreak: false });
     } else if (colon > 0) {
       const [firstLabel, englishLabel] = measurementReport.splitRangeLabel(labelPart);
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');

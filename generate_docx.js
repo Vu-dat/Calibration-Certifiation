@@ -281,7 +281,7 @@ function t1Cell(children, width, colSpan = 1, opts = {}) {
     });
 }
 
-function specificationRows(range, resolution, procedure, reference, accreditedMethods, wideLabels = false, randomTumble = false, compact = false, washer = false, fit, measure = false) {
+function specificationRows(range, resolution, procedure, reference, accreditedMethods, wideLabels = false, randomTumble = false, compact = false, washer = false, balance = false, fit, measure = false) {
     const specPara = (text, options) => para(text, {
         ...options, fontSize: Math.max(8.5, options.fontSize - (10 - fit.fontSize)),
         spacing: { before: 0, after: 0, line: fit.tableLine, lineRule: 'auto' }
@@ -326,11 +326,15 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
     };
     const ranges = split(range, /\r?\n/);
     const resolutions = split(resolution, /;+/);
-    const procedures = accreditedMethods?.length ? accreditedMethods.map(method =>
+    let procedures = accreditedMethods?.length ? accreditedMethods.map(method =>
         (method.stt != null ? method.stt + '. ' : '') + (method.tenVn || '')
         + (method.tenEn ? ' (' + method.tenEn + ')' : '') + (method.quyTrinh ? ' — QT: ' + method.quyTrinh : '')
     ) : split(procedure, /[,;]+/);
-    const references = split(reference, /;+/);
+    let references = split(reference, /;+/);
+    if (balance) {
+        procedures = measurementReport.uniqueBalanceSpecLines(procedures);
+        references = measurementReport.uniqueBalanceSpecLines(references);
+    }
     let count = Math.max(ranges.length, resolutions.length, procedures.length, references.length, 1);
     while (compact && count > 1 && ![ranges, resolutions, procedures, references]
         .some(lines => measurementReport.hasSpecResolution([lines[count - 1]]))) {
@@ -342,6 +346,7 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
         const colon = entry.indexOf(':');
         const label = colon < 0 ? entry : entry.slice(0, colon).trim();
         const value = colon < 0 ? '' : entry.slice(colon + 1).trim();
+        const balanceRange = balance && measurementReport.balanceRangeValue(label, value);
         const [vi, en] = measurementReport.splitRangeLabel(label);
         const runs = [{ text: vi }];
         if (en) runs.push({ text: en, italics: true });
@@ -355,9 +360,9 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
         if (measure) {
             const size = Math.max(8.5, fit.fontSize - 1);
             height += Math.max(
-                labelLines.reduce((sum, line) =>
+                balanceRange ? fit.tableHeight(1, size) : labelLines.reduce((sum, line) =>
                     sum + fit.lines(line.map(run => run.text).join(''), widths[1] - 100, size), 0) * fit.tableHeight(1, size),
-                fit.tableHeight(fit.lines(value, widths[2] + (showResolution ? 0 : widths[3]) - 100, size), size),
+                balanceRange ? 0 : fit.tableHeight(fit.lines(value, widths[2] + (showResolution ? 0 : widths[3]) - 100, size), size),
                 showResolution ? fit.tableHeight(fit.lines(res, widths[3] - 100, size), size) : 0,
                 fit.tableHeight(fit.lines(procedures[index], widths[4] - 100, size), size),
                 fit.tableHeight(fit.lines(ref, widths[5] - 100, fit.fontSize), fit.fontSize));
@@ -365,8 +370,10 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
         }
         rows.push(new TableRow({ children: [
             cell([], 0),
-            cell(labelLines.map(line => specPara(line, { fontSize: 9 })), 1),
-            cell(specPara(measurementReport.keepCelsiusWithValue(value), { fontSize: 9 }), 2, showResolution ? 0 : 1),
+            ...(balanceRange
+                ? [cell(specPara(balanceRange, { fontSize: 9 }), 1, showResolution ? 1 : 2)]
+                : [cell(labelLines.map(line => specPara(line, { fontSize: 9 })), 1),
+                    cell(specPara(measurementReport.keepCelsiusWithValue(value), { fontSize: 9 }), 2, showResolution ? 0 : 1)]),
             ...(showResolution ? [cell(specPara(measurementReport.hasSpecResolution([res]) ? measurementReport.keepCelsiusWithValue(res) : washer ? '--' : '', {
                 fontSize: 9, alignment: AlignmentType.CENTER
             }), 3)] : []),
@@ -1641,8 +1648,9 @@ async function main(opts) {
         const displayProcedure = procedureText;
         const displayRefStandard = refStandardText;
 
+        const balanceLayout = measurementReport.isBalanceInstrument(cert.EQUIPMENT_ID, tpl?.NAME, ...names);
         const specArgs = [specRangeText, martindale9 ? '' : specs.resolution, displayProcedure,
-            displayRefStandard, accMethods, Boolean(martindale9), Boolean(randomTumbleName), compactFirstPage, Boolean(reportProfile?.aatccWasher)];
+            displayRefStandard, accMethods, Boolean(martindale9), Boolean(randomTumbleName), compactFirstPage, Boolean(reportProfile?.aatccWasher), balanceLayout];
         const stdDataRows = standards.filter(s => s && (s.EQ_NAME || s.EQ_CODE));
         const rowLineCounts = fit => {
             const count = (value, width) => fit.lines(value, width - 240, fit.fontSize);
@@ -1782,17 +1790,17 @@ async function main(opts) {
             children: [
                 bodyCell([
                     firstPagePara('12. Ngày thực hiện:', { fontSize: 10 }),
-                    firstPagePara('Date of performance', { fontSize: 10, italics: true }),
-                ], 2132, 2),
+                    firstPagePara('Date of performance', { fontSize: balanceLayout ? 9 : 10, italics: true }),
+                ], 2132, 2, { vAlign: 'top' }),
                 bodyCell([
                     firstPagePara(parseDate(cert.CAL_DATE || ''), { fontSize: 10, bold: true }),
-                ], 4536, 6),
+                ], 4536, 6, { vAlign: 'top' }),
                 bodyCell([
                     firstPagePara('13. Ngày thực hiện tiếp theo:', { fontSize: 8.5 }),
                     firstPagePara('Date of next performance', { fontSize: 10, italics: true }),
                 ], 2830, 5, { vAlign: 'top' }),
                 bodyCell([
-                    firstPagePara(parseDate(measurementReport.nextCalibrationDate(cert.CAL_DATE)), { fontSize: 8.5, bold: true }),
+                    firstPagePara(parseDate(measurementReport.nextCalibrationDate(cert.CAL_DATE)), { fontSize: balanceLayout ? 10 : 8.5, bold: true }),
                 ], 1706, 2, { vAlign: 'top' }),
             ]
         }));
