@@ -1201,6 +1201,11 @@ const measurementReport = (() => {
         result[field] = fallback;
       }
     }
+    const matchesSample = /^LBT\s+M6$/i.test(String(result.MODEL).trim()) &&
+      [result.SERIAL_NUMBER, result.EQUIPMENT_ID].some(value => /^(?:TM092026|QV0388113)$/i.test(String(value).trim()));
+    if (matchesSample && /^Shinko$/i.test(String(result.MANUFACTURER).trim())) {
+      result.MANUFACTURER = balanceCertificateDefaults.MANUFACTURER;
+    }
     return result;
   }
 
