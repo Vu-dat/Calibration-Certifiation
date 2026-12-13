@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=40"></script>
+    <script src="./measurement_report.js?v=41"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -7675,7 +7675,7 @@ function buildPrintTemplateHtml() {
   // Bảng 15: Chuẩn sử dụng — 5 cột, chỉ hiển thị hàng có dữ liệu
   const stdRows = [];
   allStd.forEach(function(s) {
-    stdRows.push('<tr><td' + (measurementReport.isMieleWasher(window._currentWorkingEquipment) && s.id === 'LAB-THERMO.03' ? ' style="white-space:nowrap;font-size:8pt"' : '') + '>' + escHtml(s.name || '') + '</td><td>' + escHtml(s.id || '') + '</td><td>' + escHtml(s.certNo || '') + '</td><td>' + escHtml(s.trace || '') + '</td><td>' + escHtml(displayStdDueDate(s.due)) + '</td></tr>');
+    stdRows.push('<tr><td' + ((measurementReport.isF1WeightSetName(s.name) || measurementReport.isMieleWasher(window._currentWorkingEquipment) && s.id === 'LAB-THERMO.03') ? ' style="white-space:nowrap;font-size:8pt"' : '') + '>' + escHtml(s.name || '') + '</td><td>' + escHtml(s.id || '') + '</td><td>' + escHtml(s.certNo || '') + '</td><td>' + escHtml(s.trace || '') + '</td><td>' + escHtml(displayStdDueDate(s.due)) + '</td></tr>');
   });
   // Thêm dòng trống nếu chưa có chuẩn nào
   if (stdRows.length === 0) {

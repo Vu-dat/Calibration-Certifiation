@@ -755,11 +755,15 @@ function drawStandardsTable(doc, stds, top, settings, render, place, mieleWasher
       const { EQ_NAME: name = '', STD_CERT_NO: certNo = '', LINK: trace = '', VALIDITY: due = '' } = s;
       var vs = [name, s.EQ_CODE || '', certNo, trace, displayStandardDueDate(due)];
       sf(doc, false); doc.fontSize(settings.fontSize).fillColor('#000000');
+      const oneLineName = measurementReport.isF1WeightSetName(name);
+      if (oneLineName) vs[0] = name.trim().replace(/\s+/g, ' ');
+      const nameSize = oneLineName ? Math.min(settings.fontSize, settings.fontSize * (widths[0] - 1) / doc.widthOfString(vs[0]))
+        : mieleWasher && s.EQ_CODE === 'LAB-THERMO.03' ? 8.5 : settings.fontSize;
       const rowHeight = Math.max(lineHeight, ...vs.map((value, index) =>
-        doc.fontSize(mieleWasher && s.EQ_CODE === 'LAB-THERMO.03' && index === 0 ? 8.5 : settings.fontSize)
+        doc.fontSize(index === 0 ? nameSize : settings.fontSize)
           .heightOfString(String(value), {width: widths[index], lineGap: 0}))) + pad;
       y = place(y, rowHeight);
-      if (render) for (var ci = 0; ci < 5; ci++) doc.fontSize(mieleWasher && s.EQ_CODE === 'LAB-THERMO.03' && ci === 0 ? 8.5 : settings.fontSize)
+      if (render) for (var ci = 0; ci < 5; ci++) doc.fontSize(ci === 0 ? nameSize : settings.fontSize)
         .text(String(vs[ci]), STD_X[ci], y, {width: widths[ci], lineGap: 0});
       y += rowHeight;
     }

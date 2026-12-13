@@ -1641,7 +1641,7 @@ async function main(opts) {
             const standardsHeight = stdDataRows.reduce((height, std) => {
                 const { EQ_NAME: name, STD_CERT_NO: certNo, LINK: trace, VALIDITY: due } = std;
                 const lines = [name, std.EQ_CODE, certNo, trace, displayStandardDueDate(due)]
-                    .map((value, index) => fit.lines(value, index === 0 ? 1892 : 2001, fit.fontSize));
+                    .map((value, index) => index === 0 && measurementReport.isF1WeightSetName(name) ? 1 : fit.lines(value, index === 0 ? 1892 : 2001, fit.fontSize));
                 return height + fit.tableHeight(Math.max(...lines));
             }, fit.tableHeight(2));
             const height = customerTopPadding + counts.reduce((sum, count) => sum + fit.bodyHeight(count), 0)
@@ -1845,7 +1845,10 @@ async function main(opts) {
             const { EQ_NAME: name = '', STD_CERT_NO: certNo = '', LINK: trace = '', VALIDITY: due = '' } = std || {};
             t1Rows.push(new TableRow({
                 children: [
-                    bodyCell(std ? standardPara(name, { fontSize: reportProfile?.aatccWasher || mieleWasher && std.EQ_CODE === 'LAB-THERMO.03' ? 8.5 : 10 }) : [], 2132, 2),
+                    bodyCell(std ? standardPara(measurementReport.isF1WeightSetName(name) ? name.trim().replace(/\s+/g, '\u00a0') : name, {
+                        fontSize: measurementReport.isF1WeightSetName(name) ? 8
+                            : reportProfile?.aatccWasher || mieleWasher && std.EQ_CODE === 'LAB-THERMO.03' ? 8.5 : 10
+                    }) : [], 2132, 2),
                     bodyCell(std ? standardPara(std.EQ_CODE || '', { fontSize: 10 }) : [], 2349, 2),
                     bodyCell(std ? standardPara(certNo, { fontSize: 10 }) : [], 2241, 5),
                     bodyCell(std ? standardPara(trace, { fontSize: 10 }) : [], 2241, 3),
