@@ -157,6 +157,12 @@ const standardReportFields = (() => {
     [["Balance","EQ-000037","Cân điện tử","Electronic Balance"], [
       ["F1 Standard Weight Set","LAB-WEIGHTSET.01","","",""]
     ]],
+    [["Weight set F1 13 weights","EQ-000048","Bộ quả cân F1 (13 quả)","F1 Weight Set (13 weights)"], [
+      ["F1 Standard Weight Set","LAB-WEIGHTSET.01","","",""]
+    ]],
+    [["Weight set F1 23 weights","EQ-000049","Bộ quả cân F1 (23 quả)","F1 Weight Set (23 weights)"], [
+      ["F1 Standard Weight Set","LAB-WEIGHTSET.01","","",""]
+    ]],
     [["Scorch and Submilation Tester","EQ-000034","Thiết bị thử nghiệm bền màu cháy xém và thăng hoa","Scorch and Sublimation Tester"], [
       ["Digital Thermometer","LAB-THERMO.01","","",""],
       ["Timer","LAB-TIME.01","","",""]

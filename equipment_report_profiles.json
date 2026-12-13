@@ -442,6 +442,142 @@
       }
     ]
   },
+  "Weight set F1 13 weights": {
+    "tables": [
+      {
+        "parameters": [
+          "Khối lượng danh nghĩa / Nominal mass"
+        ],
+        "standard": "LAB-WEIGHTSET.01",
+        "heading": "16.1 Khối lượng/ Mass:",
+        "columns": [
+          {
+            "field": "point",
+            "label": [
+              "Khối lượng danh định",
+              "Nominal Mass"
+            ],
+            "width": 18
+          },
+          {
+            "field": "found",
+            "label": [
+              "Khối lượng quy ước",
+              "Conventional mass"
+            ],
+            "width": 22,
+            "unit": "(mg)",
+            "format": "decimal-input"
+          },
+          {
+            "formula": "difference",
+            "label": [
+              "Sai lệch",
+              "Difference"
+            ],
+            "width": 18,
+            "unit": "(mg)"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 18,
+            "unit": "(mg)",
+            "format": "decimal-input"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 18,
+            "unit": "(mg)"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Cấp chính xác",
+              "Accuracy Class"
+            ],
+            "width": 15
+          }
+        ],
+        "averageLegacyReadings": true
+      }
+    ]
+  },
+  "Weight set F1 23 weights": {
+    "tables": [
+      {
+        "parameters": [
+          "Khối lượng danh nghĩa / Nominal mass"
+        ],
+        "standard": "LAB-WEIGHTSET.01",
+        "heading": "16.1 Khối lượng/ Mass:",
+        "columns": [
+          {
+            "field": "point",
+            "label": [
+              "Khối lượng danh định",
+              "Nominal Mass"
+            ],
+            "width": 18
+          },
+          {
+            "field": "found",
+            "label": [
+              "Khối lượng quy ước",
+              "Conventional mass"
+            ],
+            "width": 22,
+            "unit": "(mg)",
+            "format": "decimal-input"
+          },
+          {
+            "formula": "difference",
+            "label": [
+              "Sai lệch",
+              "Difference"
+            ],
+            "width": 18,
+            "unit": "(mg)"
+          },
+          {
+            "field": "unc",
+            "label": [
+              "Độ KĐBĐ",
+              "Uncertainty"
+            ],
+            "width": 18,
+            "unit": "(mg)",
+            "format": "decimal-input"
+          },
+          {
+            "field": "tol",
+            "label": [
+              "Dung sai",
+              "Tolerance"
+            ],
+            "width": 18,
+            "unit": "(mg)"
+          },
+          {
+            "field": "conf",
+            "label": [
+              "Cấp chính xác",
+              "Accuracy Class"
+            ],
+            "width": 15
+          }
+        ],
+        "averageLegacyReadings": true
+      }
+    ]
+  },
   "Lightbox": {
     "tables": [
       {

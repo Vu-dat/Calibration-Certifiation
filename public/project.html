@@ -2655,7 +2655,8 @@ function calculateConformity(row, isFromAvgInput) {
     const isFabricInspection = isFabricInspectionEquipment();
     var computed = '';
     if (isFabricInspection) {
-      computed = fabricInspectionConclusion(avg, uncert, refVal, tolVal);
+      // Chưa nhập giá trị đo thì không tự điền kết luận.
+      computed = isNaN(avg) ? '' : fabricInspectionConclusion(avg, uncert, refVal, tolVal);
     } else if (isNaN(T)) {
       // Không có dung sai -> D. Chỉ áp dụng khi thực sự có giá trị đo;
       // nếu ô kết luận đã có giá trị lưu/cấu hình thì giữ nguyên.
@@ -5677,23 +5678,8 @@ function syncGroupParamName(firstRow, newName) {
   }
 }
 
-// Add a new parameter row — tên thông số TRỐNG để nhập thông số mới
-function addCalResultRow() {
-  var existing = captureTableData();
-
-  existing.push({
-    paramName: '',
-    calPoint: '',
-    v1: '', v2: '', v3: '',
-    avg: '',
-    uncertainty: '', refValue: '', tolerance: '', conformity: '',
-    refEq: ''
-  });
-
-  renderTableFromData(existing);
-}
-
 // Add a point below the selected row, or append to the last parameter.
+// Giá trị đo để trống; KĐBĐ / giá trị tham chiếu / dung sai kế thừa từ dòng phía trên.
 function addCalPointRow(button) {
   var data = captureTableData();
   if (data.length === 0) {
@@ -5703,13 +5689,18 @@ function addCalPointRow(button) {
   const rows = [...document.querySelectorAll('#calibration-table-body tr:not(.cal-empty-state)')];
   const selected = button ? rows.indexOf(button.closest('tr')) : data.length - 1;
   if (selected < 0) return;
+
+  const prev = data[selected];
   data.splice(selected + 1, 0, {
-    paramName: data[selected].paramName,
+    paramName: prev.paramName,
     calPoint: '',
     v1: '', v2: '', v3: '',
     avg: '',
-    uncertainty: '', refValue: '', tolerance: '', conformity: '',
-    refEq: ''
+    uncertainty: prev.uncertainty || '',
+    refValue: prev.refValue || '',
+    tolerance: prev.tolerance || '',
+    conformity: '',
+    refEq: prev.refEq || ''
   });
   renderTableFromData(data);
 }
@@ -6893,9 +6884,21 @@ function renderMeasurementEditor(config, points = []) {
         allRows.push(...newLoadcellRows(allRows[index].param, 'Loadcell #' + next));
       }
       if (action === 'add-point' && index >= 0) {
-        const { param, point, refEq } = allRows[index];
-        allRows.splice(index + 1, 0, { param, point: config.hydraulic || config.hydrostatic ? measurementReport.newHydraulicPoint(point) : config.mullenInput ? '' : point, refEq });
-      }
+          const { param, point, refEq, unc, refValue, tol } = allRows[index];
+          allRows.splice(index + 1, 0, {
+            param,
+            point: config.hydraulic || config.hydrostatic
+              ? measurementReport.newHydraulicPoint(point)
+              : config.mullenInput ? '' : point,
+            refEq,
+            unc: unc || '',
+            refValue: refValue || '',
+            tol: tol || '',
+            found: '',
+            foundAvg: '',
+            conf: ''
+          });
+        }
       if (action === 'add-point' && (config.hydraulic || config.hydrostatic) && index < 0) {
         allRows.push({ param: table.parameters[0], point: button.dataset.newPoint || '', refEq: table.standard || '' });
       }

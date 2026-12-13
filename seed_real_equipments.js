@@ -8417,6 +8417,384 @@ const templates = [
         "std": "LAB-CALIPER.01"
       }
     ]
+  },
+  {
+    "name": "Weight set F1 13 weights",
+    "manufacturer": "Labtex",
+    "next_due": "2027-06-25",
+    "equipment_id": "EQ-000048",
+    "procedure": "M-03:2026",
+    "ref_standard": "--",
+    "model": "",
+    "serial_number": "TM092026",
+    "model_serial": "TM092026",
+    "manufacturer_id": "QV0388113",
+    "spec_range": "Khối lượng danh nghĩa/Nominal mass: 1 g – 200 g\nSố lượng quả/Quantity of weights: 13 quả\nVật liệu/Material: Thép không gỉ/Stainless steel",
+    "spec_resolution": "--------\n--------\n--------",
+    "standards_used": "[\"LAB-WEIGHTSET.01\"]",
+    "name_vi": "Bộ quả cân F1 (13 quả)",
+    "name_en": "F1 Weight Set (13 weights)",
+    "points": [
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "1 g",
+        "asFound": "",
+        "ref": "1",
+        "unc": "0,03",
+        "tol": "± 0,1",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "2 g",
+        "asFound": "",
+        "ref": "2",
+        "unc": "0,04",
+        "tol": "± 0,12",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "2* g",
+        "asFound": "",
+        "ref": "2",
+        "unc": "0,04",
+        "tol": "± 0,12",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "5 g",
+        "asFound": "",
+        "ref": "5",
+        "unc": "0,05",
+        "tol": "± 0,16",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "10 g",
+        "asFound": "",
+        "ref": "10",
+        "unc": "0,06",
+        "tol": "± 0,2",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "20 g",
+        "asFound": "",
+        "ref": "20",
+        "unc": "0,08",
+        "tol": "± 0,25",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "20* g",
+        "asFound": "",
+        "ref": "20",
+        "unc": "0,08",
+        "tol": "± 0,25",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "50 g",
+        "asFound": "",
+        "ref": "50",
+        "unc": "0,10",
+        "tol": "± 0,3",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "100 g",
+        "asFound": "",
+        "ref": "100",
+        "unc": "0,16",
+        "tol": "± 0,5",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "200 g",
+        "asFound": "",
+        "ref": "200",
+        "unc": "0,30",
+        "tol": "± 1,0",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "200* g",
+        "asFound": "",
+        "ref": "200",
+        "unc": "0,30",
+        "tol": "± 1,0",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      }
+    ]
+  },
+  {
+    "name": "Weight set F1 23 weights",
+    "manufacturer": "Labtex",
+    "next_due": "2027-06-25",
+    "equipment_id": "EQ-000049",
+    "procedure": "M-03:2026",
+    "ref_standard": "--",
+    "model": "",
+    "serial_number": "TM092026",
+    "model_serial": "TM092026",
+    "manufacturer_id": "QV0388113",
+    "spec_range": "Khối lượng danh nghĩa/Nominal mass: 1 mg – 200 g\nSố lượng quả/Quantity of weights: 23 quả\nVật liệu/Material: Thép không gỉ/Stainless steel",
+    "spec_resolution": "--------\n--------\n--------",
+    "standards_used": "[\"LAB-WEIGHTSET.01\"]",
+    "name_vi": "Bộ quả cân F1 (23 quả)",
+    "name_en": "F1 Weight Set (23 weights)",
+    "points": [
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "1 mg",
+        "asFound": "",
+        "ref": "0,001",
+        "unc": "0,004",
+        "tol": "± 0,02",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "2 mg",
+        "asFound": "",
+        "ref": "0,002",
+        "unc": "0,004",
+        "tol": "± 0,02",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "2 mg*",
+        "asFound": "",
+        "ref": "0,002",
+        "unc": "0,004",
+        "tol": "± 0,02",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "5 mg",
+        "asFound": "",
+        "ref": "0,005",
+        "unc": "0,004",
+        "tol": "± 0,02",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "10 mg",
+        "asFound": "",
+        "ref": "0,01",
+        "unc": "0,005",
+        "tol": "± 0,025",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "20 mg",
+        "asFound": "",
+        "ref": "0,02",
+        "unc": "0,006",
+        "tol": "± 0,03",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "20 mg*",
+        "asFound": "",
+        "ref": "0,02",
+        "unc": "0,006",
+        "tol": "± 0,03",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "50 mg",
+        "asFound": "",
+        "ref": "0,05",
+        "unc": "0,008",
+        "tol": "± 0,04",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "100 mg",
+        "asFound": "",
+        "ref": "0,1",
+        "unc": "0,01",
+        "tol": "± 0,05",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "200 mg",
+        "asFound": "",
+        "ref": "0,2",
+        "unc": "0,012",
+        "tol": "± 0,06",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "200 mg*",
+        "asFound": "",
+        "ref": "0,2",
+        "unc": "0,012",
+        "tol": "± 0,06",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "500 mg",
+        "asFound": "",
+        "ref": "0,5",
+        "unc": "0,015",
+        "tol": "± 0,08",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "1 g",
+        "asFound": "",
+        "ref": "1",
+        "unc": "0,03",
+        "tol": "± 0,1",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "2 g",
+        "asFound": "",
+        "ref": "2",
+        "unc": "0,04",
+        "tol": "± 0,12",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "2* g",
+        "asFound": "",
+        "ref": "2",
+        "unc": "0,04",
+        "tol": "± 0,12",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "5 g",
+        "asFound": "",
+        "ref": "5",
+        "unc": "0,05",
+        "tol": "± 0,16",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "10 g",
+        "asFound": "",
+        "ref": "10",
+        "unc": "0,06",
+        "tol": "± 0,2",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "20 g",
+        "asFound": "",
+        "ref": "20",
+        "unc": "0,08",
+        "tol": "± 0,25",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "20* g",
+        "asFound": "",
+        "ref": "20",
+        "unc": "0,08",
+        "tol": "± 0,25",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "50 g",
+        "asFound": "",
+        "ref": "50",
+        "unc": "0,10",
+        "tol": "± 0,3",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "100 g",
+        "asFound": "",
+        "ref": "100",
+        "unc": "0,16",
+        "tol": "± 0,5",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "200 g",
+        "asFound": "",
+        "ref": "200",
+        "unc": "0,30",
+        "tol": "± 1,0",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      },
+      {
+        "parameter": "Khối lượng danh nghĩa / Nominal mass",
+        "value": "200* g",
+        "asFound": "",
+        "ref": "200",
+        "unc": "0,30",
+        "tol": "± 1,0",
+        "conf": "F1",
+        "std": "LAB-WEIGHTSET.01"
+      }
+    ]
   }
 ];
 const dryRun = process.argv.includes('--dry-run');
