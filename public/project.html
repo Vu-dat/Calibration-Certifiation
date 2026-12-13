@@ -1019,6 +1019,41 @@
       font-weight: 800;
       color: #0284c7;
     }
+    /* ================= CHAMBER (TEMPERATURE & HUMIDITY) SPECIFIC STYLES ================= */
+    .chamber-section {
+      margin-bottom: 20px;
+    }
+    .chamber-section .oven-step-box:last-child {
+      margin-bottom: 0;
+    }
+    .chamber-summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+      gap: 10px 14px;
+      padding: 12px 16px;
+      background: #f8fafc;
+      border-top: 1.5px solid #e2e8f0;
+    }
+    .chamber-summary-field {
+      display: grid;
+      gap: 3px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #475569;
+    }
+    .chamber-summary-field input {
+      width: 100%;
+      height: 32px;
+      text-align: center;
+      font-weight: 700;
+    }
+    .chamber-summary-field i {
+      font-size: 10.5px;
+      font-weight: 400;
+      font-style: italic;
+      color: #94a3b8;
+      text-align: center;
+    }
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
@@ -5770,7 +5805,7 @@ function updateRowCount() {
   if (!document.getElementById('measurement-results-editor').hidden) {
     errorHeader.hidden = true;
     document.getElementById('result-row-count').textContent = document.querySelectorAll(
-      '#measurement-results-editor tr[data-measurement-row], #measurement-results-editor tr[data-chamber-row]'
+      '#measurement-results-editor tr[data-measurement-row], #measurement-results-editor [data-chamber-position]'
     ).length;
     return;
   }
@@ -6122,6 +6157,176 @@ function parseDate(d) { if(!d) return ''; const p=d.split('-'); return p.length=
 
 let activeMeasurementProfile = null;
 
+const chamberUnitOf = kind => (kind === 'humidity' ? '%RH' : '°C');
+const chamberPartOf = kind => (kind === 'humidity' ? 'độ ẩm' : 'nhiệt độ');
+
+function parseChamberSetPoints(text) {
+  return String(text || '').split(/[,;\s]+/)
+    .map(value => parseFloat(value.replace(',', '.')))
+    .filter(value => Number.isFinite(value))
+    .map(value => value.toFixed(1));
+}
+
+function chamberChips(section) {
+  const unit = chamberUnitOf(section.kind);
+  const chips = section.groups.map((group, index) => `
+        <div class="oven-chip">
+          <i class="fa-solid fa-${section.kind === 'humidity' ? 'droplet' : 'temperature-half'}" style="color:#059669;"></i>
+          <span>${escHtml(group.setting || '--')} ${unit}</span>
+          <span class="oven-chip-remove" data-chamber-action="remove-point" data-group="${index}"
+            title="Xóa điểm đặt này">×</span>
+        </div>`).join('');
+  return `<div class="oven-chips-container">${chips ||
+    '<span style="font-size:12.5px;color:#64748b;">Chưa có điểm đặt. Hãy thêm điểm đặt bên dưới.</span>'}</div>`;
+}
+
+function chamberGroupCard(section, group, groupIndex) {
+  const unit = chamberUnitOf(section.kind);
+  const setting = escHtml(group.setting || '');
+  const rows = Array.from({ length: 9 }, (_, index) => group.rows.find(row =>
+    Number(row.position) === index + 1) || { position: String(index + 1) });
+  const headCells = rows.map((row, index) => `<th>${index + 1}${index === 4
+    ? ' <span style="font-size:10px;color:#0d9488;">(tâm)</span>' : ''}</th>`).join('');
+  const refCells = rows.map((row, index) => `<td>
+            <input type="text" class="oven-input-red" data-chamber-field="reference"
+              data-chamber-position="${index + 1}" value="${escHtml(row.reference ?? '')}" placeholder="Giá trị">
+            <span hidden data-chamber-ref-eq="${index + 1}" data-ref-eq="${escHtml(row.refEq || '')}"></span>
+          </td>`).join('');
+  const summary = [
+    ['indication', 'Giá trị chỉ thị', 'Indication Value'],
+    ['correction', 'Số hiệu chính', 'Correction'],
+    ['gradient', 'Độ đồng đều', 'Gradient'],
+    ['fluctuation', 'Độ ổn định', 'Fluctuation'],
+    ['uncertainty', 'Độ KĐBĐ', 'Uncertainty'],
+    ['tolerance', 'Dung sai', 'Tolerance'],
+    ['conclusion', 'Sự phù hợp', 'Conformity']
+  ].map(([field, vi, en]) => `
+        <label class="chamber-summary-field">${vi} (${unit})
+          <input class="lab-input-cell" data-chamber-field="${field}" data-chamber-summary
+            aria-label="${vi}" value="${escHtml(group[field] ?? '')}"${field === 'conclusion' ? '' : ' inputmode="decimal"'}>
+          <i>${en}</i>
+        </label>`).join('');
+
+  return `<div class="oven-raw-table-card" data-chamber-group data-setting="${setting}">
+        <div class="oven-raw-table-header">
+          <div style="font-weight:700; font-size:14px; color:#1e293b; display:flex; align-items:center; gap:8px;">
+            <i class="fa-solid fa-table-cells" style="color:#0d9488;"></i>
+            <span>BẢNG SỐ LIỆU / DATA TABLE</span>
+            <span style="color:#16a34a; font-weight:800; font-size:15px; margin-left:6px;">Set point: ${setting} (${unit})</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            ${rowActionButtons('Thêm điểm đặt', 'data-chamber-action="add-point"',
+              'Xóa điểm đặt', `data-chamber-action="remove-point" data-group="${groupIndex}"`)}
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="oven-raw-table">
+            <thead>
+              <tr>
+                <th style="width:25%; text-align:left; padding-left:14px;">
+                  <div>Vị trí đo / Sensor Pos.</div>
+                  <div style="color:#16a34a; font-weight:800; font-size:13.5px; margin-top:2px;">Set point: ${setting} (${unit})</div>
+                </th>
+                ${headCells}
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td style="text-align:left; padding-left:14px; font-weight:700; color:#dc2626;">
+                  <div>Giá trị chuẩn <span style="font-size:11px;font-weight:400;color:#ef4444;">(nhập số)</span></div>
+                  <div style="font-size:11px; font-style:italic; color:#ef4444;">Reference Value (${unit})</div>
+                </td>
+                ${refCells}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="chamber-summary-grid">${summary}</div>
+      </div>`;
+}
+
+function chamberSectionHtml(section) {
+  const unit = chamberUnitOf(section.kind);
+  const part = chamberPartOf(section.kind);
+  const tables = section.groups.map((group, groupIndex) =>
+    chamberGroupCard(section, group, groupIndex)).join('') ||
+    '<div style="font-size:12.5px;color:#64748b;padding:8px 0;">Chưa có bảng số liệu. Hãy thêm điểm đặt ở Bước 2.</div>';
+  return `<div class="chamber-section" data-chamber-section data-kind="${escHtml(section.kind)}"
+        data-id="${escHtml(section.id)}" data-vi="${escHtml(section.vi)}" data-en="${escHtml(section.en)}">
+        <div class="oven-step-box">
+          <div class="oven-step-title" style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
+            <span class="oven-step-badge">Bước 2</span>
+            <span>Nhập các điểm đặt ${part} cần đo (${unit})</span>
+            <button type="button" class="btn btn-secondary btn-sm" style="margin-left:auto;"
+              data-chamber-action="remove">Xóa bảng</button>
+          </div>
+          <div style="font-size:12.5px; color:var(--text-muted); margin:8px 0;">Các điểm đặt ${part} hiện hành:</div>
+          ${chamberChips(section)}
+          <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#ffffff; padding:12px; border-radius:8px; border:1px solid #e2e8f0;">
+            <div style="display:flex; align-items:center; gap:6px;">
+              <label style="margin:0; font-weight:600; font-size:12.5px; color:#334155;">Thêm điểm đặt:</label>
+              <input type="number" step="0.1" data-chamber-new-point="${escHtml(section.kind)}" placeholder="VD: 30"
+                style="width:100px; padding:6px 10px; border:1.5px solid #cbd5e1; border-radius:6px; font-weight:700; font-size:13px; text-align:center;">
+              <span style="font-size:12px; color:#64748b;">${unit}</span>
+              <button type="button" class="btn btn-primary btn-sm" data-chamber-action="add-point"><i class="fa-solid fa-plus"></i> Thêm</button>
+            </div>
+            <div style="height:24px; width:1px; background:#cbd5e1; margin:0 4px;"></div>
+            <div style="display:flex; align-items:center; gap:6px; flex:1; min-width:260px;">
+              <input type="text" data-chamber-bulk="${escHtml(section.kind)}"
+                placeholder="Nhập nhanh cách nhau bởi dấu phẩy (VD: 30, 50, 70)..." style="flex:1; padding:6px 10px; border:1.5px solid #cbd5e1; border-radius:6px; font-size:12.5px;">
+              <button type="button" class="btn btn-secondary btn-sm" data-chamber-action="add-points"><i class="fa-solid fa-bolt"></i> Áp dụng</button>
+            </div>
+          </div>
+        </div>
+        <div class="oven-step-box" style="background:#ffffff; border:1.5px solid #0d9488; box-shadow:0 4px 16px rgba(13,148,136,0.08);">
+          <div class="oven-step-title" style="color:#0f766e;">
+            <span class="oven-step-badge">Bước 3</span>
+            <span>Các bảng số liệu ${part} (vị trí cảm biến 1 &rarr; 9)</span>
+          </div>
+          ${tables}
+        </div>
+      </div>`;
+}
+
+function addChamberSetPoints(sections, sectionIndex, mode) {
+  const editor = document.getElementById('measurement-results-editor');
+  const sectionElement = editor.querySelectorAll('[data-chamber-section]')[sectionIndex];
+  const section = sections[sectionIndex];
+  if (!sectionElement || !section) return;
+  const input = sectionElement.querySelector(mode === 'bulk' ? '[data-chamber-bulk]' : '[data-chamber-new-point]');
+  const points = parseChamberSetPoints(input ? input.value : '');
+  if (!points.length) {
+    showToast('Vui lòng nhập giá trị điểm đặt hợp lệ (số)!', 'warning');
+    input?.focus();
+    return;
+  }
+  const unit = chamberUnitOf(section.kind);
+  let added = 0;
+  points.forEach(point => {
+    const exists = section.groups.some(group => String(group.setting ?? '').trim() !== ''
+      && Number(String(group.setting).replace(',', '.')) === Number(point));
+    if (exists) return;
+    section.groups.push(chamberReport.newTable(section.kind, point));
+    added++;
+  });
+  if (!added) {
+    showToast(`Các điểm đặt ${points.join(', ')} ${unit} đã có trong danh sách!`, 'info');
+    return;
+  }
+  section.groups.sort((a, b) => {
+    const left = parseFloat(String(a.setting).replace(',', '.'));
+    const right = parseFloat(String(b.setting).replace(',', '.'));
+    if (!Number.isFinite(left)) return 1;
+    if (!Number.isFinite(right)) return -1;
+    return left - right;
+  });
+  if (input) input.value = '';
+  renderChamberEditor(sections, sectionIndex);
+  editor.querySelectorAll('[data-chamber-section]')[sectionIndex]
+    ?.querySelector('[data-chamber-new-point]')?.focus();
+  showToast(`Đã thêm điểm đặt ${points.join(', ')} ${unit} và phát sinh bảng số liệu!`);
+}
+
 function renderChamberEditor(sections, openIndex = sections.length - 1) {
   const editor = document.getElementById('measurement-results-editor');
   activeMeasurementProfile = { chamber: true };
@@ -6129,10 +6334,6 @@ function renderChamberEditor(sections, openIndex = sections.length - 1) {
   document.getElementById('generic-results-editor').hidden = true;
   editor.oninput = null;
   editor.onchange = null;
-  const input = (field, label, value, summary) =>
-    `<input class="lab-input-cell" aria-label="${escHtml(label)}" data-chamber-field="${field}"
-      ${summary ? 'data-chamber-summary' : ''} value="${escHtml(value ?? '')}"
-      ${field === 'conclusion' ? '' : 'inputmode="decimal"'}>`;
 
   editor.innerHTML = `<div class="mullen-editor-toolbar">
     <details data-chamber-add>
@@ -6147,41 +6348,25 @@ function renderChamberEditor(sections, openIndex = sections.length - 1) {
         <button type="button" class="btn-add-row" data-chamber-action="add">Thêm bảng ${chamberReport.tableNumber(sections.length)}</button>
       </div>
     </details>
-  </div>` + sections.map((section, index) => {
-    const headers = chamberReport.headers(section.kind);
-    return `<details class="mullen-editor-group" data-chamber-section data-kind="${section.kind}"
-      data-id="${escHtml(section.id)}" data-vi="${escHtml(section.vi)}" data-en="${escHtml(section.en)}"
-      ${index <= openIndex ? 'open' : ''}>
-      <summary>${chamberReport.tableNumber(index)} ${escHtml(section.vi)} <i>${escHtml(section.en)}</i></summary>
-      <div class="mullen-editor-content">
-        <div class="chamber-table-actions">
-          <button type="button" class="btn-add-row" data-chamber-action="add-setting">+ Thêm điểm đặt</button>
-          <button type="button" class="btn btn-secondary btn-sm mullen-delete-group" data-chamber-action="remove">Xóa bảng</button>
-        </div>
-        <div class="cal-table-wrapper"><table class="chamber-input-table">
-          <thead><tr>${headers.map(([vi, en, unit]) => `<th scope="col">${escHtml(vi)}
-            <br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
-          ${section.groups.map(group => `<tbody data-chamber-group>${group.rows.map((row, rowIndex) =>
-            `<tr data-chamber-row data-ref-eq="${escHtml(row.refEq || '')}">
-              ${chamberReport.fields.map((field, column) => {
-                const shared = field !== 'position' && field !== 'reference';
-                if (shared && rowIndex) return '';
-                return `<td${shared ? ` rowspan="${group.rows.length}"` : ''}>${input(
-                  field, headers[column][0], shared ? group[field] : row[field], shared
-                )}</td>`;
-              }).join('')}
-            </tr>`).join('')}</tbody>`).join('')}
-        </table></div>
-      </div></details>`;
-  }).join('');
+  </div>` + sections.map(section => chamberSectionHtml(section)).join('');
+
+  editor.onkeydown = event => {
+    if (event.key !== 'Enter') return;
+    const input = event.target.closest('[data-chamber-new-point], [data-chamber-bulk]');
+    if (!input) return;
+    event.preventDefault();
+    input.closest('.oven-step-box')
+      ?.querySelector(`[data-chamber-action="${input.dataset.chamberBulk ? 'add-points' : 'add-point'}"]`)?.click();
+  };
 
   editor.onclick = event => {
     const button = event.target.closest('[data-chamber-action]');
     if (!button) return;
-    const tables = collectChamberSections();
     const action = button.dataset.chamberAction;
-    const sectionElements = [...editor.querySelectorAll('[data-chamber-section]')];
-    const index = sectionElements.indexOf(button.closest('[data-chamber-section]'));
+    const sectionElement = button.closest('[data-chamber-section]');
+    const tables = collectChamberSections();
+    const index = [...editor.querySelectorAll('[data-chamber-section]')].indexOf(sectionElement);
+
     if (action === 'add') {
       const panel = button.closest('[data-chamber-add]');
       const names = [panel.querySelector('[data-chamber-name-vi]'), panel.querySelector('[data-chamber-name-en]')];
@@ -6196,31 +6381,46 @@ function renderChamberEditor(sections, openIndex = sections.length - 1) {
       const id = String(Math.max(0, ...tables.map(table => Number(table.id) || 0)) + 1);
       tables.push({ id, kind, vi, en, groups: [chamberReport.newTable(kind)] });
       renderChamberEditor(tables, tables.length - 1);
-      const added = editor.querySelector('[data-chamber-section]:last-child');
-      added?.querySelector('[data-chamber-field="setting"]')?.focus();
-    } else if (index >= 0 && action === 'remove') {
+      const added = [...editor.querySelectorAll('[data-chamber-section]')].at(-1);
+      added?.querySelector('[data-chamber-new-point]')?.focus();
+      updateRowCount();
+      return;
+    }
+    if (index < 0) return;
+    if (action === 'remove') {
       tables.splice(index, 1);
       renderChamberEditor(tables, Math.min(index, tables.length - 1));
-    } else if (index >= 0 && action === 'add-setting') {
-      tables[index].groups.push(chamberReport.newTable(tables[index].kind));
+    } else if (action === 'remove-point') {
+      tables[index].groups.splice(Number(button.dataset.group), 1);
       renderChamberEditor(tables, index);
-      editor.querySelectorAll('[data-chamber-section]')[index]
-        ?.querySelector('tbody:last-child [data-chamber-field="setting"]')?.focus();
+    } else if (action === 'add-point' || action === 'add-points') {
+      addChamberSetPoints(tables, index, action === 'add-points' ? 'bulk' : 'single');
+      return;
     }
     updateRowCount();
   };
 }
 
 function collectChamberSections() {
-  const read = inputs => Object.fromEntries([...inputs].map(input => [input.dataset.chamberField, input.value.trim()]));
+  const summary = root => Object.fromEntries([...root.querySelectorAll('[data-chamber-summary]')]
+    .map(input => [input.dataset.chamberField, input.value.trim()]));
   return [...document.querySelectorAll('#measurement-results-editor [data-chamber-section]')].map(section => ({
     id: section.dataset.id, kind: section.dataset.kind, vi: section.dataset.vi, en: section.dataset.en,
-    groups: [...section.querySelectorAll('[data-chamber-group]')].map(group => ({
-      ...read(group.querySelectorAll('[data-chamber-summary]')),
-      rows: [...group.querySelectorAll('[data-chamber-row]')].map(row => ({
-        ...read(row.querySelectorAll('[data-chamber-field]:not([data-chamber-summary])')), refEq: row.dataset.refEq
-      }))
-    }))
+    groups: [...section.querySelectorAll('[data-chamber-group]')].map(group => {
+      const rows = [];
+      [...group.querySelectorAll('[data-chamber-position]')].forEach(input => {
+        const position = input.dataset.chamberPosition;
+        let row = rows.find(item => item.position === position);
+        if (!row) rows.push(row = { position, reference: '', refEq: '' });
+        row[input.dataset.chamberField || 'reference'] = input.value.trim();
+      });
+      [...group.querySelectorAll('[data-chamber-ref-eq]')].forEach(span => {
+        const row = rows.find(item => item.position === span.dataset.chamberRefEq);
+        if (row) row.refEq = span.dataset.refEq || '';
+      });
+      rows.sort((a, b) => Number(a.position) - Number(b.position));
+      return { setting: group.dataset.setting || '', ...summary(group), rows };
+    })
   }));
 }
 
