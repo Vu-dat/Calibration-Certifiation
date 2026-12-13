@@ -378,7 +378,7 @@ function specificationRows(range, resolution, procedure, reference, accreditedMe
                 fontSize: 9, alignment: AlignmentType.CENTER
             }), 3)] : []),
             cell(specPara(procedures[index] || '', { fontSize: 9 }), 4),
-            cell(specPara(/^[-–—]+$/.test(ref) ? '' : ref, { fontSize: 10 }), 5)
+            cell(specPara(!balance && /^[-–—]+$/.test(ref) ? '' : ref, { fontSize: 10 }), 5)
         ] }));
     }
     return measure ? height : rows;
@@ -1346,6 +1346,7 @@ async function main(opts) {
             tpl = await dbGet(`SELECT * FROM EQUIPMENT_TEMPLATES WHERE NAME = ? OR NAME_VI = ? OR NAME = ? OR REPLACE(NAME_VI, ' thử', '') = ? OR REPLACE(NAME, 'mater', 'meter') = ?`, [cert.INSTRUMENT_NAME, cert.INSTRUMENT_NAME, cert.INSTRUMENT_NAME_EN, cleanName, cleanName]);
         }
         if (tpl) tpl = toUpperKeys(tpl);
+        cert = measurementReport.applyBalanceCertificateDefaults(cert, eqName, tpl?.NAME);
 
         const jis = measurementReport.jis;
         if ([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].includes(jis.name) || cert.EQUIPMENT_ID === 'EQ-000005') {

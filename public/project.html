@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=38"></script>
+    <script src="./measurement_report.js?v=39"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -2186,7 +2186,7 @@ async function syncEquipmentDBFromAPI(force) {
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
       if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
-      cacheSet('lm_equipment_templates_v7', templates, 30000);
+      cacheSet('lm_equipment_templates_v8', templates, 30000);
       applyEquipmentCache(templates);
       return true;
     })().catch(error => {
@@ -2196,7 +2196,7 @@ async function syncEquipmentDBFromAPI(force) {
     return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
-  const data = await swrFetch('lm_equipment_templates_v7', async () => {
+  const data = await swrFetch('lm_equipment_templates_v8', async () => {
     const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
     if (!response.ok) throw new Error('API equipment-templates failed');
     const templates = await response.json();
@@ -2293,7 +2293,7 @@ function applyEquipmentCache(templates) {
 
 // Khởi tạo tức thì (0ms) từ bộ nhớ LocalStorage nếu có sẵn
 try {
-  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v7') : null;
+  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v8') : null;
   if (cachedTpl && Array.isArray(cachedTpl) && cachedTpl.length > 0) {
     applyEquipmentCache(cachedTpl);
   }
@@ -2302,7 +2302,7 @@ try {
 // Re-sync từ SQL khi tab được focus lại (SWR: chỉ background refresh nếu stale)
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
-    if (cacheIsStale('lm_equipment_templates_v7')) {
+    if (cacheIsStale('lm_equipment_templates_v8')) {
       // Background refresh - không await, không block UI
       syncEquipmentDBFromAPI().then(() => showDbSyncBadge());
     }
@@ -2488,8 +2488,8 @@ async function initPageData() {
     }, 30000);
     if (initData && Array.isArray(initData.templates)) {
       initProvidedTemplates = true;
-      const oldTtl = cacheIsStale('lm_equipment_templates_v7') ? 0 : 30000;
-      cacheSet('lm_equipment_templates_v7', initData.templates, oldTtl);
+      const oldTtl = cacheIsStale('lm_equipment_templates_v8') ? 0 : 30000;
+      cacheSet('lm_equipment_templates_v8', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
 
@@ -2501,7 +2501,7 @@ async function initPageData() {
   
   // B??c 2: ??m b?o equipment ?ã s?n s?ng (t? cache ho?c fetch)
   if (!initProvidedTemplates && Object.keys(MockDatabaseEquipment).length === 0) {
-    await swrFetch('lm_equipment_templates_v7', async () => {
+    await swrFetch('lm_equipment_templates_v8', async () => {
       const res = await fetch(`${API_BASE_URL}/api/equipment-templates`);
       if (!res.ok) throw new Error('API failed');
       const t = await res.json();
@@ -3781,7 +3781,7 @@ async function openCalibrationWorkspace(equipmentNameFromRow) {
           enInput.value = eq.instEn || resolvedName;
           document.getElementById('f-mfr').value = eq.manufacturer || '';
           document.getElementById('f-model').value = eq.model || '';
-          document.getElementById('f-id').value = eq.equipmentId || '';
+          document.getElementById('f-id').value = measurementReport.isBalanceInstrument(resolvedName) ? eq.manufacturerId || 'QV0388113' : eq.equipmentId || '';
           document.getElementById('f-sn').value = eq.serialNumber || '';
           if (eq.manufacturerId) document.getElementById('f-mfr-id').value = eq.manufacturerId;
           if (eq.modelSerial) document.getElementById('f-model-sn').value = eq.modelSerial;
@@ -4127,6 +4127,18 @@ function selectEquipmentTemplate(key) {
   if (eq.manufacturerId) document.getElementById('f-mfr-id').value = eq.manufacturerId;
   if (eq.modelSerial) document.getElementById('f-model-sn').value = eq.modelSerial;
   if (eq.instEn) document.getElementById('f-inst-en').value = eq.instEn;
+  const balanceDefaults = measurementReport.isBalanceInstrument(key) ? measurementReport.applyBalanceCertificateDefaults({
+    INSTRUMENT_NAME: eq.nameVi, INSTRUMENT_NAME_EN: eq.instEn, MANUFACTURER: eq.manufacturer,
+    MODEL: eq.model, SERIAL_NUMBER: eq.serialNumber, EQUIPMENT_ID: eq.manufacturerId,
+    REF_STANDARD: eq.refStandard, PROCEDURE: eq.procedure
+  }, key) : null;
+  if (balanceDefaults) {
+    for (const [id, value] of Object.entries({
+      'f-inst-vi': balanceDefaults.INSTRUMENT_NAME, 'f-inst-en': balanceDefaults.INSTRUMENT_NAME_EN,
+      'f-mfr': balanceDefaults.MANUFACTURER, 'f-model': balanceDefaults.MODEL, 'f-sn': balanceDefaults.SERIAL_NUMBER,
+      'f-id': balanceDefaults.EQUIPMENT_ID, 'f-temp': balanceDefaults.TEMP_ENV, 'f-humi': balanceDefaults.HUMI_ENV
+    })) document.getElementById(id).value = value;
+  }
 
   const isCaliper = isCaliperEquipment(key, eq);
   window._caliperHiddenPoints = [];
@@ -4138,7 +4150,7 @@ function selectEquipmentTemplate(key) {
     if (rangeSelect) rangeSelect.value = String(window._caliperMaxRange);
     setSpecTableFromData(`Phạm vi đo/Measurement range: 0–${window._caliperMaxRange} mm`, eq.specResolution || '', eq.procedure || '', eq.refStandard || '');
   } else {
-    setSpecTableFromData(eq.specRange || '', eq.specResolution || '', eq.procedure || '', eq.refStandard || '');
+    setSpecTableFromData(eq.specRange || '', eq.specResolution || '', balanceDefaults?.PROCEDURE || eq.procedure || '', balanceDefaults?.REF_STANDARD || eq.refStandard || '');
   }
 
   standards = templateStandards(eq, key);
@@ -8642,13 +8654,14 @@ function deleteProject(id) {
 
 function populateCalibrationForm(result) {
     if (!result || !result.cert) return false;
-    const c = result.cert;
+    const sourceCert = result.cert;
     const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
 
     // Tìm cấu hình mẫu từ Database Equipment
     const currentEq = window._currentWorkingEquipment || '';
-    const resolvedName = resolveEquipmentName(c.EQUIPMENT_ID) || resolveEquipmentName(currentEq) || resolveEquipmentName(c.INSTRUMENT_NAME_EN) || resolveEquipmentName(c.INSTRUMENT_NAME) || currentEq;
+    const resolvedName = resolveEquipmentName(sourceCert.EQUIPMENT_ID) || resolveEquipmentName(currentEq) || resolveEquipmentName(sourceCert.INSTRUMENT_NAME_EN) || resolveEquipmentName(sourceCert.INSTRUMENT_NAME) || currentEq;
     const eq = resolvedName ? MockDatabaseEquipment[resolvedName] : null;
+    const c = measurementReport.applyBalanceCertificateDefaults(sourceCert, resolvedName);
 
     const isJis = resolvedName === 'JIS Rubbing Tester' || c.EQUIPMENT_ID === 'EQ-000005';
     const martindaleName = /^Martindale - [369]$/i.test(resolvedName) ? resolvedName : '';

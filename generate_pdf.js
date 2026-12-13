@@ -488,6 +488,7 @@ function specificationColumns(cert, tpl) {
 }
 
 function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place) {
+  const balance = measurementReport.isBalanceInstrument(cert?.EQUIPMENT_ID, tpl?.NAME, cert?.INSTRUMENT_NAME, cert?.INSTRUMENT_NAME_EN);
   const randomTumble = measurementReport.randomTumbleName(cert?.EQUIPMENT_ID, tpl?.NAME, cert?.INSTRUMENT_NAME, cert?.INSTRUMENT_NAME_EN);
   const { positions: SPEC_X, is5Col, isLightbox } = specificationColumns(cert, tpl);
   var H1, H2, sizes;
@@ -547,7 +548,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
   var splitRef = function(str) {
     if (!str) return [];
     var lines = str.indexOf('\n') >= 0 ? str.split(/\r?\n/).map(function(s) { return s.trim(); }) : str.split(/[;]+/).map(function(s){return s.trim();});
-    return trimTrailingEmptyLines(lines.map(s => /^[-–—]+$/.test(s) ? '' : s));
+    return trimTrailingEmptyLines(lines.map(s => !balance && /^[-–—]+$/.test(s) ? '' : s));
   };
 
   // Data rows: range column = 'VN/EN: value' mixed style; proc/ref lines
@@ -597,7 +598,6 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
   const refX = SPEC_X[is5Col ? 4 : 3];
   const procWidth = refX - procX - 5;
   var refLines = splitRef(measurementReport.normalizeReferenceStandard(refStd || tpl?.REF_STANDARD, tpl?.NAME, cert?.INSTRUMENT_NAME_EN, cert?.EQUIPMENT_ID));
-  const balance = measurementReport.isBalanceInstrument(cert?.EQUIPMENT_ID, tpl?.NAME, cert?.INSTRUMENT_NAME, cert?.INSTRUMENT_NAME_EN);
   if (balance) {
     procLines = measurementReport.uniqueBalanceSpecLines(procLines);
     refLines = measurementReport.uniqueBalanceSpecLines(refLines);
@@ -2197,6 +2197,7 @@ async function main(opts) {
 
     var qr = dUrl ? await getCachedQR(dUrl) : null;
     var tpl = await getCachedTemplate(eqName, cert);
+    cert = measurementReport.applyBalanceCertificateDefaults(cert, eqName, tpl?.NAME);
     var balanceData = parseBalanceRaw(cert, opts && opts.data);
     var ovenData = parseOvenRaw(cert, opts && opts.data);
 

@@ -1173,6 +1173,37 @@ const measurementReport = (() => {
       .test(String(name || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')));
   }
 
+  const balanceCertificateDefaults = {
+    INSTRUMENT_NAME: 'Cân phân tích',
+    INSTRUMENT_NAME_EN: 'Analytical Balance',
+    MANUFACTURER: 'Labtex',
+    MODEL: 'LBT M6',
+    SERIAL_NUMBER: 'TM092026',
+    EQUIPMENT_ID: 'QV0388113',
+    PROCEDURE: 'LAB-M-02:2023',
+    REF_STANDARD: '--',
+    TEMP_ENV: '[22 ± 1] °C',
+    HUMI_ENV: '[65 ± 1] %RH'
+  };
+
+  function applyBalanceCertificateDefaults(cert, ...names) {
+    if (!isBalanceInstrument(...names, cert.EQUIPMENT_ID, cert.INSTRUMENT_NAME, cert.INSTRUMENT_NAME_EN)) return cert;
+    const result = { ...cert };
+    const legacy = {
+      INSTRUMENT_NAME: 'Cân điện tử', INSTRUMENT_NAME_EN: 'Electronic Balance',
+      EQUIPMENT_ID: 'EQ-000037', REF_STANDARD: 'OIML R76'
+    };
+    for (const [field, fallback] of Object.entries(balanceCertificateDefaults)) {
+      const value = String(result[field] ?? '').trim();
+      const values = value.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      if (!value || /^(null|undefined|[-–—]+)$/i.test(value) ||
+          values.every(line => line.toLowerCase() === legacy[field]?.toLowerCase())) {
+        result[field] = fallback;
+      }
+    }
+    return result;
+  }
+
   function balanceRangeValue(label, value) {
     return /^phạm vi đo(?:\s*\/\s*range)?$/i.test(label.trim()) && value
       ? value.replace(/\s+/g, '\u00a0') : '';
@@ -1236,7 +1267,7 @@ const measurementReport = (() => {
     return String(value ?? '').trim().match(/^[+-]?\d+(?:[.,]\d+)?/)?.[0] ?? '';
   }
 
-  return { balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders, balanceIndicationRows, balanceReportLoad, isBalanceInstrument, balanceRangeValue, uniqueBalanceSpecLines, isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
+  return { applyBalanceCertificateDefaults, balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders, balanceIndicationRows, balanceReportLoad, isBalanceInstrument, balanceRangeValue, uniqueBalanceSpecLines, isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;
