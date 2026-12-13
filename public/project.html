@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=35"></script>
+    <script src="./measurement_report.js?v=36"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -2186,7 +2186,7 @@ async function syncEquipmentDBFromAPI(force) {
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
       if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
-      cacheSet('lm_equipment_templates_v5', templates, 30000);
+      cacheSet('lm_equipment_templates_v6', templates, 30000);
       applyEquipmentCache(templates);
       return true;
     })().catch(error => {
@@ -2196,7 +2196,7 @@ async function syncEquipmentDBFromAPI(force) {
     return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
-  const data = await swrFetch('lm_equipment_templates_v5', async () => {
+  const data = await swrFetch('lm_equipment_templates_v6', async () => {
     const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
     if (!response.ok) throw new Error('API equipment-templates failed');
     const templates = await response.json();
@@ -2293,7 +2293,7 @@ function applyEquipmentCache(templates) {
 
 // Khởi tạo tức thì (0ms) từ bộ nhớ LocalStorage nếu có sẵn
 try {
-  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v5') : null;
+  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v6') : null;
   if (cachedTpl && Array.isArray(cachedTpl) && cachedTpl.length > 0) {
     applyEquipmentCache(cachedTpl);
   }
@@ -2302,7 +2302,7 @@ try {
 // Re-sync từ SQL khi tab được focus lại (SWR: chỉ background refresh nếu stale)
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
-    if (cacheIsStale('lm_equipment_templates_v5')) {
+    if (cacheIsStale('lm_equipment_templates_v6')) {
       // Background refresh - không await, không block UI
       syncEquipmentDBFromAPI().then(() => showDbSyncBadge());
     }
@@ -2488,8 +2488,8 @@ async function initPageData() {
     }, 30000);
     if (initData && Array.isArray(initData.templates)) {
       initProvidedTemplates = true;
-      const oldTtl = cacheIsStale('lm_equipment_templates_v5') ? 0 : 30000;
-      cacheSet('lm_equipment_templates_v5', initData.templates, oldTtl);
+      const oldTtl = cacheIsStale('lm_equipment_templates_v6') ? 0 : 30000;
+      cacheSet('lm_equipment_templates_v6', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
 
@@ -2501,7 +2501,7 @@ async function initPageData() {
   
   // B??c 2: ??m b?o equipment ?ã s?n s?ng (t? cache ho?c fetch)
   if (!initProvidedTemplates && Object.keys(MockDatabaseEquipment).length === 0) {
-    await swrFetch('lm_equipment_templates_v5', async () => {
+    await swrFetch('lm_equipment_templates_v6', async () => {
       const res = await fetch(`${API_BASE_URL}/api/equipment-templates`);
       if (!res.ok) throw new Error('API failed');
       const t = await res.json();
@@ -7580,7 +7580,8 @@ function renderMeasurementPrintTable(table) {
     `<img src="img/${file}" alt="Hình Lissajous" style="width:${width / 20}pt;height:${height / 20}pt">`).join('')}</div>`).join('');
   if (!table.headers) return figures;
   const width = table.widths ? table.widths.reduce((sum, value) => sum + value, 0) / 20 + 'pt' : '100%';
-  const cellStyle = (table.heights ? 'padding:0 3pt;font-size:9pt;line-height:1.15;' : '') +
+  const padding = table.cellPadding ? `${table.cellPadding.vertical}pt ${table.cellPadding.horizontal}pt` : '0 3pt';
+  const cellStyle = (table.heights ? `padding:${padding};font-size:9pt;line-height:1.15;` : '') +
     (table.topLeft ? 'text-align:left;vertical-align:top;' : '');
   const headingStyle = table.heights ? `display:block;min-height:${table.headingHeight}pt;font-size:9pt;`
     : `display:block;margin-bottom:${measurementReport.tableHeadingGap}pt;`;

@@ -1144,7 +1144,8 @@ function drawConfiguredResultsPage(doc, page) {
         if (table.headerFill) {
           doc.rect(x, y, headerWidth, headerHeight).fillAndStroke('#' + table.headerFill, '#000000');
           doc.fillColor('#000000');
-          const padding = 3;
+          const horizontalPadding = table.cellPadding?.horizontal ?? 3;
+          const verticalPadding = table.cellPadding?.vertical ?? 3;
           let headerFontSize = fontSize;
           let wrapped;
           let lineHeight;
@@ -1152,20 +1153,20 @@ function drawConfiguredResultsPage(doc, page) {
             doc.fontSize(headerFontSize);
             wrapped = lines.flatMap((label, index) => {
               sf(doc, true, index === 1);
-              return wrapLines(doc, label, headerWidth - 2 * padding)
+              return wrapLines(doc, label, headerWidth - 2 * horizontalPadding)
                 .map(text => ({ text, italic: index === 1, height: doc.currentLineHeight(true), width: doc.widthOfString(text) }));
             });
             lineHeight = Math.max(0, ...wrapped.map(line => line.height));
-            if (lineHeight * wrapped.length <= headerHeight - 2 * padding &&
-                wrapped.every(line => line.width <= headerWidth - 2 * padding)) break;
+            if (lineHeight * wrapped.length <= headerHeight - 2 * verticalPadding &&
+                wrapped.every(line => line.width <= headerWidth - 2 * horizontalPadding)) break;
             headerFontSize -= 0.5;
           } while (headerFontSize >= 6);
 
           const textTop = y + (headerHeight - lineHeight * wrapped.length) / 2;
           wrapped.forEach(({ text, italic }, index) => {
             sf(doc, true, italic);
-            doc.text(text, x + padding, textTop + lineHeight * index, {
-              width: headerWidth - 2 * padding, align: 'center', lineBreak: false
+            doc.text(text, x + horizontalPadding, textTop + lineHeight * index, {
+              width: headerWidth - 2 * horizontalPadding, align: 'center', lineBreak: false
             });
           });
         } else {
@@ -1225,7 +1226,8 @@ function drawConfiguredResultsPage(doc, page) {
             } else {
               sf(doc, (table.pressureTesterGrid || table.boldLastColumn) && col === table.headers.length - 1, isLabel && measurementReport.isEnglishLabel(line));
             }
-            drawCell(doc, line, x + 3, lineY, width - 6, lineHeight);
+            const padding = table.cellPadding?.horizontal ?? 3;
+            drawCell(doc, line, x + padding, lineY, width - 2 * padding, lineHeight);
           });
         }
         top += currentHeight;

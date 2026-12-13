@@ -582,7 +582,10 @@ function createResultTables(tables, fixedLayout = false) {
         const alignment = table.topLeft ? AlignmentType.LEFT : AlignmentType.CENTER;
         const vAlign = table.topLeft ? 'top' : 'center';
         const cellSpacing = fixedLayout ? { before: 0, after: 0, line: 240, lineRule: 'auto' } : undefined;
-        const cellMargins = fixedLayout ? { top: 0, bottom: 0, left: 65, right: 65 } : undefined;
+        const cellMargins = table.cellPadding ? {
+            top: table.cellPadding.vertical * 20, bottom: table.cellPadding.vertical * 20,
+            left: table.cellPadding.horizontal * 20, right: table.cellPadding.horizontal * 20
+        } : fixedLayout ? { top: 0, bottom: 0, left: 65, right: 65 } : undefined;
         const rows = [
             new TableRow({
                 height: height(table.heights?.[0]),
@@ -596,7 +599,7 @@ function createResultTables(tables, fixedLayout = false) {
             }),
             ...(table.rows.length ? table.rows : [Array(table.headers.length).fill('')]).map((row, index) => new TableRow({
                 cantSplit: fixedLayout,
-                height: table.headerFill ? { value: 288, rule: HeightRule.EXACT }
+                height: table.headerFill && !table.cellPadding ? { value: 288, rule: HeightRule.EXACT }
                     : height(table.heights?.[index + 1] || table.heights?.[1]),
                 children: row.map((value, col) => {
                     const span = measurementReport.cellSpan(table, index, col);

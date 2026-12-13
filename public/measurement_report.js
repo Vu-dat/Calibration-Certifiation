@@ -917,6 +917,7 @@ const measurementReport = (() => {
       const width = widths.reduce((sum, columnWidth) => sum + columnWidth, 0);
       const result = {
         heading: table.heading,
+        ...(table.cellPadding ? { cellPadding: table.cellPadding, headerFill: table.headerFill, heights: table.heights } : {}),
         ...(table.aatccTime ? { mergedProgramHeader: true } : {}),
         headers: headers(table),
         ...((table.hydraulicGrid || table.resultGrid) ? { widths: table.widths, heights: table.heights, fontSize: 10, pressureTesterGrid: true } : {}),

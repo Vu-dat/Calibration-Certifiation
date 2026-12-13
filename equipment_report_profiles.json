@@ -382,6 +382,9 @@
           "Khối lượng danh nghĩa / Conventional mass (g)"
         ],
         "standard": "LAB-BALANCE.01",
+        "headerFill": "F2F2F2",
+        "heights": [1010, 836],
+        "cellPadding": { "vertical": 6, "horizontal": 6 },
         "columns": [
           {
             "field": "refValue",
@@ -389,7 +392,7 @@
               "Khối lượng danh nghĩa",
               "Nominal mass"
             ],
-            "width": 24,
+            "width": 2552,
             "unit": "(g)",
             "format": "decimal-input"
           },
@@ -399,7 +402,7 @@
               "Khối lượng quy ước",
               "Conventional mass"
             ],
-            "width": 26,
+            "width": 2410,
             "unit": "(g)",
             "format": "decimal-input"
           },
@@ -409,7 +412,7 @@
               "Độ KĐBĐ",
               "Uncertainty"
             ],
-            "width": 20,
+            "width": 1317,
             "unit": "(g)",
             "format": "decimal-input"
           },
@@ -419,7 +422,7 @@
               "Dung sai",
               "Tolerance"
             ],
-            "width": 16,
+            "width": 1269,
             "unit": "(g)"
           },
           {
@@ -428,7 +431,7 @@
               "Kết luận",
               "Conclusion"
             ],
-            "width": 14
+            "width": 1377
           }
         ],
         "averageLegacyReadings": true,
