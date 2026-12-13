@@ -475,44 +475,34 @@ function parseOvenRaw(cert, optsData) {
     return null;
 }
 
-async function createOvenDocx(pdfOptions, title) {
-    const { generatePDF } = require('./generate_pdf');
-    const { PDFParse } = require('pdf-parse');
-    const pdf = await generatePDF({ ...pdfOptions, saveToFile: false });
-    const parser = new PDFParse({ data: pdf });
-    try {
-        const { pages } = await parser.getScreenshot({ scale: 3, imageDataUrl: false });
-        if (!pages.length) throw new Error('Không có trang PDF để xuất Word.');
-        const children = pages.map((page, index) => new Paragraph({
-            pageBreakBefore: index > 0,
-            spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' },
-            children: [new ImageRun({
-                type: 'png',
-                data: page.data,
-                transformation: { width: 595.28 * 4 / 3, height: 841.89 * 4 / 3 },
-                floating: {
-                    horizontalPosition: { relative: 'page', offset: 0 },
-                    verticalPosition: { relative: 'page', offset: 0 },
-                    wrap: { type: 'none' },
-                    margins: { top: 0, bottom: 0, left: 0, right: 0 }
-                }
-            })]
-        }));
-        return await Packer.toBuffer(new Document({
-            title,
-            sections: [{
-                properties: {
-                    page: {
-                        size: { width: 11906, height: 16838 },
-                        margin: { top: 0, bottom: 0, left: 0, right: 0 }
-                    }
-                },
-                children
-            }]
-        }));
-    } finally {
-        await parser.destroy();
-    }
+function createOvenRawTables(oven) {
+    const sensorCount = 9;
+    const format = value => measurementReport.ovenNumber(value);
+    const diagram = path.join(BASE_DIR, 'public', 'img', 'oven_sensor_position.png');
+    const tables = oven.tables.map(table => ({
+        headers: [
+            ['Sensor Pos. / Set point', format(table.setPoint) + ' °C'],
+            ...Array.from({ length: sensorCount }, (_, index) => [String(index + 1), ''])
+        ],
+        weights: [25, ...Array(sensorCount).fill(75 / sensorCount)],
+        heights: [560, 320],
+        keepRowsTogether: true,
+        fontSize: 8,
+        rows: [
+            ['Average value (°C)', table.avg],
+            ['Maximum value (°C)', table.max],
+            ['Minimum value (°C)', table.min],
+            ['Temperature gradient (°C)', [table.gradient]],
+            ['Temperature fluctuation (°C)', [table.fluctuation]]
+        ].map(([label, values]) => [
+            label, ...Array.from({ length: sensorCount }, (_, index) => format(values?.[index]))
+        ])
+    }));
+    return [
+        para('Oven Raw Measurement Data', { bold: true, italics: true, keepNext: true }),
+        ...(fs.existsSync(diagram) ? [createImageParagraph(diagram, 300, 225, 80, 120)] : []),
+        ...createResultTables(tables, true)
+    ];
 }
 
 function createResultFigures(images, fixedLayout, imageGap = 0) {
@@ -598,9 +588,9 @@ function createResultTables(tables, fixedLayout = false) {
                 height: height(table.heights?.[0]),
                 tableHeader: true,
                 children: table.headers.flatMap(([vi, en, unit], col) => table.mergedProgramHeader && col === 1 ? [] : [t2Cell([
-                    para(vi, { fontSize, bold: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
-                    para(en, { fontSize, bold: !!table.widths, italics: !table.pressureTesterGrid || col < table.headers.length - 1, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
-                    ...(unit ? [para(unit, { fontSize, bold: !!table.widths, italics: !!table.widths && !table.pressureTesterGrid, alignment, keepNext: !!table.widths, spacing: cellSpacing })] : [])
+                    para(vi, { fontSize: table.headerFontSizes?.[col] ?? fontSize, bold: true, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
+                    para(en, { fontSize: table.headerFontSizes?.[col] ?? fontSize, bold: !!table.widths, italics: !table.pressureTesterGrid || col < table.headers.length - 1, alignment, keepNext: !!table.widths, spacing: cellSpacing }),
+                    ...(unit ? [para(unit, { fontSize: table.headerFontSizes?.[col] ?? fontSize, bold: !!table.widths, italics: !!table.widths && !table.pressureTesterGrid, alignment, keepNext: !!table.widths, spacing: cellSpacing })] : [])
                 ], widths[col] + (table.mergedProgramHeader && col === 0 ? widths[1] : 0), table.mergedProgramHeader && col === 0 ? 2 : 1, { keepNext: true, margins: cellMargins, vAlign,
                     shading: table.headerFill || table.pressureTesterGrid ? { fill: table.headerFill || 'F2F2F2' } : undefined })])
             }),
@@ -619,7 +609,7 @@ function createResultTables(tables, fixedLayout = false) {
                     const paragraphs = lines.map(line => para(line, {
                         fontSize: size, alignment, spacing: cellSpacing,
                         bold: (table.pressureTesterGrid || table.boldLastColumn) && col === row.length - 1,
-                        keepNext: Boolean(table.widths) && !table.headerFill && index < table.rows.length - 1
+                        keepNext: (table.keepRowsTogether || Boolean(table.widths) && !table.headerFill) && index < table.rows.length - 1
                     }));
                     if (row.section) {
                         return t2Cell([para(measurementReport.labelRuns(value), {
@@ -1404,18 +1394,6 @@ async function main(opts) {
         const reportProfile = mullenProfile
             || resolveEquipmentReportProfile(tpl?.REPORT_PROFILE, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
         const ovenData = parseOvenRaw(cert, opts && opts.data);
-        if (ovenData && !reportProfile && !balanceData) {
-            const buffer = await createOvenDocx({
-                ...opts,
-                certNo: compositeCNo,
-                equipmentName: eqName,
-                downloadUrl: finalDUrl,
-                accreditedMethods: accMethods
-            }, `GCN_${cNo}`);
-            if (!opts?.bufferOnly) fs.writeFileSync(OUTPUT_FILE, buffer);
-            return buffer;
-        }
-
         let specRange = '';
         let specResolution = '';
         if (cert && cert.SPEC_RANGE) {
@@ -1953,6 +1931,14 @@ async function main(opts) {
             const tables = measurementReport.tables(reportProfile, measurementReport.filterBySpecRange(reportProfile, points, specs.range));
             if (reportProfile.hydraulic) tables.find(table => table.diameterTable).startOnNewPage = true;
             children.push(...createResultTables(tables, true));
+        } else if (ovenData && !balanceData) {
+            const ovenResults = measurementReport.ovenTable(ovenData, points);
+            children.push(...createResultTables([{
+                ...ovenResults,
+                weights: [9, 10, 8.5, 10, 11, 10, 10, 11, 10.5, 10],
+                headerFontSizes: [9, 9, 7.5]
+            }], true));
+            children.push(...createOvenRawTables(ovenData));
         } else if (balanceData) {
             // Cân điện tử: 3 bảng Sai lệch chỉ thị / Độ lặp lại / Độ lệch góc
             children.push(...createBalanceResultTables(balanceData));
