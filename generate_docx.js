@@ -1395,6 +1395,7 @@ async function main(opts) {
         const balanceData = parseBalanceRaw(cert, opts && opts.data);
         const mullenProfile = measurementReport.mullenResultsProfile([...names, tpl?.NAME], points);
         const reportProfile = mullenProfile
+            || measurementReport.phMeterResultsProfile([...names, tpl?.NAME, cert.EQUIPMENT_ID], points)
             || resolveEquipmentReportProfile(tpl?.REPORT_PROFILE, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
         const ovenData = parseOvenRaw(cert, opts && opts.data);
         let specRange = '';

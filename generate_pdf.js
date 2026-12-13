@@ -2259,6 +2259,7 @@ async function main(opts) {
     const isTearing = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN].some(measurementReport.isTearingTester);
     const mullenProfile = measurementReport.mullenResultsProfile([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN], pts);
     const reportProfile = mullenProfile
+      || measurementReport.phMeterResultsProfile([eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID], pts)
       || (isTearing ? measurementReport.tearingProfile
         : resolveEquipmentReportProfile(tpl?.REPORT_PROFILE, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID));
     const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);

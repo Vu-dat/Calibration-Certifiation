@@ -151,6 +151,26 @@ const measurementReport = (() => {
     return written ? result : [...result, ...cups];
   }
 
+  const isPhMeter = name => /^(?:pH meter|EQ-000033|Máy đo pH)$/i.test(String(name || '').trim());
+
+  function phMeterResultsProfile(names, points) {
+    if (!names.some(isPhMeter)) return null;
+    const parameters = [...new Set(points.map(point => read(point).param).filter(Boolean))];
+    if (!parameters.length) return null;
+    return { tables: [{
+      parameters, groupBy: 'param', headerFill: 'F2F2F2', heights: [950, 450],
+      cellPadding: { vertical: 3, horizontal: 4 },
+      columns: [
+        { field: 'param', label: ['Thông số', 'Parameter'], width: 17 },
+        { field: 'found', label: ['Giá trị hiển thị', 'Indication Value'], width: 19 },
+        { field: 'refValue', label: ['Giá trị chuẩn', 'Standard Value'], width: 19 },
+        { field: 'unc', label: ['Độ KĐBĐ', 'Uncertainty'], width: 16 },
+        { field: 'tol', label: ['Dung sai', 'Tolerance'], width: 15 },
+        { field: 'conf', label: ['Sự phù hợp', 'Conformity'], width: 14 }
+      ]
+    }] };
+  }
+
   const isWascator = value => /wascator|^eq-000021$/i.test(String(value ?? '').trim());
   function withWascatorPoints(points, ...names) {
     if (!names.some(isWascator)) return points;
@@ -1148,7 +1168,7 @@ const measurementReport = (() => {
     };
   }
 
-  return { washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
+  return { isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

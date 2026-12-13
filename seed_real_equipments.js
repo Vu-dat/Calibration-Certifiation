@@ -6741,13 +6741,23 @@ const templates = [
         "std": "LAB-PH.01"
       },
       {
-        "parameter": "Độ dốc điện cực / Electrode Slope (%) (*)",
-        "value": "Slope",
+        "parameter": "Slope (%) (*)",
+        "value": "",
         "asFound": "98",
         "ref": "--",
-        "unc": "0.5",
+        "unc": "",
         "tol": "≥ 95%",
         "conf": "A",
+        "std": "LAB-PH.01"
+      },
+      {
+        "parameter": "Offset (*)",
+        "value": "",
+        "asFound": "",
+        "ref": "0",
+        "unc": "",
+        "tol": "± 30",
+        "conf": "",
         "std": "LAB-PH.01"
       }
     ]
