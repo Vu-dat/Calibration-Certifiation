@@ -618,7 +618,7 @@ function createResultTables(tables, fixedLayout = false) {
                         : String(value ?? '').split('\n');
                     const paragraphs = lines.map(line => para(line, {
                         fontSize: size, alignment, spacing: cellSpacing,
-                        bold: table.pressureTesterGrid && col === row.length - 1,
+                        bold: (table.pressureTesterGrid || table.boldLastColumn) && col === row.length - 1,
                         keepNext: Boolean(table.widths) && !table.headerFill && index < table.rows.length - 1
                     }));
                     if (row.section) {

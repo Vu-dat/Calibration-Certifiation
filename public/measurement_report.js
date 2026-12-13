@@ -1099,27 +1099,55 @@ const measurementReport = (() => {
     });
   }
 
+  // Oven cells use a dot decimal separator with one decimal for temperature values.
+  function ovenNumber(value) {
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? (Math.round(value * 10) / 10).toFixed(1) : '';
+    }
+    const text = String(value ?? '').trim();
+    if (!text) return '';
+    const plain = text.replace(/\s+/g, '');
+    if (!/^[-+]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(plain)) return text;
+    return (Math.round(number(plain) * 10) / 10).toFixed(1);
+  }
+
+  // Free text cells (tolerance, uncertainty, conclusion) keep their digits, comma to dot.
+  const ovenText = value => String(value ?? '').trim().replace(/(\d),(\d)/g, '$1.$2');
+
   function ovenTable(oven, points) {
-    const display = value => Number.isFinite(value) ? decimal(value, 1) : '';
+    const groups = ovenGroups(oven, points);
     return {
       headers: [
-        ['Điểm đặt', 'Setting point', '°C'], ['Giá trị chỉ thị', 'Indication', '°C'],
-        ['Vị trí đo', 'Position'], ['Giá trị chuẩn', 'Reference', '°C'],
-        ['Số hiệu chính', 'Correction', '°C'], ['Độ đồng đều', 'Gradient', '°C'],
-        ['Độ biến động', 'Fluctuation', '°C'], ['Độ KĐBĐ', 'Uncertainty', '°C'],
-        ['Dung sai', 'Tolerance', '°C'], ['Kết luận', 'Conclusion']
+        ['Điểm đặt', 'Setting point', '(°C)'],
+        ['Giá trị chỉ thị', 'Indication Value', '(°C)'],
+        ['Vị trí đo', 'Measuring Pos.'],
+        ['Giá trị chuẩn', 'Reference Value', '(°C)'],
+        ['Số hiệu chính', 'Correction', '(°C)'],
+        ['Độ đồng đều', 'Gradient', '(°C)'],
+        ['Độ ổn định', 'Fluctuation', '(°C)'],
+        ['Độ KĐBĐ', 'Uncertainty', '(°C)'],
+        ['Dung sai', 'Tolerance', '(°C)'],
+        ['Sự phù hợp', 'Conformity']
       ],
       weights: [9, 10, 7, 11, 11, 10, 10, 11, 11, 10],
+      // Header height fits the three label lines; body rows match the printed form.
+      heights: [1100, 298],
+      headerFill: 'F2F2F2',
+      boldLastColumn: true,
       groupColumn: 0,
-      groupColumns: [4, 5, 6],
-      rows: ovenGroups(oven, points).flatMap(group => group.rows.map((row, index) => [
-        group.table.setPoint, display(group.indication), String(index + 1), display(group.references[index]),
-        display(group.correction), group.table.gradient, group.table.fluctuation, row.unc, row.tol, row.conf
+      // Every shared column is merged over the nine measuring positions of one set point.
+      groupColumns: [1, 4, 5, 6, 7, 8, 9],
+      groupKeys: groups.flatMap((_, index) => Array.from({ length: 9 }, () => String(index))),
+      rows: groups.flatMap(group => group.rows.map((row, index) => [
+        ovenNumber(group.table.setPoint), ovenNumber(group.indication), String(index + 1),
+        ovenNumber(group.references[index]), ovenNumber(group.correction),
+        ovenNumber(group.table.gradient), ovenNumber(group.table.fluctuation),
+        ovenText(row.unc), ovenText(row.tol), ovenText(row.conf)
       ]))
     };
   }
 
-  return { washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, filterBySpecRange, tableHeadingGap };
+  return { washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

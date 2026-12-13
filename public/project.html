@@ -1565,7 +1565,7 @@ document.addEventListener("DOMContentLoaded", () => {
               <button type="button" class="btn btn-secondary btn-sm" onclick="applyOvenBulkPoints()"><i class="fa-solid fa-bolt"></i> Áp dụng</button>
             </div>
 
-            <button type="button" class="btn btn-secondary btn-sm" onclick="resetOvenDefaultPoints()" title="Khôi phục lại 5 điểm nhiệt độ tiêu chuẩn"><i class="fa-solid fa-arrow-rotate-left"></i> Điểm mẫu</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="resetOvenDefaultPoints()" title="Khôi phục lại 4 điểm nhiệt độ mẫu"><i class="fa-solid fa-arrow-rotate-left"></i> Điểm mẫu</button>
           </div>
         </div>
 
@@ -4258,14 +4258,39 @@ function currentOvenRawData() {
 }
 
 function getDefaultOvenData() {
-  const setPoints = ['30.0', '37.0', '50.0', '70.0', '90.0'];
-  return {
-    setPoints,
-    tables: setPoints.map(setPoint => ({
-      setPoint, max: Array(9).fill(''), min: Array(9).fill(''),
-      avg: Array(9).fill(''), gradient: '', fluctuation: ''
-    }))
-  };
+  // Số liệu mẫu lấy từ bảng 16 của file "32. Oven.docx": 4 điểm đặt 30/50/70/90 °C.
+  const samples = [
+    {
+      setPoint: '30.0',
+      avg: ['31.6', '31.5', '31.2', '31.2', '31.0', '30.8', '30.2', '30.5', '31.2']
+    },
+    {
+      setPoint: '50.0',
+      avg: ['50.0', '50.1', '50.1', '50.1', '49.6', '50.0', '50.0', '50.2', '50.1']
+    },
+    {
+      setPoint: '70.0',
+      avg: ['69.6', '69.6', '69.7', '69.8', '69.2', '69.9', '69.6', '69.6', '69.9']
+    },
+    {
+      setPoint: '90.0',
+      avg: ['89.6', '89.6', '89.7', '89.8', '89.2', '89.9', '89.6', '89.6', '89.9']
+    }
+  ];
+
+  const tables = samples.map(sample => {
+    const max = [];
+    const min = [];
+    for (let pos = 0; pos < 9; pos++) {
+      const mean = parseFloat(sample.avg[pos]);
+      // Max/min lấy đối xứng quanh giá trị chuẩn để trung bình tính ra đúng bảng 16.
+      max.push((mean + 0.2).toFixed(1));
+      min.push((mean - 0.2).toFixed(1));
+    }
+    return { setPoint: sample.setPoint, max, min, avg: sample.avg.slice(), gradient: '', fluctuation: '' };
+  });
+
+  return { setPoints: tables.map(table => table.setPoint), tables };
 }
 
 function setOvenResultsExpanded(expanded) {
@@ -4609,7 +4634,7 @@ function resetOvenDefaultPoints() {
   window._ovenData = getDefaultOvenData();
   renderOvenWorkspace();
   syncOvenToCalibrationTable();
-  showToast('Đã khôi phục 5 điểm nhiệt độ mẫu (30, 37, 50, 70, 90 °C).');
+  showToast('Đã khôi phục số liệu mẫu của file Oven.docx (30, 50, 70, 90 °C).');
 }
 
 function syncOvenToCalibrationTable() {
@@ -7204,7 +7229,7 @@ function buildOvenRawHtml(tables, includeDiagram) {
           <tr>
             <th style="width:26%; text-align:left; padding-left:10px;">
               <div>Vị trí đo/ <i>Sensor Pos.</i></div>
-              <div style="color:#008000; font-weight:bold;"><i>Set point:</i> ${escHtml(tbl.setPoint)} (⁰C)</div>
+              <div style="color:#008000; font-weight:bold;"><i>Set point:</i> ${escHtml(measurementReport.ovenNumber(tbl.setPoint))} (⁰C)</div>
             </th>
             <th style="width:8.2%;">1</th>
             <th style="width:8.2%;">2</th>
@@ -7223,21 +7248,21 @@ function buildOvenRawHtml(tables, includeDiagram) {
               <div>Giá trị trung bình</div>
               <div style="font-size:7.5pt; font-style:italic; font-weight:normal;">Average Value (⁰C)</div>
             </td>
-            ${[0,1,2,3,4,5,6,7,8].map(i => `<td style="color:#b45309; font-weight:bold;">${escHtml(tbl.avg[i] || '--')}</td>`).join('')}
+            ${[0,1,2,3,4,5,6,7,8].map(i => `<td style="color:#b45309; font-weight:bold;">${escHtml(measurementReport.ovenNumber(tbl.avg[i]) || '--')}</td>`).join('')}
           </tr>
           <tr>
             <td style="text-align:left; padding-left:10px; font-weight:bold; color:#dc2626;">
               <div>Giá trị lớn nhất</div>
               <div style="font-size:7.5pt; font-style:italic; font-weight:normal;">Max. Value(⁰C)</div>
             </td>
-            ${[0,1,2,3,4,5,6,7,8].map(i => `<td style="color:#dc2626; font-weight:bold;">${escHtml(tbl.max[i] || '--')}</td>`).join('')}
+            ${[0,1,2,3,4,5,6,7,8].map(i => `<td style="color:#dc2626; font-weight:bold;">${escHtml(measurementReport.ovenNumber(tbl.max[i]) || '--')}</td>`).join('')}
           </tr>
           <tr>
             <td style="text-align:left; padding-left:10px; font-weight:bold; color:#dc2626;">
               <div>Giá trị nhỏ nhất</div>
               <div style="font-size:7.5pt; font-style:italic; font-weight:normal;">Min. Value (⁰C)</div>
             </td>
-            ${[0,1,2,3,4,5,6,7,8].map(i => `<td style="color:#dc2626; font-weight:bold;">${escHtml(tbl.min[i] || '--')}</td>`).join('')}
+            ${[0,1,2,3,4,5,6,7,8].map(i => `<td style="color:#dc2626; font-weight:bold;">${escHtml(measurementReport.ovenNumber(tbl.min[i]) || '--')}</td>`).join('')}
           </tr>
           <tr style="background:#f8fafc;">
             <td colspan="4" style="font-weight:bold; text-align:center;">
@@ -7250,8 +7275,8 @@ function buildOvenRawHtml(tables, includeDiagram) {
             </td>
           </tr>
           <tr>
-            <td colspan="4" style="font-weight:bold; font-size:10.5pt; text-align:center;">${escHtml(tbl.gradient || '--')}</td>
-            <td colspan="6" style="font-weight:bold; font-size:10.5pt; text-align:center; color:#0284c7;">${escHtml(tbl.fluctuation || '--')}</td>
+            <td colspan="4" style="font-weight:bold; font-size:10.5pt; text-align:center;">${escHtml(measurementReport.ovenNumber(tbl.gradient) || '--')}</td>
+            <td colspan="6" style="font-weight:bold; font-size:10.5pt; text-align:center; color:#0284c7;">${escHtml(measurementReport.ovenNumber(tbl.fluctuation) || '--')}</td>
           </tr>
         </tbody>
       </table>
@@ -7567,7 +7592,8 @@ function renderMeasurementPrintTable(table) {
         <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeights?.[rowIndex] ?? table.rowHeight}pt"` : ''}>${row.map((value, col) => {
           if (row.section) return `<td colspan="${table.headers.length}" style="${cellStyle}font-weight:bold;text-align:left">${printLabelHtml(value)}</td>`;
           const span = measurementReport.cellSpan(table, rowIndex, col);
-          const style = cellStyle + (col === table.pointColumn ? 'font-size:10pt;' : '');
+          const style = cellStyle + (col === table.pointColumn ? 'font-size:10pt;' : '') +
+            (table.boldLastColumn && col === row.length - 1 ? 'font-weight:700;' : '');
           return span ? `<td style="${style}"${span > 1 ? ` rowspan="${span}"` : ''}>${table.labelColumns?.includes(col) ? printLabelHtml(value) : escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
         }).join('')}</tr>`).join('')}</tbody>
       </table>${figures}`;

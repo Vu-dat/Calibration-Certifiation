@@ -1207,7 +1207,7 @@ function drawConfiguredResultsPage(doc, page) {
               }
               sf(doc, false, runs[0].italics);
             } else {
-              sf(doc, table.pressureTesterGrid && col === table.headers.length - 1, isLabel && measurementReport.isEnglishLabel(line));
+              sf(doc, (table.pressureTesterGrid || table.boldLastColumn) && col === table.headers.length - 1, isLabel && measurementReport.isEnglishLabel(line));
             }
             drawCell(doc, line, x + 3, lineY, width - 6, lineHeight);
           });
@@ -1520,7 +1520,7 @@ function drawOvenRawTables(doc, oven, pageContext, startY) {
   (oven.tables || []).forEach(function(table) {
     ensureSpace(112);
     var firstWidth = 115, sensorWidth = (width - firstWidth) / 9;
-    var headers = ['Sensor Pos. / Set point ' + (table.setPoint || '') + ' °C'].concat([1,2,3,4,5,6,7,8,9]);
+    var headers = ['Sensor Pos. / Set point ' + (measurementReport.ovenNumber(table.setPoint) || '') + ' °C'].concat([1,2,3,4,5,6,7,8,9]);
     var rowHeight = 16;
     var xPos = x;
     headers.forEach(function(value, index) {
@@ -1538,7 +1538,7 @@ function drawOvenRawTables(doc, oven, pageContext, startY) {
       drawTextCell(row[0], xPos, firstWidth, rowHeight, { bold: true, italic: true, fontSize: 6.5 });
       xPos += firstWidth;
       for (var i = 0; i < 9; i++) {
-        drawTextCell((row[1] || [])[i] || '', xPos, sensorWidth, rowHeight, { fontSize: 7 });
+        drawTextCell(measurementReport.ovenNumber((row[1] || [])[i]) || '', xPos, sensorWidth, rowHeight, { fontSize: 7 });
         xPos += sensorWidth;
       }
       y += rowHeight;
@@ -1546,7 +1546,7 @@ function drawOvenRawTables(doc, oven, pageContext, startY) {
     [['Temperature gradient (°C)', table.gradient], ['Temperature fluctuation (°C)', table.fluctuation]].forEach(function(row) {
       xPos = x;
       drawTextCell(row[0], xPos, width * 0.78, rowHeight, { bold: true, italic: true, fontSize: 7 });
-      drawTextCell(row[1] || '', xPos + width * 0.78, width * 0.22, rowHeight, { bold: true, fontSize: 7 });
+      drawTextCell(measurementReport.ovenNumber(row[1]) || '', xPos + width * 0.78, width * 0.22, rowHeight, { bold: true, fontSize: 7 });
       y += rowHeight;
     });
     y += 8;
