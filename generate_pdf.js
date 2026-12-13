@@ -1133,6 +1133,26 @@ function drawConfiguredResultsPage(doc, page) {
     const tableWidth = table.widths ? table.widths.reduce((sum, width) => sum + width, 0) / 20 : 545.6;
     const lineHeight = headerHeight / 3;
     const fontSize = table.fontSize ?? (table.widths ? 10 : 9);
+    // For filled headers, grow the header row to fit wrapped text so units like (°C) never overflow.
+    let effectiveHeaderHeight = headerHeight;
+    if (table.headerFill) {
+      doc.fillColor('#000000').fontSize(fontSize);
+      let maxWrappedLines = 0;
+      table.headers.forEach(([vi, en, unit], col) => {
+        if (table.mergedProgramHeader && col === 1) return;
+        const width = (table.weights[col] * tableWidth / 100);
+        let count = 0;
+        const labels = unit ? [vi, en, unit] : [vi, en];
+        labels.forEach((label, index) => {
+          sf(doc, true, index === 1);
+          count += wrapLines(doc, label, width - 8).length;
+        });
+        if (count > maxWrappedLines) maxWrappedLines = count;
+      });
+      const headerLineHeight = 11.8;
+      const padding = 8; // 4pt top + 4pt bottom
+      effectiveHeaderHeight = Math.max(headerHeight, maxWrappedLines * headerLineHeight + padding);
+    }
     let x = table.pressureTesterGrid ? (table.diameterTable ? 42 : 36) : 28.7;
     table.headers.forEach(([vi, en, unit], col) => {
       const width = table.weights[col] * tableWidth / 100;
@@ -1142,15 +1162,17 @@ function drawConfiguredResultsPage(doc, page) {
         const headerWidth = width + (table.mergedProgramHeader && col === 0 ? table.weights[1] * tableWidth / 100 : 0);
         const lines = unit ? [vi, en, unit] : [vi, en];
         if (table.headerFill) {
-          doc.rect(x, y, width, headerHeight).fillAndStroke('#' + table.headerFill, '#000000');
+          doc.rect(x, y, width, effectiveHeaderHeight).fillAndStroke('#' + table.headerFill, '#000000');
           doc.fillColor('#000000').fontSize(fontSize);
           const linesWithStyle = lines.flatMap((label, index) => {
             sf(doc, true, index === 1);
             return wrapLines(doc, label, width - 8).map(text => ({ text, italic: index === 1 }));
           });
+          const blockHeight = linesWithStyle.length * 11.8;
+          const startOffset = (effectiveHeaderHeight - blockHeight) / 2;
           for (const [index, { text, italic }] of linesWithStyle.entries()) {
             sf(doc, true, italic);
-            drawCell(doc, text, x + 3, y + 11.8 * index, width - 6, 11.8);
+            drawCell(doc, text, x + 3, y + startOffset + 11.8 * index, width - 6, 11.8);
           }
         } else {
           if (table.pressureTesterGrid) doc.rect(x, y, headerWidth, headerHeight).fillAndStroke('#F2F2F2', '#000000');
@@ -1166,7 +1188,7 @@ function drawConfiguredResultsPage(doc, page) {
       }
       sf(doc, false);
       doc.fontSize(col === table.pointColumn ? 10 : fontSize);
-      let top = y + headerHeight;
+      let top = y + effectiveHeaderHeight;
       table.rows.forEach((row, index) => {
         const currentHeight = table.rowHeights?.[index] ?? rowHeight;
         if (row.section) {
