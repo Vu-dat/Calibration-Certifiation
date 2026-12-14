@@ -441,7 +441,8 @@ async function initDatabaseSchema() {
             STANDARDS_USED TEXT,
             NAME_VI TEXT,
             NAME_EN TEXT,
-            REPORT_PROFILE JSONB
+            REPORT_PROFILE JSONB,
+            BALANCE_LOOKUP JSONB
         )`;
 
         await sql`CREATE TABLE IF NOT EXISTS TEMPLATE_POINTS (
@@ -640,17 +641,30 @@ async function ensureDbInitialized() {
 }
 
 // Tra cứu dữ liệu hiệu chuẩn Balance đã trích xuất từ Balance.xlsx.
-app.get('/api/balance-lookup', (req, res) => {
+app.get('/api/balance-lookup', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
 
-    const sourceMatrix = balanceLookup.sourceMatrices || {};
+    let storedLookup;
+    try {
+        const [template] = await sql`
+            SELECT balance_lookup FROM equipment_templates
+            WHERE name = 'Balance' AND equipment_id = 'EQ-000037'
+        `;
+        storedLookup = template?.balance_lookup;
+    } catch (error) {
+        if (error.code !== '42703' && error.code !== '42P01') {
+            console.warn('Balance lookup database unavailable:', error.code || error.message);
+        }
+    }
+    const source = storedLookup || balanceLookup;
+    const sourceMatrix = source.sourceMatrices || {};
     const publicMatrix = Object.fromEntries(
-        Object.entries(balanceLookup).filter(([key, value]) => key !== 'sourceMatrices' && Array.isArray(value))
+        Object.entries(source).filter(([key, value]) => key !== 'sourceMatrices' && Array.isArray(value))
     );
     const resolution = String(req.query.resolution || '').trim();
 
     if (!resolution) {
-        return res.json({ matrix: publicMatrix, sourceMatrix });
+        return res.json({ matrix: publicMatrix, sourceMatrix, source: storedLookup ? 'database' : 'workbook' });
     }
     if (!Object.prototype.hasOwnProperty.call(publicMatrix, resolution)) {
         return res.status(404).json({
@@ -1251,16 +1265,15 @@ app.get('/api/calibration/:certNo', async (req, res) => {
     const eqName = req.query.equipment_name || '';
     const compositeCertNo = eqName ? `${certNo}_${eqName}` : certNo;
 
-    const cacheKey = `${certNo}_${eqName}`;
-    if (serverCache.calibrations[cacheKey]) {
-        return res.json(serverCache.calibrations[cacheKey]);
-    }
 
     try {
         const certRows = await sql`
             SELECT * FROM CERTIFICATES 
             WHERE CERT_NO = ${compositeCertNo} 
-               OR CERT_NO = ${certNo} 
+               OR (CERT_NO = ${certNo} AND (
+                   ${eqName} = '' OR INSTRUMENT_NAME = ${eqName} OR INSTRUMENT_NAME_EN = ${eqName}
+                   OR EXISTS (SELECT 1 FROM CALIBRATION_POINTS p WHERE p.CERT_NO = ${certNo} AND p.EQUIPMENT_NAME = ${eqName})
+               ))
             ORDER BY 
                 CASE 
                     WHEN CERT_NO = ${compositeCertNo} THEN 1 
@@ -1271,7 +1284,6 @@ app.get('/api/calibration/:certNo', async (req, res) => {
 
         if (certRows.length === 0) {
             const resp = { success: true, dataExists: false, cert: null, points: [], standards: [] };
-            serverCache.calibrations[cacheKey] = resp;
             return res.json(resp);
         }
 
@@ -1293,7 +1305,6 @@ app.get('/api/calibration/:certNo', async (req, res) => {
             points: pointsRows.map(toUpperKeys), 
             standards
         };
-        serverCache.calibrations[cacheKey] = resp;
         res.json(resp);
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
@@ -1311,58 +1322,9 @@ app.post('/api/calibration/save', async (req, res) => {
     const certNo = data.certNo;
     const eqName = data.equipmentName || data.equipment_name || '';
     const compositeCertNo = eqName ? `${certNo}_${eqName}` : certNo;
-    const cacheKey = `${certNo}_${eqName}`;
-
-    // Cập nhật ngay RAM cache cho server với dữ liệu vừa nhận (bao gồm cả mảng standards rỗng hoặc cập nhật)
-    const certObj = {
-        CERT_NO: compositeCertNo,
-        INSTRUMENT_NAME: data.instrumentName || data.instrument_name || '',
-        INSTRUMENT_NAME_EN: data.instrumentNameEn || data.instrument_name_en || '',
-        MANUFACTURER: data.manufacturer || '',
-        MANUFACTURER_ID: data.manufacturerId || data.manufacturer_id || '',
-        MODEL: data.model || '',
-        MODEL_SERIAL: data.modelSerial || data.model_serial || '',
-        EQUIPMENT_ID: data.equipmentId || data.equipment_id || '',
-        SERIAL_NUMBER: data.serialNumber || data.serial_number || '',
-        CUSTOMER_NAME: data.customerName || data.customer_name || '',
-        CUSTOMER_ADDRESS: data.customerAddress || data.customer_address || '',
-        CAL_DATE: data.calDate || data.cal_date || '',
-        RE_CAL_DATE: nextCalibrationDate(data.calDate || data.cal_date),
-        PROCEDURE: data.procedure || '',
-        REF_STANDARD: data.refStandard || data.ref_standard || '',
-        TEMP_ENV: data.tempEnv || data.temp_env || '',
-        HUMI_ENV: data.humiEnv || data.humi_env || '',
-        HEAD_OF_LAB: data.headOfLab || data.head_of_lab || '',
-        DIRECTOR: data.director || '',
-        SPEC_RANGE: data.specRange || '',
-        SPEC_RESOLUTION: data.specResolution || ''
-    };
-
-    const pointsArr = (data.points || []).map(p => ({
-        CERT_NO: compositeCertNo,
-        EQUIPMENT_NAME: eqName,
-        PARAMETER_NAME: p.parameterName || p.param || '',
-        CAL_POINT: p.calPoint || p.point || '',
-        AS_FOUND_VALUE: p.asFoundValue || p.found || '',
-        REFERENCE_VALUE: p.referenceValue || p.refValue || p.reference_value || '',
-        UNCERTAINTY: p.uncertainty || p.unc || '',
-        TOLERANCE: p.tolerance || p.tol || '',
-        CONFORMITY: p.conformity || p.conf || '',
-        REF_EQUIPMENT: p.refEq || p.standardEquipment || p.standard_equipment || '',
-        STANDARD_EQUIPMENT: p.refEq || p.standardEquipment || p.standard_equipment || ''
-    }));
-
-    const standardsArr = await resolveStoredStandards(certObj, data.standards || [], data.equipmentName);
 
     try {
         await saveCalibrationDataToDBHelper(data, data.certNo);
-        serverCache.calibrations[cacheKey] = {
-            success: true,
-            dataExists: true,
-            cert: certObj,
-            points: pointsArr,
-            standards: standardsArr
-        };
         serverCache.projects = {};
         serverCache.statsSummary = null;
         await logActivity(currentWorker, "UPDATE", "CERTIFICATES", data.certNo, `Cập nhật số liệu kết quả đo cho thiết bị ${data.instrumentName || ''} (Mã chuẩn: ${data.equipmentId || ''})`);
@@ -1757,11 +1719,22 @@ try {
     console.warn('⚠️ Không thể tạo thư mục static (Vercel read-only?):', e.message);
 }
 
+let calibrationRawSchema;
+function ensureCalibrationRawSchema() {
+    calibrationRawSchema ||= sql`ALTER TABLE CERTIFICATES ADD COLUMN IF NOT EXISTS RAW_DATA JSONB`.catch(error => {
+        calibrationRawSchema = null;
+        throw error;
+    });
+    return calibrationRawSchema;
+}
+
 // Hàm helper xuất file đồng bộ cơ sở dữ liệu trước khi xử lý
 async function saveCalibrationDataToDBHelper(data, cert_no) {
     const eqName = data.equipmentName || data.equipment_name || '';
     const compositeCertNo = eqName ? `${cert_no}_${eqName}` : cert_no;
 
+    const rawData = data.raw_data || data.balanceRawData || data.ovenRawData;
+    if (rawData) await ensureCalibrationRawSchema();
     await sql.begin(async tx => {
         await tx`
             INSERT INTO CERTIFICATES
@@ -1770,6 +1743,9 @@ async function saveCalibrationDataToDBHelper(data, cert_no) {
             ON CONFLICT (CERT_NO) DO UPDATE SET INSTRUMENT_NAME = EXCLUDED.INSTRUMENT_NAME, INSTRUMENT_NAME_EN = EXCLUDED.INSTRUMENT_NAME_EN, MANUFACTURER = EXCLUDED.MANUFACTURER, MANUFACTURER_ID = EXCLUDED.MANUFACTURER_ID, MODEL = EXCLUDED.MODEL, MODEL_SERIAL = EXCLUDED.MODEL_SERIAL, EQUIPMENT_ID = EXCLUDED.EQUIPMENT_ID, SERIAL_NUMBER = EXCLUDED.SERIAL_NUMBER, CUSTOMER_NAME = EXCLUDED.CUSTOMER_NAME, CUSTOMER_ADDRESS = EXCLUDED.CUSTOMER_ADDRESS, CAL_DATE = EXCLUDED.CAL_DATE, RE_CAL_DATE = EXCLUDED.RE_CAL_DATE, PROCEDURE = EXCLUDED.PROCEDURE, REF_STANDARD = EXCLUDED.REF_STANDARD, TEMP_ENV = EXCLUDED.TEMP_ENV, HUMI_ENV = EXCLUDED.HUMI_ENV, HEAD_OF_LAB = EXCLUDED.HEAD_OF_LAB, DIRECTOR = EXCLUDED.DIRECTOR, SPEC_RANGE = EXCLUDED.SPEC_RANGE, SPEC_RESOLUTION = EXCLUDED.SPEC_RESOLUTION
         `;
 
+        if (rawData) {
+            await tx`UPDATE CERTIFICATES SET RAW_DATA = ${tx.json(rawData)} WHERE CERT_NO = ${compositeCertNo}`;
+        }
         await tx`DELETE FROM CALIBRATION_POINTS WHERE CERT_NO = ${compositeCertNo}`;
         const points = data.points || [];
         if (points.length > 0) {
@@ -2312,9 +2288,6 @@ app.get('/api/projects/:id', async (req, res) => {
 app.get('/api/projects/:id/machines', async (req, res) => {
     res.setHeader('Cache-Control', 'private, no-store');
     const projectId = req.params.id;
-    if (serverCache.machines[projectId]) {
-        return res.json(serverCache.machines[projectId]);
-    }
     const certNo = projectId.startsWith('PRJ-') ? projectId.slice(4) : projectId;
     try {
         await ensureProjectMachinesSchema();
@@ -2341,9 +2314,16 @@ app.get('/api/projects/:id/machines', async (req, res) => {
             WHERE machine_name IS NOT NULL AND BTRIM(machine_name) <> ''
             ORDER BY sort_order, machine_name
         `;
-        const machineNames = [...new Map(rows.map(row => [row.machine_name, { name: row.machine_name, equipmentId: row.equipment_id || '', tech: row.tech || '' }])).values()];
-        serverCache.machines[projectId] = { success: true, machines: machineNames };
-        res.json(serverCache.machines[projectId]);
+        const machinesByName = new Map();
+        for (const row of rows) {
+            if (!machinesByName.has(row.machine_name)) {
+                machinesByName.set(row.machine_name, {
+                    name: row.machine_name, equipmentId: row.equipment_id || '', tech: row.tech || ''
+                });
+            }
+        }
+        const machineNames = [...machinesByName.values()];
+        res.json({ success: true, machines: machineNames });
     } catch (err) {
         console.error(`Failed to load machines for project ${projectId}:`, err.message);
         res.status(500).json({ success: false, machines: [], error: err.message });
@@ -2352,10 +2332,12 @@ app.get('/api/projects/:id/machines', async (req, res) => {
 
 app.post('/api/projects/:id/machines', async (req, res) => {
     const projectId = req.params.id;
-    const machines = Array.isArray(req.body?.machines) ? req.body.machines : [];
+    const machines = req.body?.machines;
+    if (!Array.isArray(machines)) return res.status(400).json({ success: false, error: 'Danh sách thiết bị không hợp lệ.' });
     try {
         await ensureProjectMachinesSchema();
         await sql.begin(async tx => {
+            await tx`SELECT pg_advisory_xact_lock(hashtext(${projectId}))`;
             await tx`DELETE FROM PROJECT_MACHINES WHERE PROJECT_ID = ${projectId}`;
             for (let i = 0; i < machines.length; i++) {
                 const item = typeof machines[i] === 'string' ? { name: machines[i] } : machines[i];

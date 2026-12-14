@@ -1110,6 +1110,274 @@
   ],
   "1g": [],
   "sourceMatrices": {
+    "1g": [
+      [
+        null,
+        null,
+        null,
+        null,
+        "4 số lẻ = 0.0001g",
+        "3 số lẻ = 0.001g",
+        "2 số lẻ = 0.01g",
+        "1 số lẻ = 0.1g"
+      ],
+      [
+        null,
+        null,
+        null,
+        {
+          "richText": [
+            {
+              "text": "M"
+            },
+            {
+              "font": {
+                "bold": true,
+                "size": 10,
+                "color": {
+                  "argb": "FF000000"
+                },
+                "name": "Arial",
+                "family": 2
+              },
+              "text": "ức cân"
+            }
+          ]
+        },
+        "Dung sai",
+        "Dung sai",
+        "Dung sai",
+        "Dung sai"
+      ],
+      [
+        null,
+        null,
+        null,
+        "Load",
+        "Tolerance",
+        "Tolerance",
+        "Tolerance",
+        "Tolerance"
+      ],
+      [
+        null,
+        null,
+        null,
+        "(g)",
+        "(g)",
+        "(g)",
+        "(g)",
+        "(g)"
+      ],
+      [
+        null,
+        null,
+        null,
+        1,
+        "± 0.0005",
+        "± 0.005",
+        "± 0.05",
+        "± 0.5"
+      ],
+      [
+        null,
+        null,
+        null,
+        2,
+        "± 0.0005",
+        "± 0.005",
+        "± 0.05",
+        "± 0.5"
+      ],
+      [
+        null,
+        null,
+        null,
+        5,
+        "± 0.0005",
+        "± 0.005",
+        "± 0.05",
+        "± 0.5"
+      ],
+      [
+        null,
+        null,
+        null,
+        10,
+        "± 0.0005",
+        "± 0.005",
+        "± 0.05",
+        "± 0.5"
+      ],
+      [
+        null,
+        null,
+        null,
+        20,
+        "± 0.0005",
+        "± 0.005",
+        "± 0.05",
+        "± 0.5"
+      ],
+      [
+        null,
+        null,
+        null,
+        50,
+        "± 0.0005",
+        "± 0.005",
+        "± 0.05",
+        "± 0.5"
+      ],
+      [
+        null,
+        null,
+        null,
+        100,
+        "± 0.001",
+        "± 0.01",
+        "± 0.1",
+        "± 1"
+      ],
+      [
+        null,
+        null,
+        null,
+        150,
+        "± 0.001",
+        "± 0.01",
+        "± 0.1",
+        "± 1"
+      ],
+      [
+        null,
+        null,
+        null,
+        200,
+        "± 0.001",
+        "± 0.01",
+        "± 0.1",
+        "± 1"
+      ],
+      [
+        null,
+        null,
+        null,
+        200,
+        300,
+        600,
+        1200
+      ],
+      [
+        null,
+        null,
+        null,
+        1,
+        1,
+        1,
+        1
+      ],
+      [
+        null,
+        null,
+        null,
+        2,
+        2,
+        2,
+        2
+      ],
+      [
+        null,
+        null,
+        null,
+        5,
+        5,
+        5,
+        5
+      ],
+      [
+        null,
+        null,
+        null,
+        10,
+        10,
+        10,
+        10
+      ],
+      [
+        null,
+        null,
+        null,
+        20,
+        20,
+        20,
+        50
+      ],
+      [
+        null,
+        null,
+        null,
+        50,
+        50,
+        50,
+        100
+      ],
+      [
+        null,
+        null,
+        null,
+        100,
+        100,
+        100,
+        200
+      ],
+      [
+        null,
+        null,
+        null,
+        150,
+        200,
+        300,
+        500
+      ],
+      [
+        null,
+        null,
+        null,
+        200,
+        300,
+        600,
+        1000
+      ],
+      [
+        null,
+        null,
+        "Mức cân độ lặp lại"
+      ],
+      [
+        null,
+        null,
+        null,
+        150,
+        200,
+        500,
+        1000
+      ],
+      [
+        null,
+        null,
+        "Mức cân độ lệch góc"
+      ],
+      [
+        null,
+        null,
+        null,
+        70,
+        100,
+        200,
+        400
+      ]
+    ],
     "0.01kg": [
       [
         null,

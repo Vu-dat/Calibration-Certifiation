@@ -644,7 +644,7 @@ const measurementReport = (() => {
       hydraulicUncertainty, hydraulicTolerance, hydraulicConclusion
     ];
     return {
-      heading, parameters: [parameter + ' (' + unit + ')'], standard, hydraulicGrid: true,
+      heading, parameters: [parameter + ' (' + unit + ')'], standard, hydraulicGrid: true, referenceField: reference,
       widths, heights: [unit === 'kPa' ? 998 : 962, 432],
       averageLegacyReadings: true, legacyReference: 'point',
       columns: columns.map((column, index) => ({

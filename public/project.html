@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=41"></script>
+    <script src="./measurement_report.js?v=42"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -2860,7 +2860,12 @@ async function viewProjectDetail(id, fromPopState = false) {
   const editorView = document.getElementById('calibration-editor-view');
 
   // Animate transition
-  transitionPage(listView, detailView);
+  if (fromPopState) {
+    listView.style.display = 'none';
+    detailView.style.display = 'block';
+  } else {
+    transitionPage(listView, detailView);
+  }
   if(editorView) editorView.style.display = 'none';
 
   if (!fromPopState) {
@@ -2917,7 +2922,8 @@ async function viewProjectDetail(id, fromPopState = false) {
   // Khởi tạo danh sách máy — Lấy dữ liệu các máy đã lưu cho dự án này từ SQL
   // TỨC THÌ (0ms): Dùng cache danh sách máy nếu có sẵn
   const cachedMachinesKey = `lm_machines_${proj.ID}`;
-  const cachedMachines = (typeof cacheGet === 'function') ? cacheGet(cachedMachinesKey) : null;
+  const pendingMachines = readPendingProjectMachines(proj.ID);
+  const cachedMachines = pendingMachines || ((typeof cacheGet === 'function') ? cacheGet(cachedMachinesKey) : null);
   if (Array.isArray(cachedMachines)) {
     resetMachineList();
     cachedMachines.forEach((machine, idx) => {
@@ -2928,7 +2934,8 @@ async function viewProjectDetail(id, fromPopState = false) {
   } else {
     renderMachineListLoading();
   }
-  loadProjectMachines(proj, !Array.isArray(cachedMachines));
+  if (pendingMachines && !await persistProjectMachines()) return;
+  return loadProjectMachines(proj, !Array.isArray(cachedMachines));
 }
 
 function renderMachineListLoading() {
@@ -2942,6 +2949,7 @@ function renderMachineListMessage(proj, message, canRetry = true) {
   if (!tbody || currentProjectId !== proj.ID) return;
   tbody.innerHTML = '';
   const row = document.createElement('tr');
+  if (canRetry) row.classList.add('machine-load-error');
   const cell = document.createElement('td');
   cell.colSpan = 7;
   cell.style.cssText = 'padding:20px;text-align:center;color:var(--text-muted);';
@@ -2960,7 +2968,12 @@ function renderMachineListMessage(proj, message, canRetry = true) {
   tbody.appendChild(row);
 }
 
+const projectMachineWrites = new Map();
+const projectMachineRevisions = new Map();
+
 async function loadProjectMachines(proj, showLoading = false) {
+  const revision = projectMachineRevisions.get(proj.ID);
+  if (projectMachineWrites.has(proj.ID)) await projectMachineWrites.get(proj.ID);
   if (showLoading) renderMachineListLoading();
   const controller = new AbortController();
   let timedOut = false;
@@ -2980,7 +2993,7 @@ async function loadProjectMachines(proj, showLoading = false) {
         })
       : Promise.resolve();
     const responsePromise = fetch(`${API_BASE_URL}/api/projects/${encodeURIComponent(proj.ID)}/machines`, {
-      signal: controller.signal,
+      signal: controller.signal, cache: 'no-store',
     });
     const [response] = await Promise.all([responsePromise, templateSync]);
     if (!response.ok) {
@@ -3000,7 +3013,7 @@ async function loadProjectMachines(proj, showLoading = false) {
 
   try {
     const machineNames = await Promise.race([loadPromise, timeoutPromise]);
-    if (currentProjectId !== proj.ID) return;
+    if (currentProjectId !== proj.ID || projectMachineRevisions.get(proj.ID) !== revision) return;
     if (typeof cacheSet === 'function') cacheSet(`lm_machines_${proj.ID}`, machineNames, 300000);
     resetMachineList();
     if (machineNames.length === 0) {
@@ -3010,7 +3023,7 @@ async function loadProjectMachines(proj, showLoading = false) {
     machineNames.sort((a, b) => String(typeof a === 'string' ? a : a.name).localeCompare(String(typeof b === 'string' ? b : b.name)));
     machineNames.forEach((machine, idx) => addMachineToProjectList(proj, typeof machine === 'string' ? machine : machine.name, idx + 1, typeof machine === 'string' ? '' : machine.tech));
   } catch (error) {
-    if (currentProjectId !== proj.ID) return;
+    if (currentProjectId !== proj.ID || projectMachineRevisions.get(proj.ID) !== revision) return;
     const message = timedOut ? 'Tải thiết bị quá lâu. Vui lòng thử lại.' : (error.message || 'Không thể tải thiết bị của dự án.');
     console.error('Lỗi khi tải danh sách thiết bị của dự án:', error);
     renderMachineListMessage(proj, message, true);
@@ -3045,12 +3058,12 @@ function addMachineToProjectList(proj = null, equipmentName = null, forcedRowNum
       const eqId = eq.equipmentId || resolved;
       tr.dataset.equipmentName = resolved;
       tr.dataset.equipmentId = eqId;
-      const displayName = eq.nameVi ? `${eq.nameVi} <span style="font-weight:400;color:var(--text-muted);font-size:12px;">(${eq.instEn || resolved})</span>` : equipmentName;
+      const displayName = eq.nameVi ? `${eq.nameVi} <span style="font-weight:400;color:var(--text-muted);font-size:12px;">(${eq.instEn || resolved})</span>` : escHtml(equipmentName);
       tr.innerHTML = `
           <td style="font-weight:600; color:var(--accent); text-align:center;">${rowCount}</td>
           <td style="font-weight:600;"><i class="fa-solid fa-microchip" style="color:var(--primary);margin-right:6px;"></i> ${displayName}${eq.manufacturer ? `<br><span style="font-size:12px;color:var(--text-muted);font-weight:400;margin-left:20px;">Hãng SX: ${eq.manufacturer}</span>` : ''}</td>
           <td><span class="badge badge-${statusClass}">${statusText}</span></td>
-          <td><input type="text" class="lab-input-cell" placeholder="Nhập người phụ trách..." value="${savedTech || currentProj?.TECH || ''}" style="min-width:140px;" onchange="persistProjectMachines()"></td>
+          <td><input type="text" class="lab-input-cell" placeholder="Nhập người phụ trách..." value="${escHtml(savedTech || currentProj?.TECH || '')}" style="min-width:140px;" onchange="persistProjectMachines()"></td>
           <td>${calDate}</td>
           <td>
               <div style="display:flex; gap:6px; justify-content:center;">
@@ -3088,26 +3101,56 @@ function addMachineToProjectList(proj = null, equipmentName = null, forcedRowNum
     tbody.appendChild(tr);
 }
 
-async function persistProjectMachines() {
-  if (!currentProjectId) return;
-  const machines = [...document.querySelectorAll('#project-items-body tr[data-equipment-name]')].map(tr => ({
-    name: tr.dataset.equipmentName, equipmentId: tr.dataset.equipmentId || '',
-    tech: tr.querySelector('td:nth-child(4) input')?.value || ''
-  }));
+function readPendingProjectMachines(projectId) {
   try {
-    const response = await fetch(`${API_BASE_URL}/api/projects/${encodeURIComponent(currentProjectId)}/machines`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ machines })
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const result = await response.json();
-    if (!result?.success) throw new Error(result?.error || 'Máy chủ không xác nhận lưu thiết bị.');
-    if (typeof cacheSet === 'function') cacheSet(`lm_machines_${currentProjectId}`, machines, 300000);
-    return true;
-  } catch (error) {
-    console.error('Không lưu được danh sách máy dự án:', error);
-    showToast(`Không lưu được danh sách thiết bị: ${error.message}`, 'danger');
+    return JSON.parse(sessionStorage.getItem(`lm_project_machines_draft:${projectId}`) || 'null');
+  } catch (_) {
+    return null;
+  }
+}
+
+async function persistProjectMachines() {
+  const projectId = currentProjectId;
+  if (!projectId) return false;
+  if (document.querySelector('#project-items-body :is(.skeleton-row, .machine-load-error)')) {
+    showToast('Hãy tải xong danh sách thiết bị rồi lưu dự án.', 'warning');
     return false;
   }
+  const machines = [...document.querySelectorAll('#project-items-body tr')].map(tr => {
+    const typedName = tr.querySelector('.device-search-input')?.value.trim() || '';
+    const name = tr.dataset.equipmentName || resolveEquipmentName(typedName) || typedName;
+    return {
+      name, equipmentId: tr.dataset.equipmentId || MockDatabaseEquipment[name]?.equipmentId || '',
+      tech: tr.querySelector('td:nth-child(4) input')?.value || ''
+    };
+  }).filter(machine => machine.name);
+  const draftKey = `lm_project_machines_draft:${projectId}`;
+  const contents = JSON.stringify(machines);
+  try { sessionStorage.setItem(draftKey, contents); } catch (_) { /* storage unavailable */ }
+  projectMachineRevisions.set(projectId, (projectMachineRevisions.get(projectId) || 0) + 1);
+  const previous = projectMachineWrites.get(projectId);
+  const write = (async () => {
+    if (previous) await previous;
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/projects/${encodeURIComponent(projectId)}/machines`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ machines })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error || `HTTP ${response.status}`);
+      if (typeof cacheSet === 'function') cacheSet(`lm_machines_${projectId}`, machines, 300000);
+      try {
+        if (sessionStorage.getItem(draftKey) === contents) sessionStorage.removeItem(draftKey);
+      } catch (_) { /* storage unavailable */ }
+      return true;
+    } catch (error) {
+      showToast(`Không lưu được danh sách thiết bị: ${error.message}`, 'danger');
+      return false;
+    }
+  })();
+  projectMachineWrites.set(projectId, write);
+  const saved = await write;
+  if (projectMachineWrites.get(projectId) === write) projectMachineWrites.delete(projectId);
+  return saved;
 }
 
 /* ====== SMART SEARCH: TÊN THIẾT BỊ (f-inst-vi) ====== */
@@ -3723,7 +3766,7 @@ function backToProjectDetail(fromPopState = false) {
 
 let calibrationOpenRequest = 0;
 
-async function openCalibrationWorkspace(equipmentNameFromRow) {
+async function openCalibrationWorkspace(equipmentNameFromRow, restoring = false) {
   const request = ++calibrationOpenRequest;
   const projectId = currentProjectId;
   const startUrl = location.href;
@@ -3735,15 +3778,16 @@ async function openCalibrationWorkspace(equipmentNameFromRow) {
   }
   equipmentName ||= equipmentNameFromRow;
 
+  const draft = readCalibrationDraft(projectId, equipmentName);
   const prefetch = calibrationPrefetch;
   calibrationPrefetch = undefined;
-  const calibrationData = prefetch?.certNo === certNo && prefetch.equipmentName === equipmentName &&
+  const calibrationData = draft?.record || (prefetch?.certNo === certNo && prefetch.equipmentName === equipmentName &&
     Date.now() < prefetch.expiresAt
     ? prefetch.data
-    : fetchExistingCalibration(certNo, equipmentName);
+    : fetchExistingCalibration(certNo, equipmentName));
   const [savedCalibration] = await Promise.all([
     calibrationData,
-    fetchLiveStandards()
+    fetchLiveStandards().catch(error => console.warn('Không tải được danh mục chuẩn:', error.message))
   ]);
   if (request !== calibrationOpenRequest || currentProjectId !== projectId || location.href !== startUrl) {
     return false;
@@ -3759,6 +3803,7 @@ async function openCalibrationWorkspace(equipmentNameFromRow) {
     selectEquipmentTemplate(equipmentName);
   } else {
     resetWorkspaceForm();
+    document.getElementById('f-inst-vi').value = equipmentName;
     document.getElementById('f-certno').value = certNo;
     showToast("Không tìm thấy mẫu bảng đo cho thiết bị này – vui lòng chọn thủ công", "info");
   }
@@ -3795,7 +3840,7 @@ async function openCalibrationWorkspace(equipmentNameFromRow) {
 
   syncNextCalibrationDate();
   // Sau khi load xong dữ liệu từ DB, nếu có customer đã chọn từ project detail thì áp dụng lại
-  if (window._selectedCustomer) {
+  if (!hasData && window._selectedCustomer) {
     applyCustomerToWorkspace(window._selectedCustomer);
   }
 
@@ -3804,7 +3849,8 @@ async function openCalibrationWorkspace(equipmentNameFromRow) {
   document.getElementById('editor-view').style.display = 'block';
   document.getElementById('preview-view').style.display = 'none';
   document.getElementById('ws-title-crumb').textContent = projectId;
-  history.pushState({ view: 'workspace', projectId, equipmentName }, '', '#workspace');
+  if (!restoring) history.pushState({ view: 'workspace', projectId, equipmentName }, '', '#workspace');
+  document.getElementById('project-list-view').style.display = 'none';
 
   renderStandardsForm();
   renderResultsForm();
@@ -5449,6 +5495,7 @@ function captureTableData() {
     }
     data.push({
       paramName: paramName,
+      startsGroup: Boolean(row.querySelector('.group-param-name')),
       calibrateStt: row.dataset.calibrateStt || '',
       calPoint: (row.querySelector('.cal-point') || {}).value || '',
       v1: (row.querySelector('.as-found-1') || {}).value || '',
@@ -5608,7 +5655,7 @@ function handleParamDisplayBlur(div) {
 }
 
 // Re-render entire tbody with proper rowspan grouping
-function renderTableFromData(data) {
+function renderTableFromData(data, preserveReadings = false) {
   var tbody = document.getElementById('calibration-table-body');
   tbody.innerHTML = '';
 
@@ -5621,8 +5668,8 @@ function renderTableFromData(data) {
   var i = 0;
   while (i < data.length) {
     var paramName = data[i].paramName;
-    var j = i;
-    while (j < data.length && data[j].paramName === paramName) j++;
+    var j = i + 1;
+    while (j < data.length && !data[j].startsGroup && data[j].paramName === paramName) j++;
     var groupSize = j - i;
 
     // Find the first non-empty refEq in the group
@@ -5650,7 +5697,7 @@ function renderTableFromData(data) {
       var rV2 = r.v2 || '';
       var rV3 = r.v3 || '';
       var rAvg = r.avg || '';
-      if (rAvg && (!rV1 || !rV2 || !rV3)) {
+      if (!preserveReadings && rAvg && (!rV1 || !rV2 || !rV3)) {
         if (!rV1) rV1 = rAvg;
         if (!rV2) rV2 = rAvg;
         if (!rV3) rV3 = rAvg;
@@ -5722,6 +5769,13 @@ function syncGroupParamName(firstRow, newName) {
   }
 }
 
+function addCalResultRow() {
+  const data = captureTableData();
+  data.push({ paramName: '', calPoint: '', startsGroup: true });
+  renderTableFromData(data, true);
+  document.querySelector('#calibration-table-body tr:last-child .param-display, #calibration-table-body tr:last-child textarea')?.focus();
+}
+
 // Add a point below the selected row, or append to the last parameter.
 // Giá trị đo để trống; KĐBĐ / giá trị tham chiếu / dung sai kế thừa từ dòng phía trên.
 function addCalPointRow(button) {
@@ -5746,7 +5800,8 @@ function addCalPointRow(button) {
     conformity: '',
     refEq: prev.refEq || ''
   });
-  renderTableFromData(data);
+  renderTableFromData(data, true);
+  document.querySelectorAll('#calibration-table-body .cal-point')[selected + 1]?.focus();
 }
 
 // Delete a calibration row (data-driven, re-renders with proper grouping)
@@ -6942,9 +6997,9 @@ function renderMeasurementEditor(config, points = []) {
               : config.mullenInput ? '' : point,
             refEq,
             unc: unc || '',
-            refValue: refValue || '',
+            refValue: table.referenceField === 'found' ? '' : refValue ?? '',
             tol: tol || '',
-            found: '',
+            found: table.referenceField === 'found' ? allRows[index].found ?? '' : '',
             foundAvg: '',
             conf: ''
           });
@@ -8027,7 +8082,7 @@ function switchToPreview(fromPopState = false) {
     document.querySelector('#measurement-results-editor [data-measurement-field="found"]')?.focus();
     return;
   }
-  showPreviewTab('pdf');
+  showPreviewTab(fromPopState ? history.state?.previewTab : 'pdf');
   document.getElementById('editor-view').style.display='none';
   document.getElementById('preview-view').style.display='block';
   window.scrollTo(0,0);
@@ -8035,7 +8090,7 @@ function switchToPreview(fromPopState = false) {
   // Đẩy state 'preview' vào browser history để khi người dùng bấm Back "<-" trên Chrome sẽ quay lại workspace
   if (!fromPopState) {
     history.pushState({ 
-      view: 'preview', 
+      view: 'preview', previewTab: currentPreviewTab,
       projectId: currentProjectId, 
       equipmentName: window._currentWorkingEquipment 
     }, '', '#preview');
@@ -8329,61 +8384,27 @@ async function fetchProjects(page = 1, force = false) {
 }
 
 async function saveProjectDetails() {
-  if (!currentProjectId) return;
   const proj = projectsList.find(p => p.ID === currentProjectId);
   if (!proj) return;
   const btn = document.getElementById('btn-save-project-details');
-  const origHtml = (btn && btn.getAttribute('data-orig-text')) || (btn ? btn.innerHTML : '<i class="fas fa-save"></i> Lưu dự án');
-  if (btn && !btn.getAttribute('data-orig-text')) btn.setAttribute('data-orig-text', origHtml);
-
-  const techInput = document.querySelector('#project-items-body input.lab-input-cell');
-  const techValue = techInput ? techInput.value.trim() : proj.TECH;
-
-  // 1. CẬP NHẬT GIAO DIỆN TỨC THÌ (0.0001 ms - ZERO LAG)
-  proj.TECH = techValue;
-  const allTechInputs = document.querySelectorAll('#project-items-body input.lab-input-cell');
-  allTechInputs.forEach(input => {
-    input.value = techValue;
-  });
-  await persistProjectMachines();
-
-  if (btn) {
-    btn.innerHTML = '✅ Đã lưu!';
-    btn.style.background = '#059669';
-    btn.style.borderColor = '#059669';
-    btn.style.color = '#ffffff';
-    if (btn._timer) clearTimeout(btn._timer);
-    btn._timer = setTimeout(() => {
-      if (btn) {
-        btn.innerHTML = origHtml;
-        btn.style.background = '';
-        btn.style.borderColor = '';
-        btn.style.color = '';
-      }
-    }, 1500);
+  if (btn.disabled) return;
+  const tech = document.querySelector('#project-items-body tr[data-equipment-name] td:nth-child(4) input')?.value.trim() || proj.TECH || '';
+  btn.disabled = true;
+  try {
+    if (!await persistProjectMachines()) return;
+    const response = await fetch(`${API_URL}/projects`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: proj.ID, title: proj.TITLE, tech, status: proj.STATUS })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || `HTTP ${response.status}`);
+    proj.TECH = tech;
+    showToast('Đã lưu dự án và danh sách thiết bị.', 'success');
+  } catch (error) {
+    showToast(`Không lưu được dự án: ${error.message}`, 'danger');
+  } finally {
+    btn.disabled = false;
   }
-  showToast("✅ Đã cập nhật và lưu thông tin dự án thành công!");
-
-  // 2. GỬI ĐỒNG BỘ BACKGROUND LÊN SERVER (KEEPALIVE)
-  const payload = {
-    id: proj.ID,
-    title: proj.TITLE,
-    tech: techValue,
-    status: proj.STATUS
-  };
-
-  fetch(`${API_URL}/projects`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    keepalive: true
-  }).then(res => res.json()).then(result => {
-    if (result.success && typeof fetchProjects === 'function') {
-      fetchProjects(projectCurrentPage, true);
-    }
-  }).catch(err => {
-    console.warn("⚠️ Lỗi đồng bộ dự án nền:", err.message);
-  });
 }
 
 /**
@@ -8503,26 +8524,23 @@ async function exportFile(format) {
   }
 }
 
-function saveCalibrationData() {
-    // Tối thiểu có mã quy trình hoặc phạm vi đo
-    if (!getSpecProcedureTableData() && !getSpecRangeTableData()) {
-        showToast('Vui lòng nhập Quy trình hiệu chuẩn hoặc Đặc trưng kĩ thuật!', 'warning');
-        return;
-    }
+function captureCalibrationEditorState() {
+    return {
+        editorRows: document.getElementById('measurement-results-editor').hidden ? captureTableData() : null,
+        specRows: isBalanceEquipment() ? null : [...document.querySelectorAll('#spec-range-table-body tr')].map(row =>
+            ['param', 'value', 'res', 'proc', 'ref'].map(field => row.querySelector(`.spec-${field}-input`)?.value || ''))
+    };
+}
 
-    const saveBtn = document.getElementById('btn-save-cal');
-    const originalHtml = (saveBtn && saveBtn.getAttribute('data-orig-text')) || (saveBtn ? saveBtn.innerHTML : '<i class="fa-solid fa-floppy-disk"></i> Lưu kết quả');
-    if (saveBtn && !saveBtn.getAttribute('data-orig-text')) {
-        saveBtn.setAttribute('data-orig-text', originalHtml);
-    }
-
+function captureCalibrationSnapshot() {
     const user = JSON.parse(localStorage.getItem('labmaster_user') || '{}');
     const certNoVal = document.getElementById('f-certno')?.value || '';
     const currentEq = window._currentWorkingEquipment || '';
+    const rawData = { ...(currentBalanceRawData() || currentOvenRawData()), ...captureCalibrationEditorState() };
     const payload = {
         certNo: certNoVal,
         instrumentName: txt('f-inst-vi'), instrumentNameEn: txt('f-inst-en'), manufacturer: txt('f-mfr'), manufacturerId: txt('f-mfr-id'), model: txt('f-model'), modelSerial: txt('f-model-sn'),
-        equipmentId: txt('f-id'), serialNumber: txt('f-sn'), customerName: txt('f-cust'),
+        equipmentId: txt('f-id'), serialNumber: txt('f-sn'), customerName: txt('f-cust'), customerAddress: txt('f-cust-addr'),
         calDate: txt('f-caldate'), reCalDate: syncNextCalibrationDate(),
         procedure: getSpecProcedureTableData(),
         refStandard: getSpecRefTableData(), 
@@ -8538,28 +8556,9 @@ function saveCalibrationData() {
         standards: collectAllStandards(),
         balanceRawData: currentBalanceRawData(),
         ovenRawData: currentOvenRawData(),
-        raw_data: currentBalanceRawData() || currentOvenRawData()
+        raw_data: rawData
     };
 
-    // 1. PHẢN HỒI GIAO DIỆN TỨC THÌ TRONG 0.0001 ms (ZERO LAG)
-    if (saveBtn) {
-        saveBtn.innerHTML = '<i class="fa-solid fa-check"></i> Đã lưu!';
-        saveBtn.style.background = '#059669';
-        saveBtn.style.borderColor = '#059669';
-        saveBtn.style.color = '#ffffff';
-        if (saveBtn._timer) clearTimeout(saveBtn._timer);
-        saveBtn._timer = setTimeout(() => {
-            if (saveBtn) {
-                saveBtn.innerHTML = originalHtml;
-                saveBtn.style.background = '';
-                saveBtn.style.borderColor = '';
-                saveBtn.style.color = '';
-            }
-        }, 1500);
-    }
-    showToast("Đã lưu dữ liệu thành công!", "success");
-
-    // 2. LƯU BỘ NHỚ LOCALSTORAGE TỨC THÌ (0.0001 ms) CHO CẢ HAI KHÓA CACHE
     const currentEqName = currentEq || '';
     const compositeCertNumber = currentEqName ? `${certNoVal}_${currentEqName}` : certNoVal;
     const savedCalData = {
@@ -8587,7 +8586,7 @@ function saveCalibrationData() {
             DIRECTOR: payload.director,
             SPEC_RANGE: payload.specRange,
             SPEC_RESOLUTION: payload.specResolution,
-            RAW_DATA: window._balanceData ? JSON.stringify(window._balanceData) : (window._ovenData ? JSON.stringify(window._ovenData) : '')
+            RAW_DATA: rawData
         },
         points: payload.points.map(p => ({
             PARAMETER_NAME: p.parameterName,
@@ -8609,28 +8608,64 @@ function saveCalibrationData() {
         }))
     };
 
-    const calCacheKey = `lm_cal_${certNoVal}_${currentEqName}`;
-    if (typeof cacheSet === 'function') {
-        cacheSet(calCacheKey, savedCalData, 300000);
-    }
-    try {
-        const legacyCacheKey = `labmaster_cache_${certNoVal}_${currentEqName}`;
-        localStorage.setItem(legacyCacheKey, JSON.stringify({ payload, updatedAt: Date.now() }));
-    } catch(e) {}
+    return {
+        payload,
+        record: savedCalData
+    };
+}
 
-    // 3. ĐỒNG BỘ BACKGROUND ASYNC LÊN MÁY CHỦ (KEEPALIVE)
-    fetch(`${API_URL}/calibration/save`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        keepalive: true
-    }).then(res => res.json()).then(result => {
-        if (!result.success) {
-            console.warn("⚠️ Cảnh báo lưu nền:", result.error);
-        }
-    }).catch(err => {
-        console.warn("⚠️ Mạng yếu, dữ liệu đã được lưu an toàn trong máy:", err.message);
-    });
+function calibrationDraftKey(projectId, equipmentName) {
+    return `lm_cal_draft:${encodeURIComponent(projectId)}:${encodeURIComponent(equipmentName)}`;
+}
+
+function readCalibrationDraft(projectId, equipmentName) {
+    try {
+        return JSON.parse(sessionStorage.getItem(calibrationDraftKey(projectId, equipmentName)) || 'null');
+    } catch (_) {
+        return null;
+    }
+}
+
+function storeCalibrationDraft(snapshot) {
+    const state = history.state;
+    if (!['workspace', 'preview'].includes(state?.view)) return null;
+    const key = calibrationDraftKey(state.projectId, state.equipmentName);
+    const contents = JSON.stringify(snapshot || captureCalibrationSnapshot());
+    try {
+        sessionStorage.setItem(key, contents);
+        return { key, contents };
+    } catch (_) {
+        return null;
+    }
+}
+
+async function saveCalibrationData() {
+    const btn = document.getElementById('btn-save-cal');
+    if (btn.disabled) return;
+    const snapshot = captureCalibrationSnapshot();
+    const { payload, record } = snapshot;
+    if (!payload.certNo) {
+        showToast('Thiếu số chứng nhận.', 'warning');
+        return;
+    }
+    const draft = storeCalibrationDraft(snapshot);
+    btn.disabled = true;
+    try {
+        const response = await fetch(`${API_URL}/calibration/save`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.error || `HTTP ${response.status}`);
+        if (typeof cacheSet === 'function') cacheSet(`lm_cal_${payload.certNo}_${payload.equipmentName}`, record, 300000);
+        try {
+            if (draft && sessionStorage.getItem(draft.key) === draft.contents) sessionStorage.removeItem(draft.key);
+        } catch (_) { /* storage unavailable */ }
+        showToast('Đã lưu dữ liệu hiệu chuẩn.', 'success');
+    } catch (error) {
+        showToast(draft ? `Đã giữ bản nháp trong tab. Lỗi lưu máy chủ: ${error.message}` : `Lỗi lưu máy chủ: ${error.message}`, 'danger');
+    } finally {
+        btn.disabled = false;
+    }
 }
 
 // Hỗ trợ phím tắt Ctrl+S (hoặc Cmd+S) để lưu dữ liệu hiệu chuẩn nhanh chóng
@@ -8733,7 +8768,7 @@ function populateCalibrationForm(result) {
         updateRowCount();
     } else if (result.points && result.points.length > 0) {
         fillCalibrationTableRows(isJis ? measurementReport.withJisHammer?.(savedPoints) ?? savedPoints : savedPoints);
-    } else if (eq && Array.isArray(eq.formPoints) && eq.formPoints.length > 0) {
+    } else if (!c.RAW_DATA && eq && Array.isArray(eq.formPoints) && eq.formPoints.length > 0) {
         // TRUY XUẤT BẢNG KẾT QUẢ TỪ DATABASE EQUIPMENT
         console.log("Truy xuất bảng kết quả từ Database Equipment cho:", resolvedName);
         selectEquipmentTemplate(resolvedName);
@@ -8750,9 +8785,12 @@ function populateCalibrationForm(result) {
     // Khôi phục dữ liệu thô Oven / Balance nếu có (không có thì reset về dữ liệu mẫu của máy hiện tại)
     window._ovenData = null;
     window._balanceData = null;
+    let editorRows, specRows;
     if (c.RAW_DATA) {
         try {
             const rawObj = typeof c.RAW_DATA === 'string' ? JSON.parse(c.RAW_DATA) : c.RAW_DATA;
+            editorRows = rawObj?.editorRows;
+            specRows = rawObj?.specRows;
             if (rawObj && Array.isArray(rawObj.tables) && rawObj.tables.length > 0) {
                 window._ovenData = rawObj;
                 measurementReport.ovenGroups(rawObj, result.points || []).forEach(group => {
@@ -8765,6 +8803,13 @@ function populateCalibrationForm(result) {
         } catch (e) {
             console.warn("Lỗi parse RAW_DATA:", e);
         }
+    }
+    if (Array.isArray(specRows) && !isBalanceEquipment()) {
+        document.getElementById('spec-range-table-body').replaceChildren();
+        specRows.forEach(values => addSpecRangeRow(...values));
+    }
+    if (Array.isArray(editorRows) && document.getElementById('measurement-results-editor').hidden) {
+        renderTableFromData(editorRows, true);
     }
     checkAndToggleOvenWorkspace();
     checkAndToggleBalanceWorkspace();
@@ -9186,6 +9231,7 @@ document.addEventListener('DOMContentLoaded', () => {
 /* ====== INIT ====== */
 fetchProjects(1).finally(() => {
   initPageData().catch(error => console.warn('Không tải được dữ liệu mẫu sau danh sách dự án:', error));
+  restoreProjectScreen(history.state).catch(error => showToast(error.message, 'danger'));
 });
 
 const userSession = localStorage.getItem('labmaster_user');
@@ -9221,6 +9267,13 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 function resetWorkspaceForm() {
+    activeMeasurementProfile = null;
+    document.getElementById('measurement-results-editor').hidden = true;
+    document.getElementById('generic-results-editor').hidden = false;
+    document.getElementById('generic-results-editor').style.display = '';
+    window._ovenData = null;
+    window._balanceData = null;
+    standards = [];
     const inputs = document.querySelectorAll('#calibration-editor-view input[type=text], #calibration-editor-view textarea');
     if (inputs && inputs.length > 0) {
         inputs.forEach(el => {
@@ -9488,7 +9541,7 @@ function getCalibrationPayload({ forExport = false } = {}) {
     accreditedMethods: (typeof calibrateMethods !== 'undefined' && Array.isArray(calibrateMethods)) ? calibrateMethods : [],
     balanceRawData:    balanceRawData || null,
     ovenRawData:       ovenRawData || null,
-    raw_data:          balanceRawData || ovenRawData || null
+    raw_data:          { ...(balanceRawData || ovenRawData), ...captureCalibrationEditorState() }
   };
 }
 
@@ -9561,6 +9614,9 @@ function renderPdfIframe(blobUrl) {
 
 function showPreviewTab(tab) {
   currentPreviewTab = tab === 'word' ? 'word' : 'pdf';
+  if (history.state?.view === 'preview') {
+    history.replaceState({ ...history.state, previewTab: currentPreviewTab }, '');
+  }
   for (const name of ['pdf', 'word']) {
     const button = document.getElementById('btn-preview-' + name);
     const selected = name === currentPreviewTab;
@@ -9759,8 +9815,31 @@ document.addEventListener('DOMContentLoaded', () => {
   if (editorView) {
     editorView.addEventListener('input', schedulePdfPrewarm);
     editorView.addEventListener('change', schedulePdfPrewarm);
+    const saveDraft = () => storeCalibrationDraft();
+    editorView.addEventListener('input', saveDraft);
+    editorView.addEventListener('change', saveDraft);
+    editorView.addEventListener('click', event => {
+      if (event.target.closest('.form-card') && event.target.closest('button, .suggestion-item')) {
+        queueMicrotask(saveDraft);
+      }
+    });
   }
 });
+
+async function restoreProjectScreen(state) {
+  const projectId = state?.projectId;
+  if (!projectId || !['detail', 'workspace', 'preview'].includes(state.view)) return;
+  if (!projectsList.some(project => project.ID === projectId)) {
+    const response = await fetch(`${API_URL}/projects/${encodeURIComponent(projectId)}`);
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || result.message || 'Không tải được dự án.');
+    projectsList.push(result.data);
+  }
+  await viewProjectDetail(projectId, true);
+  if (state.view === 'detail' || !state.equipmentName) return;
+  const opened = await openCalibrationWorkspace(state.equipmentName, true);
+  if (opened && state.view === 'preview') switchToPreview(true);
+}
 
 // ====== BROWSER HISTORY & BACK BUTTON ("<-") HANDLING ======
 if (!history.state) {
@@ -9774,6 +9853,12 @@ window.addEventListener('popstate', (event) => {
   const calibEditorView = document.getElementById('calibration-editor-view');
   const editorView = document.getElementById('editor-view');
   const previewView = document.getElementById('preview-view');
+
+  if (['workspace', 'preview'].includes(state?.view) &&
+      (state.projectId !== currentProjectId || state.equipmentName !== window._currentWorkingEquipment)) {
+    restoreProjectScreen(state).catch(error => showToast(error.message, 'danger'));
+    return;
+  }
 
   // 1. Khi đang ở 'preview' và bấm Back "<-" trên trình duyệt Chrome:
   // Browser pop state sẽ trả về state 'workspace'

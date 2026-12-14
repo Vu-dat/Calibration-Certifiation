@@ -845,6 +845,32 @@ document.addEventListener("DOMContentLoaded", () => {
             </div>
         </div>
 
+        <section id="balance-lookup-panel" hidden>
+            <h3>Dữ liệu hiệu chuẩn từ Balance.xlsx</h3>
+            <p id="balance-lookup-status" role="status"></p>
+            <div class="db-admin-grid">
+                <div class="field-group">
+                    <label for="balance-lookup-division">Độ chia d</label>
+                    <select id="balance-lookup-division" onchange="renderBalanceLookupCapacities()"></select>
+                </div>
+                <div class="field-group">
+                    <label for="balance-lookup-capacity">Mức cân Max</label>
+                    <select id="balance-lookup-capacity" onchange="renderBalanceLookupPoints()"></select>
+                </div>
+            </div>
+            <p id="balance-lookup-loads"></p>
+            <div style="overflow-x:auto">
+                <table class="data-table" style="width:100%">
+                    <thead><tr><th>Mức cân kiểm</th><th>Độ KĐBĐ</th><th>Dung sai</th></tr></thead>
+                    <tbody id="balance-lookup-points"></tbody>
+                </table>
+            </div>
+            <details id="balance-reference-tables" hidden>
+                <summary>Bảng dung sai tham chiếu</summary>
+                <div id="balance-reference-content"></div>
+            </details>
+        </section>
+
         <div style="overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 20px 0; border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); background: var(--surface);">
             <table id="calibration-table" style="width: 100%; border-collapse: collapse; table-layout: fixed; font-family: Arial, sans-serif; font-size: 13px; text-align: center;">
                 <thead>
@@ -1634,6 +1660,66 @@ async function fetchEquipmentTemplates(searchQuery = '') {
       return [...new Set(points.flatMap(point => String(point.standardEquipment || '').split(/[\s,;]+/).filter(Boolean)))];
     }
 
+    let dbBalanceMatrix = {};
+
+    async function showBalanceLookup(eq) {
+        const panel = document.getElementById('balance-lookup-panel');
+        panel.hidden = eq.EQUIPMENT_ID !== 'EQ-000037';
+        if (panel.hidden) return;
+
+        const status = document.getElementById('balance-lookup-status');
+        const division = document.getElementById('balance-lookup-division');
+        dbBalanceMatrix = {};
+        division.replaceChildren();
+        renderBalanceLookupCapacities();
+        status.textContent = 'Đang tải dữ liệu Balance…';
+        try {
+            const response = await fetch(`${TARGET_URL}/api/balance-lookup`, { cache: 'no-store' });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const { matrix, sourceMatrix, source } = await response.json();
+            dbBalanceMatrix = matrix;
+            const divisions = Object.keys(matrix).filter(key => matrix[key].length);
+            division.replaceChildren(...divisions.map(key => new Option(key, key)));
+            const count = divisions.reduce((total, key) => total + matrix[key].length, 0);
+            status.textContent = `${count} cấu hình • ${source === 'database' ? 'Database Equipment' : 'Bản dữ liệu Excel đi kèm'}`;
+            renderBalanceLookupCapacities();
+            renderBalanceReferenceTables(sourceMatrix);
+        } catch (error) {
+            status.textContent = `Không tải được dữ liệu Balance (${error.message}).`;
+        }
+    }
+
+    function renderBalanceLookupCapacities() {
+        const division = document.getElementById('balance-lookup-division').value;
+        const capacity = document.getElementById('balance-lookup-capacity');
+        capacity.replaceChildren(...(dbBalanceMatrix[division] || []).map((entry, index) =>
+            new Option(entry.maxLabel, String(index))));
+        renderBalanceLookupPoints();
+    }
+
+    function renderBalanceLookupPoints() {
+        const division = document.getElementById('balance-lookup-division').value;
+        const index = document.getElementById('balance-lookup-capacity').value;
+        const entry = dbBalanceMatrix[division]?.[index];
+        const loads = document.getElementById('balance-lookup-loads');
+        const body = document.getElementById('balance-lookup-points');
+        loads.textContent = entry
+            ? `Độ chính xác ${entry.accuracyClass || '—'} · Tải lặp lại ${entry.repeatabilityLoad ?? '—'} ${entry.unit} · Tải lệch góc ${entry.eccentricityLoad ?? '—'} ${entry.unit}`
+            : '';
+        body.innerHTML = (entry?.testPoints || []).map((load, i) =>
+            `<tr><td>${escHtml(`${load} ${entry.unit}`)}</td><td>${escHtml(entry.uncertainties[i] ?? '')}</td><td>${escHtml(entry.tolerances[i] ?? '')}</td></tr>`).join('');
+    }
+
+    function renderBalanceReferenceTables(sourceMatrix = {}) {
+        const tables = Object.entries(sourceMatrix).filter(([, rows]) => rows.length);
+        document.getElementById('balance-reference-tables').hidden = !tables.length;
+        const cellText = cell => cell?.richText?.map(run => run.text).join('') ?? cell?.result ?? cell?.text ?? cell ?? '';
+        document.getElementById('balance-reference-content').innerHTML = tables.map(([sheet, rows]) =>
+            `<h4>${escHtml(sheet)}</h4><div style="overflow-x:auto"><table class="data-table"><tbody>` +
+            rows.map(row => `<tr>${row.map(cell => `<td>${escHtml(cellText(cell))}</td>`).join('')}</tr>`).join('') +
+            '</tbody></table></div>').join('');
+    }
+
     function editEqFromAPI(index) {
         const eq = fetchedEquipments[index];
         if (!eq) return;
@@ -1641,6 +1727,7 @@ async function fetchEquipmentTemplates(searchQuery = '') {
         currentId = eq.NAME;
         currentEquipmentId = eq.EQUIPMENT_ID || eq.NAME;
         showView('edit-view');
+        showBalanceLookup(eq);
 
         document.getElementById('edit-title').innerText = "Detail: " + eq.NAME;
         if (document.getElementById('in-name')) document.getElementById('in-name').value = eq.NAME || eq.standard_name || '';
@@ -1736,6 +1823,7 @@ async function fetchEquipmentTemplates(searchQuery = '') {
 
         data.push({
           paramName: paramName || '',
+          startsGroup: Boolean(row.querySelector('.group-header')),
           calPoint: (row.querySelector('.point-input') || {}).value || '',
           asFound: asFound,
           uncertainty: (row.querySelector('.unc') || {}).value || '',
@@ -1763,8 +1851,8 @@ async function fetchEquipmentTemplates(searchQuery = '') {
       var i = 0;
       while (i < data.length) {
         var paramName = data[i].paramName;
-        var j = i;
-        while (j < data.length && data[j].paramName === paramName &&
+        var j = i + 1;
+        while (j < data.length && !data[j].startsGroup && data[j].paramName === paramName &&
             (paramName !== measurementReport.lissajousLabel || data[j].refValue === data[i].refValue)) j++;
         var groupSize = j - i;
 
@@ -1855,12 +1943,13 @@ async function fetchEquipmentTemplates(searchQuery = '') {
     function addDbParameterRow() {
       var existing = captureDbTableData();
       existing.push({
-        paramName: '',
+        paramName: '', startsGroup: true,
         calPoint: '', asFound: '',
         uncertainty: '', refValue: '', tolerance: '', conformity: '',
         standardEquipment: ''
       });
       renderDbTableFromData(existing);
+      document.querySelector('#calibration-table-rows tr:last-child .param-input')?.focus();
     }
 
     function dbParameterBounds(button) {
@@ -1877,13 +1966,17 @@ async function fetchEquipmentTemplates(searchQuery = '') {
     function addDbPointRow(button) {
       const data = captureDbTableData();
       if (!data.length) return addDbParameterRow();
-      const [start, end] = dbParameterBounds(button);
-      data.splice(end, 0, {
-        paramName: data[start].paramName, standardEquipment: data[start].standardEquipment,
-        calPoint: '', asFound: '', uncertainty: '', refValue: '', tolerance: '', conformity: ''
+      const rows = [...document.querySelectorAll('#calibration-table-rows tr')];
+      const selected = button ? rows.indexOf(button.closest('tr')) : data.length - 1;
+      if (selected < 0) return;
+      const previous = data[selected];
+      data.splice(selected + 1, 0, {
+        paramName: previous.paramName, standardEquipment: previous.standardEquipment,
+        calPoint: '', asFound: '', uncertainty: previous.uncertainty,
+        refValue: previous.refValue, tolerance: previous.tolerance, conformity: ''
       });
       renderDbTableFromData(data);
-      document.querySelectorAll('#calibration-table-rows .point-input')[end]?.focus();
+      document.querySelectorAll('#calibration-table-rows .point-input')[selected + 1]?.focus();
     }
 
     function deleteDbParameter(button) {

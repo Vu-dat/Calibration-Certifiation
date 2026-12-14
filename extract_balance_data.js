@@ -9,7 +9,7 @@
  * - Các Sheet dung sai chung (0.01kg, 0.1kg, 1kg) chỉ chứa bảng tỉ lệ dung sai để
  *   so sánh, không chứa khối thông số riêng. Nơi đó xuất ra key `sourceMatrices`.
  *
- * Chạy: node extract_balance_data.js
+ * Chạy: node extract_balance_data.js [--import-db]
  */
 
 const path = require('path');
@@ -264,6 +264,7 @@ async function extract() {
         }
 
         if (!entries.length) {
+            sourceMatrices[sheetName] = buildSharedMatrix(ws);
             warnings.push(`Sheet "${sheetName}" không có khối thông số nào (chỉ chứa bảng dung sai chung) → []`);
         }
 
@@ -288,10 +289,30 @@ async function extract() {
     return result;
 }
 
+async function importBalanceLookup(matrix) {
+    const db = require('./db');
+    try {
+        await db.begin(async tx => {
+            await tx`ALTER TABLE equipment_templates ADD COLUMN IF NOT EXISTS balance_lookup JSONB`;
+            const [updated] = await tx`
+                UPDATE equipment_templates SET balance_lookup = ${tx.json(matrix)}
+                WHERE name = 'Balance' AND equipment_id = 'EQ-000037'
+                RETURNING equipment_id
+            `;
+            if (!updated) throw new Error('Không tìm thấy mẫu Balance EQ-000037 trong Database Equipment.');
+        });
+        console.log('Đã nhập Balance.xlsx vào mẫu Balance EQ-000037.');
+    } finally {
+        await db.end();
+    }
+}
+
 if (require.main === module) {
-    extract().catch(err => {
-        console.error('❌ Lỗi trích xuất:', err.message);
-        process.exit(1);
+    extract().then(async matrix => {
+        if (process.argv.includes('--import-db')) await importBalanceLookup(matrix);
+    }).catch(err => {
+        console.error('❌ Lỗi xử lý Balance.xlsx:', err.message);
+        process.exitCode = 1;
     });
 }
 
