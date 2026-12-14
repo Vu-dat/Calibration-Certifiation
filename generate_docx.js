@@ -652,7 +652,7 @@ function createResultTables(tables, fixedLayout = false) {
     });
 }
 
-function createSignatureTable(cert, widths) {
+function createSignatureTable(cert, widths, clearance = signatureClearance) {
     const spacing = { before: 0, after: 0, line: 240, lineRule: 'auto' };
     const labels = [
         ['PHỤ TRÁCH PHÒNG HIỆU CHUẨN', 'HEAD OF CALIBRATION LAB.'],
@@ -667,7 +667,7 @@ function createSignatureTable(cert, widths) {
         })), widths[index]))
     });
     return new Table({
-        rows: [row(labels, 0, true), row([[''], ['']], signatureClearance, true),
+        rows: [row(labels, 0, true), row([[''], ['']], clearance, true),
             row([[cert.HEAD_OF_LAB || ''], [cert.DIRECTOR || '']], 278, false)],
         width: { size: widths[0] + widths[1], type: WidthType.DXA },
         columnWidths: widths,
@@ -1459,7 +1459,8 @@ async function main(opts) {
         //  FOOTER
         // ═══════════════════════════════════════════════════════════════
         // Footer (giống file mẫu: bảng 3 cột không border + 1 line ngang bên dưới)
-        const createFooter = (leadingContent = []) => new Footer({
+        const heatPress = measurementReport.isHeatPress(cert.EQUIPMENT_ID, tpl?.NAME, ...names);
+        const createFooter = (leadingContent = [], bottomSpacing = 220) => new Footer({
             children: [
                 ...leadingContent,
                 new Paragraph({
@@ -1490,7 +1491,7 @@ async function main(opts) {
                                                     italics: true,
                                                 })
                                             ],
-                                            spacing: { before: 0, after: 220 }
+                                            spacing: { before: 0, after: bottomSpacing }
                                         })
                                     ],
                                     width: { size: 2547, type: WidthType.DXA },
@@ -1509,7 +1510,7 @@ async function main(opts) {
                                                     italics: true,
                                                 })
                                             ],
-                                            spacing: { before: 0, after: 220 }
+                                            spacing: { before: 0, after: bottomSpacing }
                                         })
                                     ],
                                     width: { size: 5812, type: WidthType.DXA },
@@ -1543,7 +1544,7 @@ async function main(opts) {
                                                     size: 20,
                                                 })
                                             ],
-                                            spacing: { before: 0, after: 220 }
+                                            spacing: { before: 0, after: bottomSpacing }
                                         })
                                     ],
                                     width: { size: 2098, type: WidthType.DXA },
@@ -1685,7 +1686,7 @@ async function main(opts) {
                 ], 2132, 2),
                 bodyCell([
                     firstPagePara(displayInstVi, { fontSize: 10, bold: true }),
-                    displayInstEn ? firstPagePara(displayInstEn, { fontSize: 10, bold: true }) : null,
+                    displayInstEn ? firstPagePara(displayInstEn, { fontSize: 10, bold: true, italics: heatPress }) : null,
                 ].filter(Boolean), 9072, 13),
             ]
         }));
@@ -1851,6 +1852,7 @@ async function main(opts) {
             t1Rows.push(new TableRow({
                 children: [
                     bodyCell(std ? standardPara(measurementReport.isF1WeightSetName(name) ? name.trim().replace(/\s+/g, '\u00a0') : name, {
+                        italics: heatPress,
                         fontSize: measurementReport.isF1WeightSetName(name) ? 8
                             : reportProfile?.aatccWasher || mieleWasher && std.EQ_CODE === 'LAB-THERMO.03' ? 8.5 : 10
                     }) : [], 2132, 2),
@@ -1877,8 +1879,9 @@ async function main(opts) {
         globalT1FontSize = 10;
         const isChamber = [...names, cert.EQUIPMENT_ID].some(chamberReport.matches);
         const firstPageFooter = createFooter([
-            createSignatureTable(cert, signatureWidths(tpl?.NAME, ...names))
-        ]);
+            createSignatureTable(cert, signatureWidths(tpl?.NAME, ...names),
+                heatPress ? signatureClearance - 360 : signatureClearance)
+        ], heatPress ? 120 : undefined);
 
         children.push(
             new Paragraph({
@@ -2250,8 +2253,8 @@ async function main(opts) {
         const t3Rows = [];
         const pressureTesterNotes = Boolean(reportProfile?.hydraulic || reportProfile?.hydrostatic);
         const notesWidth = pressureTesterNotes ? 11140 : 11483;
-        const notesPara = pressureTesterNotes
-            ? (text, options) => para(text, { ...options, spacing: { before: 0, after: 0, line: 260, lineRule: 'auto' } })
+        const notesPara = pressureTesterNotes || heatPress
+            ? (text, options) => para(text, { ...options, spacing: { before: 0, after: 0, line: heatPress ? 240 : 260, lineRule: 'auto' } })
             : para;
         const notesCell = pressureTesterNotes
             ? (content, width) => t1Cell(content, width, 1, {
@@ -2262,7 +2265,8 @@ async function main(opts) {
         // Row 1: Ghi chú/ Note:
         t3Rows.push(new TableRow({
             children: [
-                notesCell(notesPara('Ghi chú/ Note:', { fontSize: 8, bold: true }), notesWidth)
+                notesCell(notesPara(heatPress ? [{ text: 'Ghi chú/ ' }, { text: 'Note:', italics: true }] : 'Ghi chú/ Note:',
+                    { fontSize: 8, bold: true }), notesWidth)
             ]
         }));
 
@@ -2468,6 +2472,9 @@ async function main(opts) {
             children.push(para('', { spacing: { before: 0, after: 0, line: 320, lineRule: 'exact' } }), notesTable);
         } else {
             children.push(parentNotesTable);
+            if (heatPress) {
+                children.push(para('', { fontSize: 1, spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' } }));
+            }
         }
 
         // ═══════════════════════════════════════════════════════════════

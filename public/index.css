@@ -1248,6 +1248,9 @@ textarea {
 .cert-page-1 .cert-sign + .cert-footer {
   margin-top: 7mm;
 }
+.cert-heat-press :is(.cert-instrument-en, .cert-std-table td:first-child) { font-style: italic; }
+.cert-page-1.cert-heat-press .cert-sign-name { margin-top: 31mm; }
+.cert-page-1.cert-heat-press .cert-sign + .cert-footer { margin-top: 4mm; }
 .cert-page-compact .cert-info-grid td { padding-block: 1mm; }
 .cert-page-1-body .cert-spec-table th,
 .cert-page-1-body .cert-spec-table td,

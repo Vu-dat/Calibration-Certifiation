@@ -1941,12 +1941,15 @@ async function fetchEquipmentTemplates(searchQuery = '') {
 
     // Add a new parameter row (tên TRỐNG để nhập thông số mới)
     function addDbParameterRow() {
-      var existing = captureDbTableData();
+      const existing = captureDbTableData();
+      const previous = existing.at(-1);
       existing.push({
         paramName: '', startsGroup: true,
         calPoint: '', asFound: '',
-        uncertainty: '', refValue: '', tolerance: '', conformity: '',
-        standardEquipment: ''
+        uncertainty: previous?.uncertainty ?? '',
+        refValue: previous?.refValue ?? '',
+        tolerance: previous?.tolerance ?? '',
+        conformity: '', standardEquipment: ''
       });
       renderDbTableFromData(existing);
       document.querySelector('#calibration-table-rows tr:last-child .param-input')?.focus();

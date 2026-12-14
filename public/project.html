@@ -24,7 +24,7 @@
     <link rel="dns-prefetch" href="https://fonts.googleapis.com">
     <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="index.css?v=certificate-4">
+    <link rel="stylesheet" href="index.css?v=certificate-5">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <title>Quản lý Dự Án – LabMaster Pro</title>
     <style>
@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=43"></script>
+    <script src="./measurement_report.js?v=44"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -5771,7 +5771,13 @@ function syncGroupParamName(firstRow, newName) {
 
 function addCalResultRow() {
   const data = captureTableData();
-  data.push({ paramName: '', calPoint: '', startsGroup: true });
+  const previous = data.at(-1);
+  data.push({
+    paramName: '', calPoint: '', startsGroup: true,
+    uncertainty: previous ? previous.uncertainty : '',
+    refValue: previous ? previous.refValue : '',
+    tolerance: previous ? previous.tolerance : ''
+  });
   renderTableFromData(data, true);
   document.querySelector('#calibration-table-body tr:last-child .param-display, #calibration-table-body tr:last-child textarea')?.focus();
 }
@@ -7718,6 +7724,7 @@ window.addEventListener('beforeprint', fitCertificatePrintPage);
 window.addEventListener('afterprint', fitCertificatePrintPage);
 
 function buildPrintTemplateHtml() {
+  const heatPress = measurementReport.isHeatPress(window._currentWorkingEquipment, txt('f-inst-en'), txt('f-id'));
   const allStd = collectAllStandards();
   const allRes = measurementReport.withWascatorPoints(collectCalibrationResults(), window._currentWorkingEquipment, txt('f-inst-en'));
   const certNo = txt('f-certno');
@@ -7774,7 +7781,7 @@ function buildPrintTemplateHtml() {
   
   // ═══ PAGE 1 ═══
   html += `
-    <div class="cert-page cert-page-1${compactFirstPage ? ' cert-page-compact' : ''}">
+    <div class="cert-page cert-page-1${compactFirstPage ? ' cert-page-compact' : ''}${heatPress ? ' cert-heat-press' : ''}">
       ${buildCertHeaderHtml(certNo, calDate)}
       <div class="cert-page-1-body">
       <table class="cert-info-grid">
@@ -7784,7 +7791,7 @@ function buildPrintTemplateHtml() {
         </tr>
         <tr>
           <td class="lbl">2. Tên thiết bị:<br><span class="lbl-en">Instrument</span></td>
-          <td class="val" colspan="3"><span class="val-b">${escHtml(txt('f-inst-vi'))}</span><br><span class="val-b">${escHtml(txt('f-inst-en'))}</span></td>
+          <td class="val" colspan="3"><span class="val-b">${escHtml(txt('f-inst-vi'))}</span><br><span class="val-b cert-instrument-en">${escHtml(txt('f-inst-en'))}</span></td>
         </tr>
         <tr class="cert-equipment-details">
           <td class="lbl">3. Nhà sản xuất:<br><span class="lbl-en">Manufacturer</span></td>

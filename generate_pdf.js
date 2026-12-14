@@ -400,12 +400,13 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     [rightLabelX, rightX - rightLabelX - 5, right],
     [rightX, CONTENT_R - rightX, [entry(rightValue, bold)]]
   );
+  const heatPress = measurementReport.isHeatPress(cert.EQUIPMENT_ID, tpl?.NAME, instEn);
   const wideDateLabels = measurementReport.isBalanceInstrument(cert.EQUIPMENT_ID, tpl?.NAME, inst, instEn)
     || measurementReport.isScorchTester(cert.EQUIPMENT_ID, tpl?.NAME, instEn);
   const blocks = [
     party(labels(VN.sec1, VN.sec1En)),
     columns([LBL_X, leftLabelWidth, labels(VN.sec2, VN.sec2En)],
-      [VAL_X, valueWidth, [entry(inst, true), ...(instEn ? [entry(instEn, true)] : [])]]),
+      [VAL_X, valueWidth, [entry(inst, true), ...(instEn ? [entry(instEn, true, heatPress)] : [])]]),
     pair(labels(VN.sec3, VN.sec3En), manuf, labels(VN.sec5, VN.sec5En), model, false, referenceX, procedureX),
     pair(labels(VN.sec4, VN.sec4En), eid, labels(VN.sec6, VN.sec6En), serial, false, referenceX, procedureX),
     (top, settings, render, place) => drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place),
@@ -419,7 +420,7 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     columns([LBL_X, leftLabelWidth, labels('14. Điều kiện môi trường:', VN.sec14En)],
       [VAL_X, 106, labels(VN.temp, VN.tempEn)], [246.8, 105, [entry(normalizeDegree(temp))]],
       [360.4, 88, labels(VN.humi, VN.humiEn)], [452.4, CONTENT_R - 452.4, [entry(humi)]]),
-    (top, settings, render, place) => drawStandardsTable(doc, stds, top, settings, render, place, [tpl?.NAME, cert.EQUIPMENT_ID, cert.INSTRUMENT_NAME_EN].some(measurementReport.isMieleWasher))
+    (top, settings, render, place) => drawStandardsTable(doc, stds, top, settings, render, place, [tpl?.NAME, cert.EQUIPMENT_ID, cert.INSTRUMENT_NAME_EN].some(measurementReport.isMieleWasher), heatPress)
   ];
   const noBreak = (y) => y;
   const measure = settings => blocks.reduce((height, block) => height + block(0, settings, false, noBreak), 0);
@@ -728,7 +729,7 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
 }
 
 // Standards table (section 15)
-function drawStandardsTable(doc, stds, top, settings, render, place, mieleWasher) {
+function drawStandardsTable(doc, stds, top, settings, render, place, mieleWasher, heatPress) {
   var STD_X = [27.0, 133.6, 251.1, 363.1, 475.2];
   sf(doc, false); doc.fontSize(settings.fontSize);
   const lineHeight = doc.currentLineHeight(true);
@@ -755,17 +756,22 @@ function drawStandardsTable(doc, stds, top, settings, render, place, mieleWasher
       var s = stds[si];
       const { EQ_NAME: name = '', STD_CERT_NO: certNo = '', LINK: trace = '', VALIDITY: due = '' } = s;
       var vs = [name, s.EQ_CODE || '', certNo, trace, displayStandardDueDate(due)];
-      sf(doc, false); doc.fontSize(settings.fontSize).fillColor('#000000');
+      sf(doc, false, heatPress); doc.fontSize(settings.fontSize).fillColor('#000000');
       const oneLineName = measurementReport.isF1WeightSetName(name);
       if (oneLineName) vs[0] = name.trim().replace(/\s+/g, ' ');
       const nameSize = oneLineName ? Math.min(settings.fontSize, settings.fontSize * (widths[0] - 1) / doc.widthOfString(vs[0]))
         : mieleWasher && s.EQ_CODE === 'LAB-THERMO.03' ? 8.5 : settings.fontSize;
-      const rowHeight = Math.max(lineHeight, ...vs.map((value, index) =>
-        doc.fontSize(index === 0 ? nameSize : settings.fontSize)
-          .heightOfString(String(value), {width: widths[index], lineGap: 0}))) + pad;
+      const rowHeight = Math.max(lineHeight, ...vs.map((value, index) => {
+        sf(doc, false, heatPress && index === 0);
+        return doc.fontSize(index === 0 ? nameSize : settings.fontSize)
+          .heightOfString(String(value), {width: widths[index], lineGap: 0});
+      })) + pad;
       y = place(y, rowHeight);
-      if (render) for (var ci = 0; ci < 5; ci++) doc.fontSize(ci === 0 ? nameSize : settings.fontSize)
-        .text(String(vs[ci]), STD_X[ci], y, {width: widths[ci], lineGap: 0});
+      if (render) for (var ci = 0; ci < 5; ci++) {
+        sf(doc, false, heatPress && ci === 0);
+        doc.fontSize(ci === 0 ? nameSize : settings.fontSize)
+          .text(String(vs[ci]), STD_X[ci], y, {width: widths[ci], lineGap: 0});
+      }
       y += rowHeight;
     }
   }
@@ -785,8 +791,9 @@ function signatureBlock(doc, cert, tpl, extraLines = 0) {
   const rightOptions = {width: rightWidth, align: 'center', lineGap: 0};
   const englishOffset = 12.8;
   const nameHeight = Math.max(doc.heightOfString(headLab, leftOptions), doc.heightOfString(director, rightOptions));
-  const minimumNameOffset = englishOffset + signatureClearance / 20 + extraLines * englishOffset;
-  const preferredNameOffset = 133.4 + extraLines * englishOffset;
+  const heatPress = measurementReport.isHeatPress(cert.EQUIPMENT_ID, tpl?.NAME, cert.INSTRUMENT_NAME_EN);
+  const minimumNameOffset = englishOffset + (signatureClearance - (heatPress ? 360 : 0)) / 20 + extraLines * englishOffset;
+  const preferredNameOffset = (heatPress ? 115.4 : 133.4) + extraLines * englishOffset;
   const nameOffset = Math.max(minimumNameOffset, preferredNameOffset);
   return {
     height: nameOffset + nameHeight,
@@ -2329,7 +2336,7 @@ async function main(opts) {
 
     // ═══ PAGE 1 ═══
     doc.addPage();
-    const signatureBottomLimit = 805;
+    const signatureBottomLimit = measurementReport.isHeatPress(cert.EQUIPMENT_ID, tpl?.NAME, cert.INSTRUMENT_NAME_EN) ? 808 : 805;
     const signature = signatureBlock(doc, cert, tpl, opts?.signatureNameExtraLines);
     const signatureTop = signatureBottomLimit - signature.height;
     const body = layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage,
