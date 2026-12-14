@@ -1754,22 +1754,27 @@ async function main(opts) {
         }));
 
         // Row 8: Calibration Date & Next Calibration Date
+        const scorchDates = measurementReport.isScorchTester(cert.EQUIPMENT_ID, tpl?.NAME, ...names);
+        const dateCell = scorchDates
+            ? { vAlign: 'top', margins: { top: 0, bottom: 0, left: 120, right: 30 } }
+            : { vAlign: 'top' };
+        const dateLabel = text => scorchDates ? text.replace(/ /g, '\u00a0') : text;
         t1Rows.push(new TableRow({
             height: rowHeight[5],
             children: [
                 bodyCell([
-                    firstPagePara('12. Ngày thực hiện:', { fontSize: 10 }),
-                    firstPagePara('Date of performance', { fontSize: balanceLayout ? 9 : 10, italics: true }),
-                ], 2132, 2, { vAlign: 'top' }),
+                    firstPagePara(dateLabel('12. Ngày thực hiện:'), { fontSize: 10 }),
+                    firstPagePara(dateLabel('Date of performance'), { fontSize: balanceLayout ? 9 : 10, italics: true }),
+                ], 2132, 2, dateCell),
                 bodyCell([
                     firstPagePara(parseDate(cert.CAL_DATE || ''), { fontSize: 10, bold: true }),
                 ], 4536, 6, { vAlign: 'top' }),
                 bodyCell([
-                    firstPagePara('13. Ngày thực hiện tiếp theo:', { fontSize: 8.5 }),
-                    firstPagePara('Date of next performance', { fontSize: 10, italics: true }),
-                ], 2830, 5, { vAlign: 'top' }),
+                    firstPagePara(dateLabel('13. Ngày thực hiện tiếp theo:'), { fontSize: scorchDates ? 10 : 8.5 }),
+                    firstPagePara(dateLabel('Date of next performance'), { fontSize: 10, italics: true }),
+                ], 2830, 5, dateCell),
                 bodyCell([
-                    firstPagePara(parseDate(measurementReport.nextCalibrationDate(cert.CAL_DATE)), { fontSize: balanceLayout ? 10 : 8.5, bold: true }),
+                    firstPagePara(parseDate(measurementReport.nextCalibrationDate(cert.CAL_DATE)), { fontSize: balanceLayout || scorchDates ? 10 : 8.5, bold: true }),
                 ], 1706, 2, { vAlign: 'top' }),
             ]
         }));

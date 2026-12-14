@@ -400,7 +400,8 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     [rightLabelX, rightX - rightLabelX - 5, right],
     [rightX, CONTENT_R - rightX, [entry(rightValue, bold)]]
   );
-  const balanceLayout = measurementReport.isBalanceInstrument(cert.EQUIPMENT_ID, tpl?.NAME, inst, instEn);
+  const wideDateLabels = measurementReport.isBalanceInstrument(cert.EQUIPMENT_ID, tpl?.NAME, inst, instEn)
+    || measurementReport.isScorchTester(cert.EQUIPMENT_ID, tpl?.NAME, instEn);
   const blocks = [
     party(labels(VN.sec1, VN.sec1En)),
     columns([LBL_X, leftLabelWidth, labels(VN.sec2, VN.sec2En)],
@@ -409,7 +410,7 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     pair(labels(VN.sec4, VN.sec4En), eid, labels(VN.sec6, VN.sec6En), serial, false, referenceX, procedureX),
     (top, settings, render, place) => drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place),
     party(labels(VN.sec11, 'Place of Performance')),
-    balanceLayout ? columns(
+    wideDateLabels ? columns(
       [LBL_X, 113, labels(VN.sec12, VN.sec12En)],
       [145, 150, [entry(calDate, true)]],
       [R_LBL_X - 16, 178, labels(VN.sec13, VN.sec13En)],

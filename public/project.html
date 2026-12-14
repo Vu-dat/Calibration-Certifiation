@@ -24,7 +24,7 @@
     <link rel="dns-prefetch" href="https://fonts.googleapis.com">
     <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="index.css?v=certificate-3">
+    <link rel="stylesheet" href="index.css?v=certificate-4">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <title>Quản lý Dự Án – LabMaster Pro</title>
     <style>
@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=42"></script>
+    <script src="./measurement_report.js?v=43"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -7805,10 +7805,11 @@ function buildPrintTemplateHtml() {
           <td class="lbl">11. Nơi thực hiện:<br><span class="lbl-en">Place of<br>Performance</span></td>
           <td class="val" colspan="3"><span class="val-b">${escHtml(cust)}</span><br><span class="val-b">${escHtml(addr)}</span></td>
         </tr>
-        <tr ${isBalanceEquipment() ? 'style="grid-template-columns: 22% 34% 32% 12%"' : ''}>
+        <tr ${measurementReport.isScorchTester(window._currentWorkingEquipment, instEn, txt('f-id'))
+          ? 'class="cert-scorch-dates"' : isBalanceEquipment() ? 'style="grid-template-columns: 22% 34% 32% 12%"' : ''}>
           <td class="lbl">12. Ngày thực hiện:<br><span class="lbl-en">Date of performance</span></td>
           <td class="val" style="white-space:nowrap"><b>${calDate}</b></td>
-          <td class="lbl"><span style="white-space:nowrap;font-size:.85em">13. Ngày thực hiện tiếp theo:</span><br><span class="lbl-en">Date of next performance</span></td>
+          <td class="lbl"><span class="cert-next-date-label">13. Ngày thực hiện tiếp theo:</span><br><span class="lbl-en">Date of next performance</span></td>
           <td class="val" style="vertical-align:top;white-space:nowrap"><b>${reCal}</b></td>
         </tr>
         <tr>
