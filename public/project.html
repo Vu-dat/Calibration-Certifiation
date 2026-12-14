@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=44"></script>
+    <script src="./measurement_report.js?v=45"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -2186,7 +2186,7 @@ async function syncEquipmentDBFromAPI(force) {
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
       if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
-      cacheSet('lm_equipment_templates_v8', templates, 30000);
+      cacheSet('lm_equipment_templates_v9', templates, 30000);
       applyEquipmentCache(templates);
       return true;
     })().catch(error => {
@@ -2196,7 +2196,7 @@ async function syncEquipmentDBFromAPI(force) {
     return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
-  const data = await swrFetch('lm_equipment_templates_v8', async () => {
+  const data = await swrFetch('lm_equipment_templates_v9', async () => {
     const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
     if (!response.ok) throw new Error('API equipment-templates failed');
     const templates = await response.json();
@@ -2293,7 +2293,7 @@ function applyEquipmentCache(templates) {
 
 // Khởi tạo tức thì (0ms) từ bộ nhớ LocalStorage nếu có sẵn
 try {
-  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v8') : null;
+  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v9') : null;
   if (cachedTpl && Array.isArray(cachedTpl) && cachedTpl.length > 0) {
     applyEquipmentCache(cachedTpl);
   }
@@ -2302,7 +2302,7 @@ try {
 // Re-sync từ SQL khi tab được focus lại (SWR: chỉ background refresh nếu stale)
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
-    if (cacheIsStale('lm_equipment_templates_v8')) {
+    if (cacheIsStale('lm_equipment_templates_v9')) {
       // Background refresh - không await, không block UI
       syncEquipmentDBFromAPI().then(() => showDbSyncBadge());
     }
@@ -2488,8 +2488,8 @@ async function initPageData() {
     }, 30000);
     if (initData && Array.isArray(initData.templates)) {
       initProvidedTemplates = true;
-      const oldTtl = cacheIsStale('lm_equipment_templates_v8') ? 0 : 30000;
-      cacheSet('lm_equipment_templates_v8', initData.templates, oldTtl);
+      const oldTtl = cacheIsStale('lm_equipment_templates_v9') ? 0 : 30000;
+      cacheSet('lm_equipment_templates_v9', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
 
@@ -2501,7 +2501,7 @@ async function initPageData() {
   
   // B??c 2: ??m b?o equipment ?ã s?n s?ng (t? cache ho?c fetch)
   if (!initProvidedTemplates && Object.keys(MockDatabaseEquipment).length === 0) {
-    await swrFetch('lm_equipment_templates_v8', async () => {
+    await swrFetch('lm_equipment_templates_v9', async () => {
       const res = await fetch(`${API_BASE_URL}/api/equipment-templates`);
       if (!res.ok) throw new Error('API failed');
       const t = await res.json();
@@ -6725,7 +6725,10 @@ function renderMeasurementEditor(config, points = []) {
       </div>`).join('')}</div>` : ''}
       ${table.unit ? `<div class="field" style="max-width:220px;">
         <label for="measurement-unit-${index}">${escHtml(table.unit.label)}</label>
-        <input id="measurement-unit-${index}" data-measurement-unit value="${escHtml(table.unitValue)}" maxlength="12">
+        ${table.unit.options
+          ? `<select id="measurement-unit-${index}" data-measurement-unit>${table.unit.options.map(unit =>
+            `<option value="${escHtml(unit)}"${unit === table.unitValue ? ' selected' : ''}>${escHtml(unit)}</option>`).join('')}</select>`
+          : `<input id="measurement-unit-${index}" data-measurement-unit value="${escHtml(table.unitValue)}" maxlength="12">`}
       </div>` : ''}
       <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}${table.topLeft ? ' martindale-top-left' : ''}"><table>
         ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col"${table.visibleColumns?.[col] === false ? ' hidden' : ''}>
@@ -7687,7 +7690,8 @@ function renderMeasurementPrintTable(table) {
           if (row.section) return `<td colspan="${table.headers.length}" style="${cellStyle}font-weight:bold;text-align:left">${printLabelHtml(value)}</td>`;
           const span = measurementReport.cellSpan(table, rowIndex, col);
           const style = cellStyle + (col === table.pointColumn ? 'font-size:10pt;' : '') +
-            (table.boldLastColumn && col === row.length - 1 ? 'font-weight:700;' : '');
+            (table.boldLastColumn && col === row.length - 1 ? 'font-weight:700;' : '') +
+            (table.leftAlignedLabels && table.labelColumns?.includes(col) ? 'text-align:left;font-weight:400;' : '');
           return span ? `<td style="${style}"${span > 1 ? ` rowspan="${span}"` : ''}>${table.labelColumns?.includes(col) ? printLabelHtml(value) : escHtml(value || '').replace(/\n/g, '<br>')}</td>` : '';
         }).join('')}</tr>`).join('')}</tbody>
       </table>${figures}`;

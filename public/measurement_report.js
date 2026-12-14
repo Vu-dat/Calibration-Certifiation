@@ -810,7 +810,10 @@ const measurementReport = (() => {
         const found = averageReadings(row.found);
         return [{ ...row, param: param.replace(crossheadSpeed, 'Crosshead speed'), point, found, refValue: row.refValue || row[table.legacyReference] || '' }];
       });
-      const unit = table.unit ? rows[0]?.param.match(/\(([^()]+)\)\s*$/)?.[1] || table.unit.default : '';
+      const savedUnit = rows[0]?.param.match(/\(([^()]+)\)\s*$/)?.[1];
+      const unit = table.unit?.options
+        ? table.unit.options.find(value => value.toLowerCase() === savedUnit?.trim().toLowerCase()) || table.unit.default
+        : table.unit ? savedUnit || table.unit.default : '';
       if (table.tearingSlots) {
         const remaining = [...rows];
         const ordered = table.tearingSlots.map(slot => {
@@ -915,6 +918,9 @@ const measurementReport = (() => {
     if (formatted && column.format === 'decimal') return /^[-+]?\d+$/.test(value) ? value + ',0' : value.replace('.', ',');
     if (formatted && column.format === 'decimalComma') return decimalComma(value);
     if (formatted && column.format === 'bilingual') return splitLabelTranslation(value).join('\n');
+    if (formatted && column.format === 'bilingual-unit') {
+      return splitLabelTranslation(value.replace(/\s*(\([^()]+\))$/, ' / $1')).join('\n');
+    }
     return value;
   }
 
@@ -937,6 +943,8 @@ const measurementReport = (() => {
       const width = widths.reduce((sum, columnWidth) => sum + columnWidth, 0);
       const result = {
         heading: table.heading,
+        ...(table.boldLastColumn ? { boldLastColumn: true } : {}),
+        ...(table.leftAlignedLabels ? { leftAlignedLabels: true } : {}),
         ...(table.cellPadding ? { cellPadding: table.cellPadding, headerFill: table.headerFill, heights: table.heights } : {}),
         ...(table.aatccTime ? { mergedProgramHeader: true } : {}),
         headers: headers(table),

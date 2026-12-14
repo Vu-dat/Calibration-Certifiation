@@ -1,4 +1,4 @@
-﻿'use strict';
+'use strict';
 const path = require('path');
 const PDFDocument = require('pdfkit');
 const QRCode = require('qrcode');
@@ -146,7 +146,7 @@ function drawTextWithDegree(doc, text, x, y, options) {
   }
 }
 
-function drawCell(doc, text, x, y, colWidth, rowH) {
+function drawCell(doc, text, x, y, colWidth, rowH, align = 'center') {
   if (!text) return;
   const normalized = normalizeDegree(text);
   const originalSize = doc._fontSize || 10;
@@ -165,7 +165,7 @@ function drawCell(doc, text, x, y, colWidth, rowH) {
   const textHeight = doc.heightOfString(normalized, { width: colWidth, lineGap: 0 });
   const drawY = y + (rowH - textHeight) / 2;
   
-  drawTextWithDegree(doc, normalized, x, drawY, { width: colWidth, align: 'center', lineGap: 0 });
+  drawTextWithDegree(doc, normalized, x, drawY, { width: colWidth, align, lineGap: 0 });
   doc.fontSize(originalSize);
 }
 
@@ -1254,7 +1254,8 @@ function drawConfiguredResultsPage(doc, page) {
               sf(doc, (table.pressureTesterGrid || table.boldLastColumn) && col === table.headers.length - 1, isLabel && measurementReport.isEnglishLabel(line));
             }
             const padding = table.cellPadding?.horizontal ?? 3;
-            drawCell(doc, line, x + padding, lineY, width - 2 * padding, lineHeight);
+            drawCell(doc, line, x + padding, lineY, width - 2 * padding, lineHeight,
+              table.leftAlignedLabels && isLabel ? 'left' : 'center');
           });
         }
         top += currentHeight;

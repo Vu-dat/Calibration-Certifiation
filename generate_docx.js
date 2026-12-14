@@ -613,11 +613,13 @@ function createResultTables(tables, fixedLayout = false) {
                     const verticalMerge = span > 1 ? VerticalMergeType.RESTART : span === 0 ? VerticalMergeType.CONTINUE : undefined;
                     const size = col === table.pointColumn ? 10 : fontSize;
                     const horizontalMargins = cellMargins ? cellMargins.left + cellMargins.right : 200;
+                    const leftLabel = table.leftAlignedLabels && table.labelColumns?.includes(col);
                     const lines = table.labelColumns?.includes(col)
-                        ? resultParameterLines(value, widths[col] - horizontalMargins, size)
+                        ? leftLabel ? String(value).split('\n').map(line => measurementReport.labelRuns(line))
+                            : resultParameterLines(value, widths[col] - horizontalMargins, size)
                         : String(value ?? '').split('\n');
                     const paragraphs = lines.map(line => para(line, {
-                        fontSize: size, alignment, spacing: cellSpacing,
+                        fontSize: size, alignment: leftLabel ? AlignmentType.LEFT : alignment, spacing: cellSpacing,
                         bold: (table.pressureTesterGrid || table.boldLastColumn) && col === row.length - 1,
                         keepNext: (table.keepRowsTogether || Boolean(table.widths) && !table.headerFill) && index < table.rows.length - 1
                     }));

@@ -10,6 +10,9 @@ const defaults = new Map([
     ['hydrostatic test head', profiles['Hydrostatic Test Head']],
     ['hydrostatic head tester', profiles['Hydrostatic Test Head']],
     ['eq-000020', profiles['Hydrostatic Test Head']],
+    ['fabric inspection machine', profiles['Fabric Inspection Machine']],
+    ['eq-000038', profiles['Fabric Inspection Machine']],
+    ['máy kiểm vải', profiles['Fabric Inspection Machine']],
     ['loading weight', profiles['Loading weight']],
     ['eq-000032', profiles['Loading weight']],
     ['aatcc washing machine', profiles['AATCC Washing Machine']],
@@ -29,6 +32,7 @@ function equipmentReportProfileDefault(...names) {
 function resolveEquipmentReportProfile(configured, ...names) {
     const fallback = equipmentReportProfileDefault(...names);
     const stored = profile(configured);
+    if (fallback === profiles['Fabric Inspection Machine']) return fallback;
     if (fallback?.tables[0]?.cellPadding && stored?.tables[0]) {
         const { headerFill, heights, cellPadding } = fallback.tables[0];
         return { ...stored, tables: [{ ...stored.tables[0], headerFill, heights, cellPadding }, ...stored.tables.slice(1)] };

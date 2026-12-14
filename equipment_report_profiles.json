@@ -15,7 +15,11 @@
         "standard": "LAB-TACHO.01",
         "unit": {
           "default": "m",
-          "label": "Đơn vị chiều dài"
+          "label": "Đơn vị chiều dài",
+          "options": [
+            "m",
+            "yard"
+          ]
         },
         "pointFrom": "refValue",
         "legacyReference": "point",
@@ -49,7 +53,7 @@
               "Giá trị chuẩn",
               "Standard Values"
             ],
-            "width": 18,
+            "width": 20,
             "unit": "$unit",
             "format": "decimal"
           },
@@ -69,7 +73,7 @@
               "Số hiệu chính",
               "Correction"
             ],
-            "width": 16,
+            "width": 18,
             "unit": "$unit"
           },
           {
@@ -78,7 +82,7 @@
               "ĐKĐBĐ",
               "Uncertainty"
             ],
-            "width": 16,
+            "width": 15,
             "unit": "%",
             "format": "decimal-input"
           },
@@ -88,7 +92,7 @@
               "Dung sai",
               "Tolerance"
             ],
-            "width": 15,
+            "width": 14,
             "unit": "$unit"
           },
           {
@@ -97,9 +101,20 @@
               "Kết luận",
               "Conclusion"
             ],
-            "width": 15
+            "width": 14
           }
-        ]
+        ],
+        "heading": "16.1 Chiều dài/ Length count:",
+        "headerFill": "F2F2F2",
+        "heights": [
+          850,
+          460
+        ],
+        "cellPadding": {
+          "vertical": 2,
+          "horizontal": 4
+        },
+        "boldLastColumn": true
       },
       {
         "parameters": [
@@ -132,7 +147,7 @@
               "Loại nguồn sáng",
               "Light source"
             ],
-            "width": 16
+            "width": 20
           },
           {
             "field": "param",
@@ -140,8 +155,8 @@
               "Thông số đo",
               "Parameter"
             ],
-            "width": 27,
-            "format": "bilingual"
+            "width": 20,
+            "format": "bilingual-unit"
           },
           {
             "field": "refValue",
@@ -149,7 +164,7 @@
               "Giá trị chuẩn",
               "Standard Values"
             ],
-            "width": 17,
+            "width": 19,
             "format": "decimal-input"
           },
           {
@@ -158,7 +173,7 @@
               "ĐKĐBĐ",
               "Uncertainty"
             ],
-            "width": 14,
+            "width": 15,
             "format": "decimal-input"
           },
           {
@@ -175,9 +190,21 @@
               "Kết luận",
               "Conclusion"
             ],
-            "width": 12
+            "width": 14
           }
-        ]
+        ],
+        "heading": "16.2 Nguồn sáng/ Lighting:",
+        "headerFill": "F2F2F2",
+        "heights": [
+          740,
+          780
+        ],
+        "cellPadding": {
+          "vertical": 2,
+          "horizontal": 4
+        },
+        "boldLastColumn": true,
+        "leftAlignedLabels": true
       }
     ]
   },
