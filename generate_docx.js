@@ -281,12 +281,36 @@ function t1Cell(children, width, colSpan = 1, opts = {}) {
     });
 }
 
-function specificationRows(range, resolution, procedure, reference, accreditedMethods, wideLabels = false, randomTumble = false, compact = false, washer = false, balance = false, fit, measure = false) {
+function specificationRows(range, resolution, procedure, reference, accreditedMethods, wideLabels = false, randomTumble = false, compact = false, washer = false, balance = false, lightbox = false, fit, measure = false) {
     const specPara = (text, options) => para(text, {
         ...options, fontSize: Math.max(8.5, options.fontSize - (10 - fit.fontSize)),
         spacing: { before: 0, after: 0, line: fit.tableLine, lineRule: 'auto' }
     });
-        const showResolution = measurementReport.hasSpecResolution(resolution);
+    if (lightbox) {
+        const sources = measurementReport.lightboxSpecSourceLines(range);
+        const widths = [2132, 2268, 1985, 2268, 2551];
+        const spans = [2, 2, 3, 4, 4];
+        const splitLines = value => String(value ?? '').split(/\r?\n/)
+            .map(line => line.trim()).filter(Boolean);
+        const headings = [
+            ['7. Đặc trưng kĩ thuật', 'Specification'],
+            ['Nguồn sáng', 'Light sources'],
+            ['Thông số đo:', 'Parameter'],
+            ['8. Quy trình thực hiện', 'Procedure'],
+            ['9. Tiêu chuẩn tham khảo', 'Reference Standard']
+        ];
+        const cells = [[], sources, measurementReport.lightboxSpecParameters, splitLines(procedure), splitLines(reference)];
+        if (measure) {
+            const cellLines = cells.map((lines, index) => lines.reduce((height, line) =>
+                height + fit.lines(line, widths[index] - 160, fit.fontSize), 0));
+            return fit.tableHeight(2 + Math.max(...cellLines), fit.fontSize);
+        }
+        const row = (content, italic) => new TableRow({ children: content.map((lines, index) =>
+            t1Cell(lines.map((line, number) => specPara(line, { fontSize: 10, italics: italic(index, number) })),
+                widths[index], spans[index], { vAlign: 'top', margins: { top: 0, bottom: 0, left: 90, right: 50 } })) });
+        return [row(headings, (_, number) => number === 1), row(cells, (index, number) => index === 2 && number % 2 === 1)];
+    }
+    const showResolution = measurementReport.hasSpecResolution(resolution);
     // Không có cột Resolution và không bật nhãn rộng: tách bớt độ rộng Resolution (1257) cho cột nhãn
     // Phạm vi đo để nhãn kiểu "Kích thước hộp / Box size:" nằm gọn 1 dòng (trước đây bị bó trong 1676).
     const widths = wideLabels
@@ -1390,6 +1414,14 @@ async function main(opts) {
             specResolution = specsDefault.resolution;
         }
         specResolution = cert.SPEC_RESOLUTION || specResolution;
+        if (reportProfile?.lightbox) {
+            specRange = measurementReport.lightboxSpecification(reportProfile, points);
+            specResolution = '';
+            if (!/^LIGHT-/i.test(String(cert.PROCEDURE || '').trim())) {
+                cert.PROCEDURE = tpl?.PROCEDURE || 'LIGHT-01:2026';
+                cert.REF_STANDARD = tpl?.REF_STANDARD || 'AATCC EP9';
+            }
+        }
         const specs = {
             range: measurementReport.normalizeSpecRange(reportProfile, measurementReport.normalizeBilingualRange(specRange)),
             resolution: specResolution
@@ -1622,7 +1654,7 @@ async function main(opts) {
 
         const balanceLayout = measurementReport.isBalanceInstrument(cert.EQUIPMENT_ID, tpl?.NAME, ...names);
         const specArgs = [specRangeText, martindale9 ? '' : specs.resolution, displayProcedure,
-            displayRefStandard, accMethods, Boolean(martindale9), Boolean(randomTumbleName), compactFirstPage, Boolean(reportProfile?.aatccWasher), balanceLayout];
+            displayRefStandard, accMethods, Boolean(martindale9), Boolean(randomTumbleName), compactFirstPage, Boolean(reportProfile?.aatccWasher), balanceLayout, Boolean(reportProfile?.lightbox)];
         const stdDataRows = standards.filter(s => s && (s.EQ_NAME || s.EQ_CODE));
         const rowLineCounts = fit => {
             const count = (value, width) => fit.lines(value, width - 240, fit.fontSize);

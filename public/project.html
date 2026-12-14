@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=46"></script>
+    <script src="./measurement_report.js?v=50"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -1435,7 +1435,7 @@ document.addEventListener("DOMContentLoaded", () => {
         <div class="form-card-title"><span>4</span> Đặc trưng kĩ thuật & Quy trình</div>
 
         <div class="field">
-          <label>Phạm vi đo / Đặc trưng kỹ thuật (Specification / Range)</label>
+          <label id="spec-range-label">Phạm vi đo / Đặc trưng kỹ thuật (Specification / Range)</label>
           <div id="caliper-range-control" style="display:none; margin:0 0 10px; max-width:260px;">
             <label for="caliper-range-select" style="display:block; margin-bottom:4px;">Chọn phạm vi đo</label>
             <select id="caliper-range-select" class="lab-input-cell" onchange="changeCaliperRange(this.value)">
@@ -1447,18 +1447,18 @@ document.addEventListener("DOMContentLoaded", () => {
             <table id="spec-range-table" class="data-table" style="font-size:12.5px; margin-top:0;">
               <thead>
                 <tr>
-                  <th>Tên thông số (Parameter)</th>
-                  <th>Giá trị (Value)</th>
-                  <th>Độ phân giải (Resolution)</th>
+                  <th id="spec-param-heading">Tên thông số (Parameter)</th>
+                  <th id="spec-value-heading">Giá trị (Value)</th>
+                  <th id="spec-resolution-heading">Độ phân giải (Resolution)</th>
                   <th>Quy trình (Procedure)</th>
                   <th>Tiêu chuẩn (Reference)</th>
-                  <th style="width:60px; text-align:center;">Xóa</th>
+                  <th id="spec-actions-heading" style="width:60px; text-align:center;">Xóa</th>
                 </tr>
               </thead>
               <tbody id="spec-range-table-body"></tbody>
             </table>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="addSpecRangeRow()" style="margin-top:8px; display:inline-flex; align-items:center; gap:6px;">
+          <button type="button" class="btn btn-secondary btn-sm" id="add-spec-range-row" onclick="addSpecRangeRow()" style="margin-top:8px; display:inline-flex; align-items:center; gap:6px;">
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-plus"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             Thêm thông số
           </button>
@@ -4041,11 +4041,33 @@ function normalizeWorkspaceSpecRange(range) {
   return measurementReport.normalizeBilingualRange?.(range) ?? String(range || '');
 }
 
+function setLightboxSpecFields(config, points, procedure, reference) {
+  setSpecTableFromData(measurementReport.lightboxSpecification(config, points), '', procedure, reference);
+  const row = document.querySelector('#spec-range-table-body tr');
+  for (const field of ['param', 'value']) row.querySelector(`.spec-${field}-input`).type = 'hidden';
+  const picker = document.createElement('div');
+  picker.id = 'lightbox-spec-source-picker';
+  row.querySelector('.spec-param-input').parentElement.append(picker);
+  row.querySelector('.spec-value-input').parentElement.insertAdjacentHTML('beforeend',
+    '<div>Nhiệt độ màu / <i>Color temperature</i></div><div>Độ rọi / <i>Illuminance</i></div>');
+  row.querySelector('.spec-res-input').parentElement.hidden = true;
+  row.querySelector('.row-actions-cell').hidden = true;
+}
+
 function setSpecTableFromData(specRange, specResolution, procedure, refStandard) {
   const tbody = document.getElementById('spec-range-table-body');
   if (!tbody) return;
   tbody.innerHTML = '';
-  
+
+  const lightbox = MockDatabaseEquipment[window._currentWorkingEquipment]?.reportProfile?.lightbox;
+  document.getElementById('spec-range-label').textContent = lightbox
+    ? 'Nguồn sáng (Light sources)' : 'Phạm vi đo / Đặc trưng kỹ thuật (Specification / Range)';
+  document.getElementById('add-spec-range-row').style.display = lightbox ? 'none' : 'inline-flex';
+  document.getElementById('spec-param-heading').textContent = lightbox ? 'Nguồn sáng (Light sources)' : 'Tên thông số (Parameter)';
+  document.getElementById('spec-value-heading').textContent = lightbox ? 'Thông số đo (Parameter)' : 'Giá trị (Value)';
+  document.getElementById('spec-resolution-heading').hidden = Boolean(lightbox);
+  document.getElementById('spec-actions-heading').hidden = Boolean(lightbox);
+
   let rangeLines = normalizeWorkspaceSpecRange(specRange).split('\n').map(s => s.trim()).filter(Boolean);
   const resLines = (specResolution || '').split('\n');
   
@@ -4195,6 +4217,8 @@ function selectEquipmentTemplate(key) {
     if (!window._caliperMaxRange) window._caliperMaxRange = 150;
     if (rangeSelect) rangeSelect.value = String(window._caliperMaxRange);
     setSpecTableFromData(`Phạm vi đo/Measurement range: 0–${window._caliperMaxRange} mm`, eq.specResolution || '', eq.procedure || '', eq.refStandard || '');
+  } else if (eq.reportProfile?.lightbox) {
+    setLightboxSpecFields(eq.reportProfile, [], eq.procedure || 'LIGHT-01:2026', eq.refStandard || 'AATCC EP9');
   } else {
     setSpecTableFromData(eq.specRange || '', eq.specResolution || '', balanceDefaults?.PROCEDURE || eq.procedure || '', balanceDefaults?.REF_STANDARD || eq.refStandard || '');
   }
@@ -6620,8 +6644,8 @@ function renderMeasurementEditor(config, points = []) {
   const isFabricInspection = isFabricInspectionEquipment();
   const useConformityFormula = config.martindale;
   const catalog = config.catalog;
-  const selectedSources = catalog ? [...new Set(tables.flatMap(table => table.rows
-    .map(row => measurementReport.lightboxSourceName(catalog, row.point)).filter(Boolean)))] : [];
+  const selectedSources = catalog ? measurementReport.lightboxSelectedSources(config, points) : [];
+  const visibleTables = config.lightbox && !selectedSources.length ? [] : tables;
   const conformityClasses = useConformityFormula ? {
     found: 'as-found-1', unc: 'uncertainty', refValue: 'ref-value', tol: 'tolerance', conf: 'conformity'
   } : {};
@@ -6631,16 +6655,31 @@ function renderMeasurementEditor(config, points = []) {
     : `<input class="lab-input-cell ${conformityClasses[column.field] || ''}" data-measurement-field="${column.field}"
     aria-label="${escHtml(column.label[0])}" ${column.format?.startsWith('decimal') ? 'inputmode="decimal"' : ''}
     value="${escHtml(value || '')}">`;
-  const sourceControls = catalog ? `<div class="field-row" style="align-items:end">
-    <div class="field" style="max-width:300px">
-      <label for="lightbox-source">Nguồn sáng</label>
-      <input id="lightbox-source" data-lightbox-source maxlength="80" placeholder="Ví dụ D65, TL84" autocomplete="off">
+  const sourcePicker = config.lightbox ? document.getElementById('lightbox-spec-source-picker') : null;
+  const sourceControls = catalog ? `<div style="display:flex;gap:6px;align-items:center">
+    <div style="min-width:0;flex:1">
+      <div class="autocomplete-wrapper" data-lightbox-picker>
+        <input id="lightbox-source" class="lab-input-cell" data-lightbox-source maxlength="80" placeholder="Gõ tên nguồn sáng" autocomplete="off"
+          aria-label="Nguồn sáng" aria-controls="lightbox-source-suggestions">
+        <div id="lightbox-source-suggestions" class="autocomplete-suggestions" data-lightbox-suggestions style="display:none;position:static;width:100%"></div>
+      </div>
     </div>
-    <button class="btn-add-row" type="button" data-lightbox-action="add">+ Thêm nguồn sáng</button>
+    <button class="btn btn-secondary btn-sm" type="button" data-lightbox-action="add" aria-label="Thêm nguồn sáng">+</button>
   </div>
-  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">${selectedSources.map((source, index) =>
-    `<button class="btn btn-secondary btn-sm" type="button" data-lightbox-action="remove" data-source-index="${index}"
-      aria-label="Xóa nguồn sáng ${escHtml(source)}">${escHtml(source)} ×</button>`).join('')}</div>` : '';
+  <div class="lightbox-source-list" style="display:flex;flex-direction:column;gap:4px;margin-top:6px">${selectedSources.map((source, index) => {
+    const values = catalog.entries[source] || [];
+    const details = values.length
+      ? `${values[0] ? values[0] + ' K' : '-- K'} · ${values[1] ? values[1] + ' lux' : '-- lux'} · CRI ${values[2] || '--'}`
+      : 'Chưa có giá trị chuẩn';
+    return `<div style="display:flex;gap:6px;align-items:flex-start;border:1px solid var(--border);border-radius:6px;padding:4px 6px;background:var(--surface)">
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:600;line-height:1.25">${escHtml(source)}</div>
+        <div style="font-size:11px;color:var(--text-hint);line-height:1.3">${escHtml(details)}</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" type="button" data-lightbox-action="remove" data-source-index="${index}"
+        aria-label="Xóa nguồn sáng ${escHtml(source)}">×</button>
+    </div>`;
+  }).join('')}</div>` : '';
   const hydrostaticToolbar = config.hydrostatic ? `<div class="field-row" style="align-items:end;margin-bottom:16px">
     <div class="field"><label for="hydrostatic-new-table">Tên bảng kết quả</label>
       <input id="hydrostatic-new-table" class="lab-input-cell" maxlength="120"></div>
@@ -6651,7 +6690,8 @@ function renderMeasurementEditor(config, points = []) {
           .map(table => `<option value="${escHtml(table.parameters[0])}">${escHtml(table.heading)}</option>`).join('')}</select></div>
       <button type="button" class="btn-add-row" data-hydrostatic-action="restore-table">Khôi phục bảng</button>` : ''}
   </div>` : '';
-  editor.innerHTML = hydrostaticToolbar + (config.mullenInput ? mullenEditorToolbar() : sourceControls) + tables.map((table, index) => {
+  if (sourcePicker) sourcePicker.innerHTML = sourceControls;
+  editor.innerHTML = hydrostaticToolbar + (config.mullenInput ? mullenEditorToolbar() : '') + visibleTables.map((table, index) => {
     const groups = new Map();
     const tensile = measurementReport.isTensileTable(table);
     const rows = tensile ? tensileEditorRows(table) : table.rows.length ? table.rows : measurementReport.defaultRows(table);
@@ -6805,6 +6845,22 @@ function renderMeasurementEditor(config, points = []) {
   if (useConformityFormula && !config.martindale) {
     editor.querySelectorAll('[data-measurement-row]').forEach(row => calculateConformity(row));
   }
+  if (sourcePicker) {
+    const showSourceSuggestions = value => {
+      const box = sourcePicker.querySelector('[data-lightbox-suggestions]');
+      if (!box) return;
+      const suggestions = measurementReport.lightboxSourceSuggestions(catalog, value, selectedSources);
+      box.innerHTML = suggestions.map(name => `<button type="button" class="suggestion-item" data-lightbox-action="choose"
+        data-source-name="${escHtml(name)}" style="width:100%;text-align:left">${escHtml(name)}</button>`).join('');
+      box.style.display = suggestions.length ? 'block' : 'none';
+    };
+    sourcePicker.onfocusout = event => {
+      if (!sourcePicker.contains(event.relatedTarget)) showSourceSuggestions('');
+    };
+    sourcePicker.oninput = event => {
+      if (event.target.matches('[data-lightbox-source]')) showSourceSuggestions(event.target.value);
+    };
+  }
   editor.oninput = event => {
     const section = event.target.closest('[data-measurement-table]');
     if (!section || event.target.hasAttribute('data-hydrostatic-section-title')) return;
@@ -6895,21 +6951,31 @@ function renderMeasurementEditor(config, points = []) {
     renderMeasurementEditor(config, allRows);
     updateRowCount();
   };
-  editor.onkeydown = event => {
-    if (catalog && event.key === 'Enter' && event.target.matches('[data-lightbox-source]')) {
-      event.preventDefault();
-      editor.querySelector('[data-lightbox-action="add"]').click();
-    }
-  };
-  editor.onclick = async event => {
-    const sourceAction = event.target.closest('[data-lightbox-action]');
-    if (catalog && sourceAction) {
-      const input = editor.querySelector('[data-lightbox-source]');
+  if (sourcePicker) {
+    sourcePicker.onkeydown = event => {
+      if (!event.target.matches('[data-lightbox-source]')) return;
+      if (event.key === 'Escape') showSourceSuggestions('');
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        sourcePicker.querySelector('[data-lightbox-action="add"]').click();
+      }
+      if (event.key === 'ArrowDown') {
+        const first = sourcePicker.querySelector('[data-lightbox-action="choose"]');
+        if (first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    sourcePicker.onclick = async event => {
+      const sourceAction = event.target.closest('[data-lightbox-action]');
+      if (!sourceAction) return;
+      const input = sourcePicker.querySelector('[data-lightbox-source]');
       const sources = selectedSources.slice();
       if (sourceAction.dataset.lightboxAction === 'remove') {
         sources.splice(Number(sourceAction.dataset.sourceIndex), 1);
       } else {
-        let source = measurementReport.lightboxSourceName(catalog, input.value);
+        let source = measurementReport.lightboxSourceName(catalog, sourceAction.dataset.sourceName ?? input.value);
         if (!source || sources.includes(source)) {
           showToast(source ? 'Nguồn sáng này đã có trong bảng.' : 'Nhập tên nguồn sáng.', 'warning');
           input.focus();
@@ -6935,16 +7001,15 @@ function renderMeasurementEditor(config, points = []) {
         }
         sources.push(source);
       }
-      const specRows = [...document.querySelectorAll('#spec-range-table-body tr')];
-      const sourceSpec = specRows.find(row => /^Nguồn sáng/i.test(row.querySelector('.spec-param-input')?.value || ''));
-      if (sourceSpec) sourceSpec.querySelector('.spec-value-input').value = sources.join(', ');
-      else addSpecRangeRow(catalog.specLabel, sources.join(', '));
-      renderMeasurementEditor(config, measurementReport.catalogRows(config, sources, collectMeasurementResults()));
+      const points = measurementReport.catalogRows(config, sources, collectMeasurementResults());
+      setLightboxSpecFields(config, points, getSpecProcedureTableData(), getSpecRefTableData());
+      renderMeasurementEditor(config, points);
       updateRowCount();
       storeCalibrationDraft();
-      editor.querySelector('[data-lightbox-source]')?.focus();
-      return;
-    }
+      document.getElementById('lightbox-source')?.focus();
+    };
+  }
+  editor.onclick = event => {
     const tableAction = event.target.closest('[data-hydrostatic-action]');
     if (config.hydrostatic && tableAction) {
       const action = tableAction.dataset.hydrostaticAction;
@@ -7286,6 +7351,20 @@ function buildSpecTableHtml() {
   const rows = [...(tbody?.querySelectorAll('tr:not([data-balance-selector="1"])') || [])].map(tr =>
     ['param', 'value', 'res', 'proc', 'ref'].map(field => (tr.querySelector(`.spec-${field}-input`)?.value || '').trim())
   ).filter(row => row.some(Boolean));
+  if (activeMeasurementProfile?.lightbox) {
+    const [, sources, , procedure, reference] = rows[0] || [];
+    const labels = [
+      ['7. Đặc trưng kĩ thuật', 'Specification'], ['Nguồn sáng', 'Light sources'],
+      ['Thông số đo:', 'Parameter'], ['8. Quy trình thực hiện', 'Procedure'], ['9. Tiêu chuẩn tham khảo', 'Reference Standard']
+    ];
+    return `<table class="cert-spec-table">
+      <colgroup>${[19, 17, 23, 20, 21].map(width => `<col style="width:${width}%">`).join('')}</colgroup>
+      <thead><tr>${labels.map(([vi, en]) => `<th>${vi}<br><i>${en}</i></th>`).join('')}</tr></thead>
+      <tbody><tr><td></td><td>${escHtml(sources || '').split(', ').join('<br>')}</td>
+        <td>${measurementReport.lightboxSpecParameters.map((text, index) => index % 2 ? `<i>${text}</i>` : text).join('<br>')}</td>
+        <td>${escHtml(procedure || '')}</td><td>${escHtml(reference || '')}</td></tr></tbody>
+    </table>`;
+  }
   const showResolution = measurementReport.hasSpecResolution(rows.map(row => row[2]));
   const randomTumble = Boolean(measurementReport.randomTumbleName(
     document.getElementById('f-inst-en')?.value, window._currentWorkingEquipment
@@ -8569,7 +8648,9 @@ async function exportFile(format) {
 }
 
 function captureCalibrationEditorState() {
+    const lightbox = activeMeasurementProfile?.lightbox;
     return {
+        ...(lightbox ? { lightboxSources: measurementReport.lightboxSelectedSources(activeMeasurementProfile, collectMeasurementResults()) } : {}),
         editorRows: document.getElementById('measurement-results-editor').hidden ? captureTableData() : null,
         specRows: isBalanceEquipment() ? null : [...document.querySelectorAll('#spec-range-table-body tr')].map(row =>
             ['param', 'value', 'res', 'proc', 'ref'].map(field => row.querySelector(`.spec-${field}-input`)?.value || ''))
@@ -8738,7 +8819,9 @@ function populateCalibrationForm(result) {
 
     // Tìm cấu hình mẫu từ Database Equipment
     const currentEq = window._currentWorkingEquipment || '';
-    const resolvedName = resolveEquipmentName(sourceCert.EQUIPMENT_ID) || resolveEquipmentName(currentEq) || resolveEquipmentName(sourceCert.INSTRUMENT_NAME_EN) || resolveEquipmentName(sourceCert.INSTRUMENT_NAME) || currentEq;
+    const currentTemplate = MockDatabaseEquipment[currentEq];
+    const resolvedName = currentTemplate?.reportProfile?.lightbox ? currentEq
+      : resolveEquipmentName(sourceCert.EQUIPMENT_ID) || resolveEquipmentName(currentEq) || resolveEquipmentName(sourceCert.INSTRUMENT_NAME_EN) || resolveEquipmentName(sourceCert.INSTRUMENT_NAME) || currentEq;
     const eq = resolvedName ? MockDatabaseEquipment[resolvedName] : null;
     const c = measurementReport.applyBalanceCertificateDefaults(sourceCert, resolvedName);
 
@@ -8785,13 +8868,32 @@ function populateCalibrationForm(result) {
         caliperRangeControl.style.display = 'none';
     }
     specRange = measurementReport.normalizeSpecRange(eq?.reportProfile, specRange);
-    setSpecTableFromData(specRange, specResolution, c.PROCEDURE || (eq ? eq.procedure : ''), c.REF_STANDARD || (eq ? eq.refStandard : ''));
+    const lightbox = eq?.reportProfile?.lightbox;
+    let rawData;
+    if (c.RAW_DATA) {
+        try {
+            rawData = typeof c.RAW_DATA === 'string' ? JSON.parse(c.RAW_DATA) : c.RAW_DATA;
+        } catch (error) {
+            console.warn('Lỗi đọc dữ liệu hiệu chuẩn đã lưu:', error);
+        }
+    }
+    const restoredPoints = lightbox
+        ? measurementReport.restoreLightboxPoints(eq.reportProfile, result.points || [], rawData?.lightboxSources)
+        : result.points || [];
+    if (lightbox) {
+        const validProcedure = /^LIGHT-/i.test(String(c.PROCEDURE || '').trim());
+        setLightboxSpecFields(eq.reportProfile, restoredPoints,
+            validProcedure ? c.PROCEDURE : eq.procedure || 'LIGHT-01:2026',
+            validProcedure && c.REF_STANDARD ? c.REF_STANDARD : eq.refStandard || 'AATCC EP9');
+    } else {
+        setSpecTableFromData(specRange, specResolution, c.PROCEDURE || eq?.procedure || '', c.REF_STANDARD || eq?.refStandard || '');
+    }
     setVal('f-temp',      c.TEMP_ENV);
     setVal('f-humi',      c.HUMI_ENV);
     setVal('f-sign1',     c.HEAD_OF_LAB);
     setVal('f-sign2',     c.DIRECTOR);
 
-    const savedPoints = measurementReport.withMieleWasherReferences(result.points || [], resolvedName, c.EQUIPMENT_ID, c.INSTRUMENT_NAME_EN);
+    const savedPoints = measurementReport.withMieleWasherReferences(restoredPoints, resolvedName, c.EQUIPMENT_ID, c.INSTRUMENT_NAME_EN);
     const rangePoints = measurementReport.filterBySpecRange(eq?.reportProfile, savedPoints, specRange);
     if (eq?.reportProfile?.rangeLimit && rangePoints.length < savedPoints.length) {
         const visible = new Set(rangePoints);
@@ -8830,9 +8932,9 @@ function populateCalibrationForm(result) {
     window._ovenData = null;
     window._balanceData = null;
     let editorRows, specRows;
-    if (c.RAW_DATA) {
+    if (rawData) {
         try {
-            const rawObj = typeof c.RAW_DATA === 'string' ? JSON.parse(c.RAW_DATA) : c.RAW_DATA;
+            const rawObj = rawData;
             editorRows = rawObj?.editorRows;
             specRows = rawObj?.specRows;
             if (rawObj && Array.isArray(rawObj.tables) && rawObj.tables.length > 0) {
@@ -8848,7 +8950,7 @@ function populateCalibrationForm(result) {
             console.warn("Lỗi parse RAW_DATA:", e);
         }
     }
-    if (Array.isArray(specRows) && !isBalanceEquipment()) {
+    if (Array.isArray(specRows) && !lightbox && !isBalanceEquipment()) {
         document.getElementById('spec-range-table-body').replaceChildren();
         specRows.forEach(values => addSpecRangeRow(...values));
     }
@@ -9325,8 +9427,7 @@ function resetWorkspaceForm() {
         });
     }
     
-    const specTableBody = document.getElementById('spec-range-table-body');
-    if (specTableBody) specTableBody.innerHTML = '';
+    setSpecTableFromData('', '', '', '');
     
     selectedStandards = [];
     calibrateMethods = [];

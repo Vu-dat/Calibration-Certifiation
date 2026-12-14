@@ -481,18 +481,50 @@ function drawSpecValue(doc, value, x, y, width, size, align = 'left') {
 
 function specificationColumns(cert, tpl) {
   const name = String(tpl?.NAME || cert?.INSTRUMENT_NAME || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const isLightbox = name.includes('lightbox') || name.includes('tu den so mau');
+  const isLightbox = cert?.EQUIPMENT_ID === 'EQ-000041' || /^lightbox$/i.test(cert?.INSTRUMENT_NAME_EN || '')
+    || name.includes('lightbox') || name.includes('tu den so mau');
   const resolution = cert?.SPEC_RANGE ? cert.SPEC_RESOLUTION : cert?.SPEC_RESOLUTION || tpl?.SPEC_RESOLUTION;
   const is5Col = !isLightbox && measurementReport.hasSpecResolution(resolution);
   const positions = is5Col ? [27, 132.65, 282.45, 348.7, 460.75]
-    : isLightbox ? [27, 133.6, 290, 410] : [27, 133.6, 330, 450];
+    : isLightbox ? [27, 132.65, 233, 348.7, 457] : [27, 133.6, 330, 450];
   return { positions, is5Col, isLightbox };
 }
 
 function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place) {
   const balance = measurementReport.isBalanceInstrument(cert?.EQUIPMENT_ID, tpl?.NAME, cert?.INSTRUMENT_NAME, cert?.INSTRUMENT_NAME_EN);
   const randomTumble = measurementReport.randomTumbleName(cert?.EQUIPMENT_ID, tpl?.NAME, cert?.INSTRUMENT_NAME, cert?.INSTRUMENT_NAME_EN);
-  const { positions: SPEC_X, is5Col, isLightbox } = specificationColumns(cert, tpl);
+  const specColumns = specificationColumns(cert, tpl);
+  const { is5Col, isLightbox } = specColumns;
+  // Lightbox section 7: column edges follow the Word sample (2132 / 2268 / 1985 / 2268 / 2551 twips).
+  const SPEC_X = isLightbox ? [27, 133.2, 246.2, 345, 458] : specColumns.positions;
+  if (isLightbox) {
+    const linesOf = value => String(value ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    const headings = [
+      [VN.sec7, VN.sec7En], ['Nguồn sáng', 'Light sources'], ['Thông số đo:', 'Parameter'],
+      [VN.sec8, VN.sec8En], [VN.sec9, VN.sec9En]
+    ];
+    const cells = [[], measurementReport.lightboxSpecSourceLines(cert.SPEC_RANGE),
+      measurementReport.lightboxSpecParameters, linesOf(proc), linesOf(refStd)];
+    const drawRow = (values, y, italic) => {
+      const options = SPEC_X.map((x, index) => ({ width: (SPEC_X[index + 1] ?? CONTENT_R) - x - 5, lineGap: 0 }));
+      const heights = values.map((lines, index) => lines.map((line, number) => {
+        sf(doc, false, italic(index, number)); doc.fontSize(settings.fontSize);
+        return line ? doc.heightOfString(line, options[index]) : 0;
+      }));
+      const height = Math.max(...heights.map(lines => lines.reduce((sum, line) => sum + line, 0))) + settings.tablePad;
+      const rowTop = place(y, height);
+      if (render) values.forEach((lines, index) => {
+        let lineY = rowTop;
+        lines.forEach((line, number) => {
+          sf(doc, false, italic(index, number)); doc.fontSize(settings.fontSize).fillColor('#000000');
+          if (line) doc.text(line, SPEC_X[index], lineY, options[index]);
+          lineY += heights[index][number];
+        });
+      });
+      return rowTop + height;
+    };
+    return drawRow(cells, drawRow(headings, top, (_, number) => number === 1), (index, number) => index === 2 && number % 2 === 1);
+  }
   var H1, H2, sizes;
   if (is5Col) {
     H1 = [VN.sec7, VN.sec7Range, VN.sec7Res, VN.sec8, VN.sec9];
@@ -675,7 +707,8 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
 
     if (isLightbox) {
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
-      drawTextWithDegree(doc, rl, SPEC_X[0], y, { width: SPEC_X[1] - SPEC_X[0] - 5, lineGap: 0 });
+      drawTextWithDegree(doc, rl.replace(/^Nguồn sáng\s*\/\s*Light sources:\s*/i, ''), SPEC_X[0], y,
+        { width: SPEC_X[1] - SPEC_X[0] - 5, lineGap: 0 });
       drawTextWithDegree(doc, resVal, SPEC_X[1], y, { width: SPEC_X[2] - SPEC_X[1] - 5, lineGap: 0 });
     } else if (balanceRange) {
       sf(doc, false); doc.fontSize(specFontSize).fillColor('#000000');
@@ -2258,7 +2291,16 @@ async function main(opts) {
       || (isTearing ? measurementReport.tearingProfile
         : resolveEquipmentReportProfile(tpl?.REPORT_PROFILE, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID));
     const martindaleTables = measurementReport.martindaleTables([tpl?.NAME, eqName, cert.INSTRUMENT_NAME_EN, cert.INSTRUMENT_NAME], pts);
-    if (reportProfile && cert.SPEC_RANGE) cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
+    if (reportProfile?.lightbox) {
+      cert.SPEC_RANGE = measurementReport.lightboxSpecification(reportProfile, pts);
+      cert.SPEC_RESOLUTION = '';
+      if (!/^LIGHT-/i.test(String(cert.PROCEDURE || '').trim())) {
+        cert.PROCEDURE = tpl?.PROCEDURE || 'LIGHT-01:2026';
+        cert.REF_STANDARD = tpl?.REF_STANDARD || 'AATCC EP9';
+      }
+    } else if (reportProfile && cert.SPEC_RANGE) {
+      cert.SPEC_RANGE = measurementReport.normalizeSpecRange(reportProfile, cert.SPEC_RANGE);
+    }
     pts = measurementReport.averageReportPoints(pts);
     const isWascator = [eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID].some(measurementReport.isWascator);
     pts = measurementReport.withMieleWasherReferences(pts, eqName, tpl?.NAME, cert.INSTRUMENT_NAME_EN, cert.EQUIPMENT_ID);
