@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=45"></script>
+    <script src="./measurement_report.js?v=46"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -2186,7 +2186,7 @@ async function syncEquipmentDBFromAPI(force) {
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
       if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
-      cacheSet('lm_equipment_templates_v9', templates, 30000);
+      cacheSet('lm_equipment_templates_v10', templates, 30000);
       applyEquipmentCache(templates);
       return true;
     })().catch(error => {
@@ -2196,7 +2196,7 @@ async function syncEquipmentDBFromAPI(force) {
     return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
-  const data = await swrFetch('lm_equipment_templates_v9', async () => {
+  const data = await swrFetch('lm_equipment_templates_v10', async () => {
     const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
     if (!response.ok) throw new Error('API equipment-templates failed');
     const templates = await response.json();
@@ -2293,7 +2293,7 @@ function applyEquipmentCache(templates) {
 
 // Khởi tạo tức thì (0ms) từ bộ nhớ LocalStorage nếu có sẵn
 try {
-  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v9') : null;
+  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v10') : null;
   if (cachedTpl && Array.isArray(cachedTpl) && cachedTpl.length > 0) {
     applyEquipmentCache(cachedTpl);
   }
@@ -2302,7 +2302,7 @@ try {
 // Re-sync từ SQL khi tab được focus lại (SWR: chỉ background refresh nếu stale)
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
-    if (cacheIsStale('lm_equipment_templates_v9')) {
+    if (cacheIsStale('lm_equipment_templates_v10')) {
       // Background refresh - không await, không block UI
       syncEquipmentDBFromAPI().then(() => showDbSyncBadge());
     }
@@ -2488,8 +2488,8 @@ async function initPageData() {
     }, 30000);
     if (initData && Array.isArray(initData.templates)) {
       initProvidedTemplates = true;
-      const oldTtl = cacheIsStale('lm_equipment_templates_v9') ? 0 : 30000;
-      cacheSet('lm_equipment_templates_v9', initData.templates, oldTtl);
+      const oldTtl = cacheIsStale('lm_equipment_templates_v10') ? 0 : 30000;
+      cacheSet('lm_equipment_templates_v10', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
 
@@ -2501,7 +2501,7 @@ async function initPageData() {
   
   // B??c 2: ??m b?o equipment ?ã s?n s?ng (t? cache ho?c fetch)
   if (!initProvidedTemplates && Object.keys(MockDatabaseEquipment).length === 0) {
-    await swrFetch('lm_equipment_templates_v9', async () => {
+    await swrFetch('lm_equipment_templates_v10', async () => {
       const res = await fetch(`${API_BASE_URL}/api/equipment-templates`);
       if (!res.ok) throw new Error('API failed');
       const t = await res.json();
@@ -4239,8 +4239,9 @@ function selectEquipmentTemplate(key) {
     return;
   }
   const useTemplateReadings = eq.reportProfile?.aatccWasher || eq.reportProfile?.hydraulic || eq.reportProfile?.hydrostatic || eq.reportProfile?.tearing || eq.reportProfile?.tables.some(measurementReport.isTensileTable);
-  renderMeasurementEditor(martindale || eq.reportProfile, eq.reportProfile ? templateMeasurementPoints(resultPoints, useTemplateReadings) : []);
-  if (martindale || eq.reportProfile?.aatccWasher || eq.reportProfile?.hydraulic || eq.reportProfile?.hydrostatic) {
+  renderMeasurementEditor(martindale || eq.reportProfile,
+    eq.reportProfile && !eq.reportProfile.lightbox ? templateMeasurementPoints(resultPoints, useTemplateReadings) : []);
+  if (martindale || eq.reportProfile?.aatccWasher || eq.reportProfile?.hydraulic || eq.reportProfile?.hydrostatic || eq.reportProfile?.lightbox) {
     updateRowCount();
     checkAndToggleOvenWorkspace();
     checkAndToggleBalanceWorkspace();
@@ -6619,13 +6620,8 @@ function renderMeasurementEditor(config, points = []) {
   const isFabricInspection = isFabricInspectionEquipment();
   const useConformityFormula = config.martindale;
   const catalog = config.catalog;
-  const savedSources = catalog ? [...new Set(tables.flatMap(table => table.rows
-    .map(row => row.point && (catalog.aliases?.[row.point] || row.point)).filter(Boolean)))] : [];
-  const selectedSources = savedSources.length ? savedSources : catalog?.defaults || [];
-  if (catalog && !savedSources.length && selectedSources.length) {
-    return renderMeasurementEditor(config, measurementReport.catalogRows(config, selectedSources, []));
-  }
-  const sourceOptions = catalog ? [...new Set([...Object.keys(catalog.entries), ...selectedSources])] : [];
+  const selectedSources = catalog ? [...new Set(tables.flatMap(table => table.rows
+    .map(row => measurementReport.lightboxSourceName(catalog, row.point)).filter(Boolean)))] : [];
   const conformityClasses = useConformityFormula ? {
     found: 'as-found-1', unc: 'uncertainty', refValue: 'ref-value', tol: 'tolerance', conf: 'conformity'
   } : {};
@@ -6635,21 +6631,16 @@ function renderMeasurementEditor(config, points = []) {
     : `<input class="lab-input-cell ${conformityClasses[column.field] || ''}" data-measurement-field="${column.field}"
     aria-label="${escHtml(column.label[0])}" ${column.format?.startsWith('decimal') ? 'inputmode="decimal"' : ''}
     value="${escHtml(value || '')}">`;
-  const sourceControls = catalog ? `<div class="field-row">
-    <div class="field"><label for="measurement-source-count">Số nguồn sáng</label>
-      <select id="measurement-source-count" data-measurement-source-count>
-        ${Array.from({ length: catalog.max - catalog.min + 1 }, (_, i) => catalog.min + i).map(count =>
-          `<option value="${count}" ${count === selectedSources.length ? 'selected' : ''}>${count}</option>`).join('')}
-      </select>
+  const sourceControls = catalog ? `<div class="field-row" style="align-items:end">
+    <div class="field" style="max-width:300px">
+      <label for="lightbox-source">Nguồn sáng</label>
+      <input id="lightbox-source" data-lightbox-source maxlength="80" placeholder="Ví dụ D65, TL84" autocomplete="off">
     </div>
-    ${selectedSources.map((source, index) => `<div class="field">
-      <label for="measurement-source-${index}">${escHtml(catalog.label)} ${index + 1}</label>
-      <select id="measurement-source-${index}" data-measurement-source="${index}">
-        ${sourceOptions.map(option => `<option value="${escHtml(option)}" ${option === source ? 'selected' : ''}
-          ${option !== source && selectedSources.includes(option) ? 'disabled' : ''}>${escHtml(option)}</option>`).join('')}
-      </select>
-    </div>`).join('')}
-  </div>` : '';
+    <button class="btn-add-row" type="button" data-lightbox-action="add">+ Thêm nguồn sáng</button>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">${selectedSources.map((source, index) =>
+    `<button class="btn btn-secondary btn-sm" type="button" data-lightbox-action="remove" data-source-index="${index}"
+      aria-label="Xóa nguồn sáng ${escHtml(source)}">${escHtml(source)} ×</button>`).join('')}</div>` : '';
   const hydrostaticToolbar = config.hydrostatic ? `<div class="field-row" style="align-items:end;margin-bottom:16px">
     <div class="field"><label for="hydrostatic-new-table">Tên bảng kết quả</label>
       <input id="hydrostatic-new-table" class="lab-input-cell" maxlength="120"></div>
@@ -6748,6 +6739,9 @@ function renderMeasurementEditor(config, points = []) {
           </tr>`;
           return `<tr ${attrs}${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
+            if (config.lightbox && column.field === 'conf') {
+              return `<td>${input(column, measurementReport.lightboxConclusion(row)).replace('<input ', '<input readonly ')}</td>`;
+            }
             if (isFabricInspection && column.field === 'conf') {
               return `<td>${input(column, fabricInspectionRowConclusion(row, table)).replace('<input ', '<input readonly ')}</td>`;
             }
@@ -6829,6 +6823,10 @@ function renderMeasurementEditor(config, points = []) {
     }
     if (row) {
       const values = readMeasurementRow(row, table, section);
+      if (config.lightbox) {
+        const conclusion = row.querySelector('[data-measurement-field="conf"]');
+        if (conclusion) conclusion.value = measurementReport.lightboxConclusion(values);
+      }
       if (isFabricInspection) {
         // A light-source name is shared by every measurement row in its group.
         const affectedRows = table.groupBy && event.target.dataset.measurementField === table.groupBy
@@ -6873,21 +6871,6 @@ function renderMeasurementEditor(config, points = []) {
       updateRowCount();
       return;
     }
-    if (catalog && target.matches('[data-measurement-source-count], [data-measurement-source]')) {
-      let sources = [...editor.querySelectorAll('[data-measurement-source]')].map(input => input.value);
-      if (target.hasAttribute('data-measurement-source-count')) {
-        sources = [...sources, ...sourceOptions.filter(value => !sources.includes(value))].slice(0, Number(target.value));
-      }
-      const spec = document.querySelector('#spec-range-table-body .spec-value-input');
-      const label = document.querySelector('#spec-range-table-body .spec-param-input');
-      if (label && spec) {
-        label.value = catalog.specLabel;
-        spec.value = sources.join(', ');
-      }
-      renderMeasurementEditor(config, measurementReport.catalogRows(config, sources, collectMeasurementResults()));
-      updateRowCount();
-      return;
-    }
     if (target.matches('[data-tensile-unit]')) {
       renderMeasurementEditor(config, collectMeasurementResults());
       return;
@@ -6912,7 +6895,56 @@ function renderMeasurementEditor(config, points = []) {
     renderMeasurementEditor(config, allRows);
     updateRowCount();
   };
-  editor.onclick = event => {
+  editor.onkeydown = event => {
+    if (catalog && event.key === 'Enter' && event.target.matches('[data-lightbox-source]')) {
+      event.preventDefault();
+      editor.querySelector('[data-lightbox-action="add"]').click();
+    }
+  };
+  editor.onclick = async event => {
+    const sourceAction = event.target.closest('[data-lightbox-action]');
+    if (catalog && sourceAction) {
+      const input = editor.querySelector('[data-lightbox-source]');
+      const sources = selectedSources.slice();
+      if (sourceAction.dataset.lightboxAction === 'remove') {
+        sources.splice(Number(sourceAction.dataset.sourceIndex), 1);
+      } else {
+        let source = measurementReport.lightboxSourceName(catalog, input.value);
+        if (!source || sources.includes(source)) {
+          showToast(source ? 'Nguồn sáng này đã có trong bảng.' : 'Nhập tên nguồn sáng.', 'warning');
+          input.focus();
+          return;
+        }
+        if (!Object.hasOwn(catalog.entries, source)) {
+          sourceAction.disabled = true;
+          try {
+            const response = await fetch(`${API_URL}/equipment-templates/lightbox/sources`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: source })
+            });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.error || `HTTP ${response.status}`);
+            source = result.name;
+            catalog.entries[source] ??= [];
+          } catch (error) {
+            showToast(`Không lưu được nguồn sáng vào Database Equipment: ${error.message}`, 'danger');
+            return;
+          } finally {
+            sourceAction.disabled = false;
+          }
+          if (!sourceAction.isConnected || activeMeasurementProfile !== config) return;
+        }
+        sources.push(source);
+      }
+      const specRows = [...document.querySelectorAll('#spec-range-table-body tr')];
+      const sourceSpec = specRows.find(row => /^Nguồn sáng/i.test(row.querySelector('.spec-param-input')?.value || ''));
+      if (sourceSpec) sourceSpec.querySelector('.spec-value-input').value = sources.join(', ');
+      else addSpecRangeRow(catalog.specLabel, sources.join(', '));
+      renderMeasurementEditor(config, measurementReport.catalogRows(config, sources, collectMeasurementResults()));
+      updateRowCount();
+      storeCalibrationDraft();
+      editor.querySelector('[data-lightbox-source]')?.focus();
+      return;
+    }
     const tableAction = event.target.closest('[data-hydrostatic-action]');
     if (config.hydrostatic && tableAction) {
       const action = tableAction.dataset.hydrostaticAction;

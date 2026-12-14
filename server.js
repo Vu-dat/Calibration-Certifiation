@@ -88,6 +88,7 @@ function readSession(req) {
 const sql = require('./db');
 const { standardDueDate, standardCertificateNumber, resolveStoredStandards } = require('./public/standard_report_fields');
 const { nextCalibrationDate } = require('./public/measurement_report');
+const { lightboxSourceName } = require('./public/measurement_report');
 const { resolveEquipmentReportProfile } = require('./equipment_report_profile_defaults');
 const snaggingBoxNames = { vi: 'Hộp thử nghiệm xước móc', en: 'Snagging Box' };
 const balanceLookup = require('./public/data/balance_matrix.json');
@@ -1419,6 +1420,45 @@ async function getEquipmentTemplatesHelper(req, res) {
         res.status(500).json({ success: false, error: err.message });
     }
 }
+
+app.get('/api/equipment-templates/lightbox/sources', async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    try {
+        const [row] = await sql`
+            SELECT report_profile FROM equipment_templates WHERE name = 'Lightbox' AND equipment_id = 'EQ-000041'
+        `;
+        if (!row) return res.status(404).json({ success: false, error: 'Không tìm thấy mẫu Lightbox.' });
+        res.json({ success: true, entries: resolveEquipmentReportProfile(row.report_profile, 'Lightbox').catalog.entries });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
+
+app.post('/api/equipment-templates/lightbox/sources', async (req, res) => {
+    const input = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
+    if (!input || input.length > 80 || /^(?:__proto__|constructor|prototype|Nguồn sáng)$/i.test(input)) {
+        return res.status(400).json({ success: false, error: 'Tên nguồn sáng không hợp lệ.' });
+    }
+    try {
+        const name = await sql.begin(async tx => {
+            const [row] = await tx`
+                SELECT name, report_profile FROM equipment_templates
+                WHERE equipment_id = 'EQ-000041' AND name = 'Lightbox' FOR UPDATE
+            `;
+            if (!row) return null;
+            const profile = resolveEquipmentReportProfile(row.report_profile, 'Lightbox');
+            const source = lightboxSourceName(profile.catalog, input);
+            if (!Object.hasOwn(profile.catalog.entries, source)) profile.catalog.entries[source] = [];
+            await tx`UPDATE equipment_templates SET report_profile = ${tx.json(profile)} WHERE name = ${row.name}`;
+            return source;
+        });
+        if (!name) return res.status(404).json({ success: false, error: 'Không tìm thấy mẫu Lightbox.' });
+        invalidateServerCache();
+        res.json({ success: true, name });
+    } catch (error) {
+        res.status(500).json({ success: false, error: error.message });
+    }
+});
 
 app.get('/api/equipment-templates', async (req, res) => {
     await getEquipmentTemplatesHelper(req, res);

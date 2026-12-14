@@ -845,6 +845,16 @@ document.addEventListener("DOMContentLoaded", () => {
             </div>
         </div>
 
+        <section id="lightbox-sources-panel" hidden>
+            <h3>Nguồn sáng đã lưu</h3>
+            <div style="overflow-x:auto">
+                <table class="data-table" style="width:100%">
+                    <thead><tr><th>Nguồn sáng</th><th>Nhiệt độ màu (K)</th><th>Độ rọi (lux)</th><th>CRI</th></tr></thead>
+                    <tbody id="lightbox-sources-rows"></tbody>
+                </table>
+            </div>
+        </section>
+
         <section id="balance-lookup-panel" hidden>
             <h3>Dữ liệu hiệu chuẩn từ Balance.xlsx</h3>
             <p id="balance-lookup-status" role="status"></p>
@@ -1720,6 +1730,26 @@ async function fetchEquipmentTemplates(searchQuery = '') {
             '</tbody></table></div>').join('');
     }
 
+    async function showLightboxSources(eq) {
+        const panel = document.getElementById('lightbox-sources-panel');
+        panel.hidden = eq.EQUIPMENT_ID !== 'EQ-000041';
+        if (panel.hidden) return;
+        const render = entries => {
+            document.getElementById('lightbox-sources-rows').innerHTML = Object.entries(entries || {})
+              .map(([name, values]) => `<tr><td>${escHtml(name)}</td>${[0, 1, 2].map(index =>
+                `<td>${escHtml(values[index] || '—')}</td>`).join('')}</tr>`).join('');
+        };
+        render((eq.REPORT_PROFILE || eq.report_profile)?.catalog?.entries);
+        try {
+            const response = await fetch(`${TARGET_URL}/api/equipment-templates/lightbox/sources`, { cache: 'no-store' });
+            if (!response.ok) return;
+            const { entries } = await response.json();
+            if (currentEquipmentId === eq.EQUIPMENT_ID) render(entries);
+        } catch (error) {
+            console.warn('Không tải được danh mục nguồn sáng mới nhất:', error.message);
+        }
+    }
+
     function editEqFromAPI(index) {
         const eq = fetchedEquipments[index];
         if (!eq) return;
@@ -1728,6 +1758,7 @@ async function fetchEquipmentTemplates(searchQuery = '') {
         currentEquipmentId = eq.EQUIPMENT_ID || eq.NAME;
         showView('edit-view');
         showBalanceLookup(eq);
+        showLightboxSources(eq);
 
         document.getElementById('edit-title').innerText = "Detail: " + eq.NAME;
         if (document.getElementById('in-name')) document.getElementById('in-name').value = eq.NAME || eq.standard_name || '';

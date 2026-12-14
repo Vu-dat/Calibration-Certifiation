@@ -10,6 +10,9 @@ const defaults = new Map([
     ['hydrostatic test head', profiles['Hydrostatic Test Head']],
     ['hydrostatic head tester', profiles['Hydrostatic Test Head']],
     ['eq-000020', profiles['Hydrostatic Test Head']],
+    ['lightbox', profiles.Lightbox],
+    ['eq-000041', profiles.Lightbox],
+    ['tủ đèn so màu', profiles.Lightbox],
     ['fabric inspection machine', profiles['Fabric Inspection Machine']],
     ['eq-000038', profiles['Fabric Inspection Machine']],
     ['máy kiểm vải', profiles['Fabric Inspection Machine']],
@@ -32,6 +35,11 @@ function equipmentReportProfileDefault(...names) {
 function resolveEquipmentReportProfile(configured, ...names) {
     const fallback = equipmentReportProfileDefault(...names);
     const stored = profile(configured);
+    if (fallback?.lightbox) {
+        const entries = { ...fallback.catalog.entries, ...stored?.catalog?.entries };
+        delete entries['Nguồn sáng'];
+        return { ...fallback, catalog: { ...fallback.catalog, entries } };
+    }
     if (fallback === profiles['Fabric Inspection Machine']) return fallback;
     if (fallback?.tables[0]?.cellPadding && stored?.tables[0]) {
         const { headerFill, heights, cellPadding } = fallback.tables[0];

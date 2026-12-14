@@ -673,7 +673,7 @@
           }
         ],
         "averageLegacyReadings": true,
-        "heading": "Nhiệt độ màu / Color temperature",
+        "heading": "16.1 Nhiệt độ màu / Color temperature:",
         "legacyPointPrefix": " - ",
         "sharedChoice": {
           "field": "tol",
@@ -684,7 +684,17 @@
           ]
         },
         "catalogColumn": 0,
-        "defaultUncertainty": "60"
+        "defaultUncertainty": "60",
+        "headerFill": "F2F2F2",
+        "heights": [
+          850,
+          480
+        ],
+        "cellPadding": {
+          "vertical": 2,
+          "horizontal": 4
+        },
+        "boldLastColumn": true
       },
       {
         "parameters": [
@@ -749,10 +759,20 @@
           }
         ],
         "averageLegacyReadings": true,
-        "heading": "Độ rọi / Illuminance",
+        "heading": "16.2 Độ rọi / Illuminance:",
         "legacyPointPrefix": " - ",
         "catalogColumn": 1,
-        "defaultUncertainty": "100"
+        "defaultUncertainty": "100",
+        "headerFill": "F2F2F2",
+        "heights": [
+          850,
+          480
+        ],
+        "cellPadding": {
+          "vertical": 2,
+          "horizontal": 4
+        },
+        "boldLastColumn": true
       },
       {
         "parameters": [
@@ -813,22 +833,25 @@
           }
         ],
         "averageLegacyReadings": true,
-        "heading": "Chỉ số hoàn màu / Colour rendering index",
+        "heading": "16.3 Chỉ số hoàn màu / Colour rendering index:",
         "legacyPointPrefix": " - ",
         "catalogColumn": 2,
-        "defaultUncertainty": "100"
+        "defaultUncertainty": "100",
+        "headerFill": "F2F2F2",
+        "heights": [
+          670,
+          480
+        ],
+        "cellPadding": {
+          "vertical": 2,
+          "horizontal": 4
+        },
+        "boldLastColumn": true
       }
     ],
     "catalog": {
       "label": "Nguồn sáng",
-      "min": 3,
-      "max": 6,
       "entries": {
-        "Nguồn sáng": [
-          "Nhiệt độ màu",
-          "Độ rọi",
-          "CRI"
-        ],
         "D65": [
           "6500",
           "≥ 1075",
@@ -941,16 +964,9 @@
         "LED3500K": "LED 3500K",
         "LED4000K": "LED-B3 4000K"
       },
-      "defaults": [
-        "D65",
-        "TL84",
-        "CWF",
-        "U30",
-        "HZ",
-        "A"
-      ],
       "specLabel": "Nguồn sáng/Light sources"
-    }
+    },
+    "lightbox": true
   },
   "Ruler": {
     "tables": [
