@@ -665,6 +665,7 @@ function createResultTables(tables, fixedLayout = false) {
                     ...cellSpacing,
                     ...(table.headingGaps ? { line: line.startsWith('(*') ? 324 : 259, lineRule: 'auto' } : {}),
                     ...((table.topLeft || table.pressureTesterGrid) && tableIndex > 0 && index === 0 && !table.startOnNewPage ? { before: table.pressureTesterGrid ? 100 : 240 } : {}),
+                    ...(table.extraTableGap && tableIndex > 0 && index === 0 ? { before: table.extraTableGap * 20 } : {}),
                     after: (table.headingGaps?.[index] ?? (index === headingLines.length - 1 ? measurementReport.tableHeadingGap : 0)) * 20
                 }
             })) :

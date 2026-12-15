@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=54"></script>
+    <script src="./measurement_report.js?v=55"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -6727,7 +6727,7 @@ function renderMeasurementEditor(config, points = []) {
     const title = mullenGauge ? heading.replace(/^.*?\bPressure Gauge\s*/i, 'Đồng hồ ') : heading || 'Thông số khác';
     const expanded = config.mullenInput && (config.openParam ? table.parameters.includes(config.openParam) : index === 0);
     return `<${tag} data-measurement-table="${index}"${expanded ? ' open' : ''}${config.mullenInput ? ' class="mullen-editor-group"' : config.martindale ? ' class="martindale-results"' : ''}
-      style="margin-bottom:16px;${sourceWidth ? `width:${sourceWidth / 20}pt;` : ''}">
+      style="margin-bottom:16px;${config.shrinkage && index > 0 ? `padding-top:${measurementReport.shrinkageTableGap}pt;` : ''}${sourceWidth ? `width:${sourceWidth / 20}pt;` : ''}">
       ${config.mullenInput ? `<summary>${escHtml(title)} <span>${rows.length} dòng</span></summary>
         <div class="mullen-editor-content">
           <button type="button" class="btn btn-secondary btn-sm mullen-delete-group" data-mullen-group-action="remove">${mullenGauge ? 'Xóa đồng hồ' : 'Xóa mục'}</button>`
@@ -7847,7 +7847,7 @@ function renderMeasurementPrintTable(table) {
   const headingHtml = table.headingGaps ? table.heading.split('\n').map((line, index) =>
     `<span style="display:block;padding-bottom:${table.headingGaps[index]}pt">${printLabelHtml(line)}</span>`).join('')
     : printLabelHtml(table.heading);
-  return `${table.heading ? `<b style="${headingStyle}">${headingHtml}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
+  return `${table.heading ? `<b style="${headingStyle}${table.extraBeforeHeading ? `box-sizing:content-box;padding-top:${table.extraBeforeHeading}pt;` : ''}">${headingHtml}</b>` : ''}<table class="cert-results" style="margin-bottom:12px;width:${width}">
         <thead><tr>${table.headers.map(([vi, en, unit], col) => table.mergedProgramHeader && col === 1 ? '' : `<th${table.mergedProgramHeader && col === 0 ? ' colspan="2"' : ''} style="${cellStyle}${table.heights ? `height:${table.headerHeight}pt;` : ''}${table.headerFill ? `background:#${table.headerFill};` : ''}${table.pressureTesterGrid ? 'background:#F2F2F2;' : ''}width:${table.weights[col] + (table.mergedProgramHeader && col === 0 ? table.weights[1] : 0)}%">${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit ? '<br>' + escHtml(unit) : ''}</th>`).join('')}</tr></thead>
         <tbody>${table.rows.map((row, rowIndex) => `<tr${table.heights ? ` style="height:${table.rowHeights?.[rowIndex] ?? table.rowHeight}pt"` : ''}>${row.map((value, col) => {
           if (row.section) return `<td colspan="${table.headers.length}" style="${cellStyle}font-weight:bold;text-align:left">${printLabelHtml(value)}</td>`;
