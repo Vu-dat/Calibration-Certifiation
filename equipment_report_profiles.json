@@ -104,17 +104,19 @@
             "width": 14
           }
         ],
-        "heading": "16.1 Chiều dài/ Length count:",
+        "heading": "Chiều dài/ Length count:",
         "headerFill": "F2F2F2",
         "heights": [
-          850,
-          460
+          950,
+          490
         ],
         "cellPadding": {
-          "vertical": 2,
+          "vertical": 3,
           "horizontal": 4
         },
-        "boldLastColumn": true
+        "boldLastColumn": true,
+        "fontSize": 10,
+        "lengthCount": true
       },
       {
         "parameters": [
@@ -193,20 +195,23 @@
             "width": 14
           }
         ],
-        "heading": "16.2 Nguồn sáng/ Lighting:",
+        "heading": "Nguồn sáng/ Lighting:",
         "headerFill": "F2F2F2",
         "heights": [
-          740,
-          780
+          830,
+          850
         ],
         "cellPadding": {
-          "vertical": 2,
+          "vertical": 3,
           "horizontal": 4
         },
         "boldLastColumn": true,
-        "leftAlignedLabels": true
+        "leftAlignedLabels": true,
+        "fontSize": 10,
+        "fabricLighting": true
       }
-    ]
+    ],
+    "fabricInspection": true
   },
   "Length Counter": {
     "tables": [

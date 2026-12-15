@@ -730,7 +730,7 @@ const measurementReport = (() => {
   const isShrinkageLayoutPoint = point => [shrinkageTableName, shrinkageHiddenTable].includes(read(point).param);
 
   function configureShrinkageTables(config, points) {
-    if (!config?.shrinkage && !config?.lengthCounter) return config;
+    if (!config?.shrinkage && !config?.lengthCounter && !config?.fabricInspection) return config;
     const baseTables = config.baseTables || config.tables;
     const records = points.map(read);
     const hidden = new Set(records.filter(row => row.param === shrinkageHiddenTable).map(row => row.point));
@@ -741,7 +741,7 @@ const measurementReport = (() => {
       { ...hydraulicUncertainty, width: 16 }, { ...hydraulicTolerance, width: 16 }, { ...hydraulicConclusion, width: 15 }
     ];
     const custom = [...names].filter(([id]) => id.startsWith(shrinkageCustomTable)).map(([id]) => ({
-      ...(config.lengthCounter ? { ...baseTables[0], defaults: [] } : { columns }),
+      ...(baseTables[0].lengthCount ? { ...baseTables[0], defaults: [] } : { columns }),
       parameters: [id], heading: names.get(id), shrinkageCustom: true
     }));
     const tables = [...baseTables, ...custom].filter(table => !hidden.has(table.parameters[0])).map((table, index) => {
@@ -752,6 +752,11 @@ const measurementReport = (() => {
   }
 
   function shrinkageConclusion(row, table) {
+    if (table.fabricLighting) {
+      const source = table.lightingCatalog ? lightboxSourceName(table.lightingCatalog, row.point) : '';
+      const nominal = table.lightingCatalog?.entries[source]?.[0];
+      return calibrationConformity(row.refValue, row.unc, nominal, row.tol);
+    }
     if (table.lengthCount) {
       const reference = number(row.refValue);
       const uncertaintyPercent = number(String(row.unc ?? '').replace(/%$/, '').trim());
@@ -885,7 +890,7 @@ const measurementReport = (() => {
       }) : rows;
       const prepared = prepareRows(table, tableRows);
       const resultRows = config.lightbox ? prepared.filter(row => row.point).map(row => ({ ...row, conf: lightboxConclusion(row) }))
-        : config.shrinkage || config.lengthCounter ? prepared.map(row => ({ ...row, conf: shrinkageConclusion(row, table) })) : prepared;
+        : config.shrinkage || config.lengthCounter || config.fabricInspection ? prepared.map(row => ({ ...row, conf: shrinkageConclusion(row, table) })) : prepared;
       return { ...table, rows: resultRows, unitValue: unit };
     });
   }

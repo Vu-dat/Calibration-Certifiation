@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=52"></script>
+    <script src="./measurement_report.js?v=53"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -2186,7 +2186,7 @@ async function syncEquipmentDBFromAPI(force) {
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
       if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
-      cacheSet('lm_equipment_templates_v12', templates, 30000);
+      cacheSet('lm_equipment_templates_v13', templates, 30000);
       applyEquipmentCache(templates);
       return true;
     })().catch(error => {
@@ -2196,7 +2196,7 @@ async function syncEquipmentDBFromAPI(force) {
     return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
-  const data = await swrFetch('lm_equipment_templates_v12', async () => {
+  const data = await swrFetch('lm_equipment_templates_v13', async () => {
     const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
     if (!response.ok) throw new Error('API equipment-templates failed');
     const templates = await response.json();
@@ -2293,7 +2293,7 @@ function applyEquipmentCache(templates) {
 
 // Khởi tạo tức thì (0ms) từ bộ nhớ LocalStorage nếu có sẵn
 try {
-  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v12') : null;
+  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v13') : null;
   if (cachedTpl && Array.isArray(cachedTpl) && cachedTpl.length > 0) {
     applyEquipmentCache(cachedTpl);
   }
@@ -2302,7 +2302,7 @@ try {
 // Re-sync từ SQL khi tab được focus lại (SWR: chỉ background refresh nếu stale)
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
-    if (cacheIsStale('lm_equipment_templates_v12')) {
+    if (cacheIsStale('lm_equipment_templates_v13')) {
       // Background refresh - không await, không block UI
       syncEquipmentDBFromAPI().then(() => showDbSyncBadge());
     }
@@ -2488,8 +2488,8 @@ async function initPageData() {
     }, 30000);
     if (initData && Array.isArray(initData.templates)) {
       initProvidedTemplates = true;
-      const oldTtl = cacheIsStale('lm_equipment_templates_v12') ? 0 : 30000;
-      cacheSet('lm_equipment_templates_v12', initData.templates, oldTtl);
+      const oldTtl = cacheIsStale('lm_equipment_templates_v13') ? 0 : 30000;
+      cacheSet('lm_equipment_templates_v13', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
 
@@ -2501,7 +2501,7 @@ async function initPageData() {
   
   // B??c 2: ??m b?o equipment ?ã s?n s?ng (t? cache ho?c fetch)
   if (!initProvidedTemplates && Object.keys(MockDatabaseEquipment).length === 0) {
-    await swrFetch('lm_equipment_templates_v12', async () => {
+    await swrFetch('lm_equipment_templates_v13', async () => {
       const res = await fetch(`${API_BASE_URL}/api/equipment-templates`);
       if (!res.ok) throw new Error('API failed');
       const t = await res.json();
@@ -2562,20 +2562,6 @@ function isFabricInspectionEquipment() {
     || /^(Fabric Inspection Machine|Máy kiểm vải)$/i.test(workingEquipment.trim());
 }
 
-function fabricInspectionRowConclusion(row, table) {
-  const number = value => {
-    const text = String(value ?? '').trim().replace(',', '.');
-    return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) ? Number(text) : NaN;
-  };
-  if (table.standard === 'LAB-LIGHT.01' && !table.columns.some(column => column.field === 'found')) {
-    // The light-source table stores the measured value under refValue.
-    const catalog = MockDatabaseEquipment.Lightbox?.reportProfile?.catalog;
-    const source = String(row.point ?? '').trim().toUpperCase();
-    const nominal = catalog?.entries[catalog.aliases?.[source] || source]?.[0];
-    return fabricInspectionConclusion(number(row.refValue), number(row.unc), number(nominal), row.tol ?? '');
-  }
-  return fabricInspectionConclusion(number(row.found), number(row.unc), number(row.refValue), row.tol ?? '');
-}
 
 function calculateConformity(row, isFromAvgInput) {
   try {
@@ -6628,7 +6614,7 @@ function changeMullenGroups(button) {
 function renderMeasurementEditor(config, points = []) {
   config = measurementReport.configureShrinkageTables(
     measurementReport.configureHydrostaticTables(measurementReport.withHydraulicExtraParameters(config, points), points), points);
-  const editableTables = config?.shrinkage || config?.lengthCounter;
+  const editableTables = config?.shrinkage || config?.lengthCounter || config?.fabricInspection;
   const hydrostaticLayout = config?.hydrostatic ? points.filter(measurementReport.isHydrostaticLayoutPoint).map(row => ({
     param: row.param ?? row.PARAMETER_NAME ?? row.parameterName,
     point: row.point ?? row.CAL_POINT ?? row.calPoint
@@ -6639,9 +6625,9 @@ function renderMeasurementEditor(config, points = []) {
       point: row.point ?? row.CAL_POINT ?? row.calPoint,
       refValue: row.refValue ?? row.REFERENCE_VALUE ?? row.referenceValue
     })).concat(points.filter(row => {
-      const param = String(row.param ?? row.PARAMETER_NAME ?? row.parameterName ?? '').replace(config.lengthCounter ? /\s*\([^()]+\)\s*$/ : /$^/, '');
-      return config.baseTables.some(table => table.parameters.includes(param)) &&
-        !config.tables.some(table => table.parameters.includes(param));
+      const param = String(row.param ?? row.PARAMETER_NAME ?? row.parameterName ?? '');
+      const includes = table => table.parameters.includes(table.unit ? param.replace(/\s*\([^()]+\)\s*$/, '') : param);
+      return config.baseTables.some(includes) && !config.tables.some(includes);
     }).map(row => ({
       param: row.param ?? row.PARAMETER_NAME ?? row.parameterName,
       point: row.point ?? row.CAL_POINT ?? row.calPoint,
@@ -6661,7 +6647,6 @@ function renderMeasurementEditor(config, points = []) {
   }
 
   const tables = config.martindale ? config.tables : measurementReport.readTables(config, points);
-  const isFabricInspection = isFabricInspectionEquipment();
   const useConformityFormula = config.martindale;
   const catalog = config.catalog;
   const selectedSources = catalog ? measurementReport.lightboxSelectedSources(config, points) : [];
@@ -6817,9 +6802,6 @@ function renderMeasurementEditor(config, points = []) {
             if (config.lightbox && column.field === 'conf') {
               return `<td>${input(column, measurementReport.lightboxConclusion(row)).replace('<input ', '<input readonly ')}</td>`;
             }
-            if (isFabricInspection && column.field === 'conf') {
-              return `<td>${input(column, fabricInspectionRowConclusion(row, table)).replace('<input ', '<input readonly ')}</td>`;
-            }
             const value = measurementReport.columnValue(column, row);
             if (table.groupBy && column.field === table.groupBy) {
               if (rowIndex !== 0) return '';
@@ -6915,23 +6897,17 @@ function renderMeasurementEditor(config, points = []) {
     if (row) {
       const values = readMeasurementRow(row, table, section);
       if (editableTables) {
-        const conclusion = row.querySelector('[data-measurement-field="conf"]');
-        if (conclusion) conclusion.value = measurementReport.shrinkageConclusion(values, table);
+        const affectedRows = table.groupBy && event.target.dataset.measurementField === table.groupBy
+          ? row.parentElement.querySelectorAll('[data-measurement-row]') : [row];
+        for (const affected of affectedRows) {
+          const conclusion = affected.querySelector('[data-measurement-field="conf"]');
+          if (conclusion) conclusion.value = measurementReport.shrinkageConclusion(
+            affected === row ? values : readMeasurementRow(affected, table, section), table);
+        }
       }
       if (config.lightbox) {
         const conclusion = row.querySelector('[data-measurement-field="conf"]');
         if (conclusion) conclusion.value = measurementReport.lightboxConclusion(values);
-      }
-      if (isFabricInspection) {
-        // A light-source name is shared by every measurement row in its group.
-        const affectedRows = table.groupBy && event.target.dataset.measurementField === table.groupBy
-          ? row.parentElement.querySelectorAll('[data-measurement-row]') : [row];
-        for (const affectedRow of affectedRows) {
-          const conclusion = affectedRow.querySelector('[data-measurement-field="conf"][readonly]');
-          if (conclusion) conclusion.value = fabricInspectionRowConclusion(
-            affectedRow === row ? values : readMeasurementRow(affectedRow, table, section), table
-          );
-        }
       }
       if (useConformityFormula && ['found', 'refValue', 'unc', 'tol'].includes(event.target.dataset.measurementField) &&
           values.tol && [values.found, values.refValue].every(value => /^[-+]?\d+(?:[.,]\d+)?$/.test(value))) {
@@ -7072,7 +7048,7 @@ function renderMeasurementEditor(config, points = []) {
         const name = input.value.trim().replace(/^16\.\d+\.?\s*/, '');
         if (!name) { input.focus(); return; }
         const id = measurementReport.shrinkageCustomTable + crypto.randomUUID();
-        const unit = config.lengthCounter ? editor.querySelector('[data-measurement-unit]')?.value : '';
+        const unit = config.baseTables[0].lengthCount ? editor.querySelector('[data-measurement-unit]')?.value : '';
         const param = unit ? id + ' (' + unit + ')' : id;
         records.push({ param: measurementReport.shrinkageTableName, point: id, refValue: name }, { param, point: '' });
       } else if (action === 'restore') {

@@ -43,7 +43,11 @@ function resolveEquipmentReportProfile(configured, ...names) {
         delete entries['Nguồn sáng'];
         return { ...fallback, catalog: { ...fallback.catalog, entries } };
     }
-    if (fallback?.shrinkage || fallback?.lengthCounter || fallback === profiles['Fabric Inspection Machine']) return fallback;
+    if (fallback?.fabricInspection) {
+        return { ...fallback, tables: fallback.tables.map(table => table.fabricLighting
+            ? { ...table, lightingCatalog: profiles.Lightbox.catalog } : table) };
+    }
+    if (fallback?.shrinkage || fallback?.lengthCounter) return fallback;
     if (fallback?.tables[0]?.cellPadding && stored?.tables[0]) {
         const { headerFill, heights, cellPadding } = fallback.tables[0];
         return { ...stored, tables: [{ ...stored.tables[0], headerFill, heights, cellPadding }, ...stored.tables.slice(1)] };
