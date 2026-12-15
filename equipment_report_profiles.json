@@ -301,9 +301,23 @@
             ],
             "width": 15
           }
-        ]
+        ],
+        "heading": "Chiều dài / Length count:",
+        "lengthCount": true,
+        "headerFill": "F2F2F2",
+        "heights": [
+          950,
+          490
+        ],
+        "cellPadding": {
+          "vertical": 3,
+          "horizontal": 4
+        },
+        "boldLastColumn": true,
+        "fontSize": 10
       }
-    ]
+    ],
+    "lengthCounter": true
   },
   "Fabric Relaxing Machine": {
     "tables": [

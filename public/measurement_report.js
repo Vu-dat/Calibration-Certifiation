@@ -730,7 +730,7 @@ const measurementReport = (() => {
   const isShrinkageLayoutPoint = point => [shrinkageTableName, shrinkageHiddenTable].includes(read(point).param);
 
   function configureShrinkageTables(config, points) {
-    if (!config?.shrinkage) return config;
+    if (!config?.shrinkage && !config?.lengthCounter) return config;
     const baseTables = config.baseTables || config.tables;
     const records = points.map(read);
     const hidden = new Set(records.filter(row => row.param === shrinkageHiddenTable).map(row => row.point));
@@ -741,7 +741,8 @@ const measurementReport = (() => {
       { ...hydraulicUncertainty, width: 16 }, { ...hydraulicTolerance, width: 16 }, { ...hydraulicConclusion, width: 15 }
     ];
     const custom = [...names].filter(([id]) => id.startsWith(shrinkageCustomTable)).map(([id]) => ({
-      parameters: [id], heading: names.get(id), columns, shrinkageCustom: true
+      ...(config.lengthCounter ? { ...baseTables[0], defaults: [] } : { columns }),
+      parameters: [id], heading: names.get(id), shrinkageCustom: true
     }));
     const tables = [...baseTables, ...custom].filter(table => !hidden.has(table.parameters[0])).map((table, index) => {
       const title = names.get(table.parameters[0]) || table.heading;
@@ -751,6 +752,11 @@ const measurementReport = (() => {
   }
 
   function shrinkageConclusion(row, table) {
+    if (table.lengthCount) {
+      const reference = number(row.refValue);
+      const uncertaintyPercent = number(String(row.unc ?? '').replace(/%$/, '').trim());
+      return calibrationConformity(row.found, Math.abs(reference) * uncertaintyPercent / 100, row.refValue, row.tol);
+    }
     const quantity = value => /^([+-]?\d+(?:[.,]\d+)?)\s*(mm|inch|in|%)?$/i.exec(String(value ?? '').trim());
     const measured = quantity(row.found);
     const reference = quantity(table.shrinkageDistance ? row.point : row.refValue);
@@ -879,7 +885,7 @@ const measurementReport = (() => {
       }) : rows;
       const prepared = prepareRows(table, tableRows);
       const resultRows = config.lightbox ? prepared.filter(row => row.point).map(row => ({ ...row, conf: lightboxConclusion(row) }))
-        : config.shrinkage ? prepared.map(row => ({ ...row, conf: shrinkageConclusion(row, table) })) : prepared;
+        : config.shrinkage || config.lengthCounter ? prepared.map(row => ({ ...row, conf: shrinkageConclusion(row, table) })) : prepared;
       return { ...table, rows: resultRows, unitValue: unit };
     });
   }
@@ -1066,6 +1072,7 @@ const measurementReport = (() => {
       const width = widths.reduce((sum, columnWidth) => sum + columnWidth, 0);
       const result = {
         heading: table.heading,
+        ...(table.fontSize ? { fontSize: table.fontSize } : {}),
         ...(table.boldLastColumn ? { boldLastColumn: true } : {}),
         ...(table.leftAlignedLabels ? { leftAlignedLabels: true } : {}),
         ...(table.cellPadding ? { cellPadding: table.cellPadding, headerFill: table.headerFill, heights: table.heights } : {}),

@@ -21,6 +21,8 @@ const defaults = new Map([
     ['aatcc washing machine', profiles['AATCC Washing Machine']],
     ['eq-000022', profiles['AATCC Washing Machine']],
     ['leather softness tester', profiles['Leather Softness Tester']],
+    ['length counter', profiles['Length Counter']],
+    ['eq-000039', profiles['Length Counter']],
     ['eq-000046', profiles['Shrinkage Template and Scale']],
     ['shrinkage template and scale', profiles['Shrinkage Template and Scale']]
 ]);
@@ -41,7 +43,7 @@ function resolveEquipmentReportProfile(configured, ...names) {
         delete entries['Nguồn sáng'];
         return { ...fallback, catalog: { ...fallback.catalog, entries } };
     }
-    if (fallback?.shrinkage || fallback === profiles['Fabric Inspection Machine']) return fallback;
+    if (fallback?.shrinkage || fallback?.lengthCounter || fallback === profiles['Fabric Inspection Machine']) return fallback;
     if (fallback?.tables[0]?.cellPadding && stored?.tables[0]) {
         const { headerFill, heights, cellPadding } = fallback.tables[0];
         return { ...stored, tables: [{ ...stored.tables[0], headerFill, heights, cellPadding }, ...stored.tables.slice(1)] };

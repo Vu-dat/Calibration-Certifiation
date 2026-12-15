@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=51"></script>
+    <script src="./measurement_report.js?v=52"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -2186,7 +2186,7 @@ async function syncEquipmentDBFromAPI(force) {
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
       if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
-      cacheSet('lm_equipment_templates_v11', templates, 30000);
+      cacheSet('lm_equipment_templates_v12', templates, 30000);
       applyEquipmentCache(templates);
       return true;
     })().catch(error => {
@@ -2196,7 +2196,7 @@ async function syncEquipmentDBFromAPI(force) {
     return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
-  const data = await swrFetch('lm_equipment_templates_v11', async () => {
+  const data = await swrFetch('lm_equipment_templates_v12', async () => {
     const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
     if (!response.ok) throw new Error('API equipment-templates failed');
     const templates = await response.json();
@@ -2293,7 +2293,7 @@ function applyEquipmentCache(templates) {
 
 // Khởi tạo tức thì (0ms) từ bộ nhớ LocalStorage nếu có sẵn
 try {
-  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v11') : null;
+  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v12') : null;
   if (cachedTpl && Array.isArray(cachedTpl) && cachedTpl.length > 0) {
     applyEquipmentCache(cachedTpl);
   }
@@ -2302,7 +2302,7 @@ try {
 // Re-sync từ SQL khi tab được focus lại (SWR: chỉ background refresh nếu stale)
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
-    if (cacheIsStale('lm_equipment_templates_v11')) {
+    if (cacheIsStale('lm_equipment_templates_v12')) {
       // Background refresh - không await, không block UI
       syncEquipmentDBFromAPI().then(() => showDbSyncBadge());
     }
@@ -2488,8 +2488,8 @@ async function initPageData() {
     }, 30000);
     if (initData && Array.isArray(initData.templates)) {
       initProvidedTemplates = true;
-      const oldTtl = cacheIsStale('lm_equipment_templates_v11') ? 0 : 30000;
-      cacheSet('lm_equipment_templates_v11', initData.templates, oldTtl);
+      const oldTtl = cacheIsStale('lm_equipment_templates_v12') ? 0 : 30000;
+      cacheSet('lm_equipment_templates_v12', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
 
@@ -2501,7 +2501,7 @@ async function initPageData() {
   
   // B??c 2: ??m b?o equipment ?ã s?n s?ng (t? cache ho?c fetch)
   if (!initProvidedTemplates && Object.keys(MockDatabaseEquipment).length === 0) {
-    await swrFetch('lm_equipment_templates_v11', async () => {
+    await swrFetch('lm_equipment_templates_v12', async () => {
       const res = await fetch(`${API_BASE_URL}/api/equipment-templates`);
       if (!res.ok) throw new Error('API failed');
       const t = await res.json();
@@ -6628,17 +6628,18 @@ function changeMullenGroups(button) {
 function renderMeasurementEditor(config, points = []) {
   config = measurementReport.configureShrinkageTables(
     measurementReport.configureHydrostaticTables(measurementReport.withHydraulicExtraParameters(config, points), points), points);
+  const editableTables = config?.shrinkage || config?.lengthCounter;
   const hydrostaticLayout = config?.hydrostatic ? points.filter(measurementReport.isHydrostaticLayoutPoint).map(row => ({
     param: row.param ?? row.PARAMETER_NAME ?? row.parameterName,
     point: row.point ?? row.CAL_POINT ?? row.calPoint
   })) : [];
   activeMeasurementProfile = config?.hydrostatic ? { ...config, layoutPoints: hydrostaticLayout }
-    : config?.shrinkage ? { ...config, layoutPoints: points.filter(measurementReport.isShrinkageLayoutPoint).map(row => ({
+    : editableTables ? { ...config, layoutPoints: points.filter(measurementReport.isShrinkageLayoutPoint).map(row => ({
       param: row.param ?? row.PARAMETER_NAME ?? row.parameterName,
       point: row.point ?? row.CAL_POINT ?? row.calPoint,
       refValue: row.refValue ?? row.REFERENCE_VALUE ?? row.referenceValue
     })).concat(points.filter(row => {
-      const param = row.param ?? row.PARAMETER_NAME ?? row.parameterName;
+      const param = String(row.param ?? row.PARAMETER_NAME ?? row.parameterName ?? '').replace(config.lengthCounter ? /\s*\([^()]+\)\s*$/ : /$^/, '');
       return config.baseTables.some(table => table.parameters.includes(param)) &&
         !config.tables.some(table => table.parameters.includes(param));
     }).map(row => ({
@@ -6709,7 +6710,7 @@ function renderMeasurementEditor(config, points = []) {
           .map(table => `<option value="${escHtml(table.parameters[0])}">${escHtml(table.heading)}</option>`).join('')}</select></div>
       <button type="button" class="btn-add-row" data-hydrostatic-action="restore-table">Khôi phục bảng</button>` : ''}
   </div>` : '';
-  const shrinkageToolbar = config.shrinkage ? `<div class="field-row" style="align-items:end;margin-bottom:12px">
+  const shrinkageToolbar = editableTables ? `<div class="field-row" style="align-items:end;margin-bottom:12px">
     <div class="field"><label for="shrinkage-new-table">Tên bảng kết quả</label>
       <input id="shrinkage-new-table" class="lab-input-cell" maxlength="120"></div>
     <button type="button" class="btn-add-row" data-shrinkage-action="add">+ Thêm bảng</button>
@@ -6761,7 +6762,7 @@ function renderMeasurementEditor(config, points = []) {
         <div class="mullen-editor-content">
           <button type="button" class="btn btn-secondary btn-sm mullen-delete-group" data-mullen-group-action="remove">${mullenGauge ? 'Xóa đồng hồ' : 'Xóa mục'}</button>`
         : heading ? `<h4>${printLabelHtml(heading)}</h4>` : ''}
-      ${config.shrinkage ? `<div class="field-row" style="align-items:end;margin-bottom:10px">
+      ${editableTables ? `<div class="field-row" style="align-items:end;margin-bottom:10px">
         <div class="field"><label for="shrinkage-table-title-${index}">Tên bảng 16.${index + 1}</label>
           <input id="shrinkage-table-title-${index}" class="lab-input-cell" data-shrinkage-title maxlength="120" value="${escHtml(table.title)}"></div>
         <button type="button" class="btn btn-secondary btn-sm" data-shrinkage-action="remove">Xóa bảng</button>
@@ -6810,7 +6811,7 @@ function renderMeasurementEditor(config, points = []) {
           </tr>`;
           return `<tr ${attrs}${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
-            if (config.shrinkage && column.field === 'conf') {
+            if (editableTables && column.field === 'conf') {
               return `<td>${input(column, measurementReport.shrinkageConclusion(row, table)).replace('<input ', '<input readonly ')}</td>`;
             }
             if (config.lightbox && column.field === 'conf') {
@@ -6913,7 +6914,7 @@ function renderMeasurementEditor(config, points = []) {
     }
     if (row) {
       const values = readMeasurementRow(row, table, section);
-      if (config.shrinkage) {
+      if (editableTables) {
         const conclusion = row.querySelector('[data-measurement-field="conf"]');
         if (conclusion) conclusion.value = measurementReport.shrinkageConclusion(values, table);
       }
@@ -6943,7 +6944,7 @@ function renderMeasurementEditor(config, points = []) {
   };
   editor.onchange = event => {
     const target = event.target;
-    if (config.shrinkage && target.matches('[data-shrinkage-title]')) {
+    if (editableTables && target.matches('[data-shrinkage-title]')) {
       const index = Number(target.closest('[data-measurement-table]').dataset.measurementTable);
       const name = target.value.trim().replace(/^16\.\d+\.?\s*/, '');
       if (!name) { target.value = tables[index].title; return; }
@@ -7063,7 +7064,7 @@ function renderMeasurementEditor(config, points = []) {
   }
   editor.onclick = event => {
     const shrinkageAction = event.target.closest('[data-shrinkage-action]');
-    if (config.shrinkage && shrinkageAction) {
+    if (editableTables && shrinkageAction) {
       let records = collectMeasurementResults();
       const action = shrinkageAction.dataset.shrinkageAction;
       if (action === 'add') {
@@ -7071,7 +7072,9 @@ function renderMeasurementEditor(config, points = []) {
         const name = input.value.trim().replace(/^16\.\d+\.?\s*/, '');
         if (!name) { input.focus(); return; }
         const id = measurementReport.shrinkageCustomTable + crypto.randomUUID();
-        records.push({ param: measurementReport.shrinkageTableName, point: id, refValue: name }, { param: id, point: '' });
+        const unit = config.lengthCounter ? editor.querySelector('[data-measurement-unit]')?.value : '';
+        const param = unit ? id + ' (' + unit + ')' : id;
+        records.push({ param: measurementReport.shrinkageTableName, point: id, refValue: name }, { param, point: '' });
       } else if (action === 'restore') {
         records = records.filter(row => row.param !== measurementReport.shrinkageHiddenTable || row.point !== shrinkageAction.dataset.tableId);
       } else {
@@ -7080,7 +7083,7 @@ function renderMeasurementEditor(config, points = []) {
         if (!confirm(`Xóa bảng “${table.title}” khỏi kết quả hiệu chuẩn?`)) return;
         const tableId = table.parameters[0];
         if (table.shrinkageCustom) {
-          records = records.filter(row => row.param !== tableId &&
+          records = records.filter(row => row.param !== tableId && !row.param.startsWith(tableId + ' (') &&
             !(row.param === measurementReport.shrinkageTableName && row.point === tableId));
         } else {
           records.push({ param: measurementReport.shrinkageHiddenTable, point: tableId });
@@ -7181,7 +7184,7 @@ function renderMeasurementEditor(config, points = []) {
             param,
             point: config.hydraulic || config.hydrostatic
               ? measurementReport.newHydraulicPoint(point)
-              : config.mullenInput || config.shrinkage ? '' : point,
+              : config.mullenInput || editableTables ? '' : point,
             refEq,
             unc: unc || '',
             refValue: table.referenceField === 'found' ? '' : refValue ?? '',
@@ -7869,7 +7872,7 @@ function renderMeasurementPrintTable(table) {
   if (!table.headers) return figures;
   const width = table.widths ? table.widths.reduce((sum, value) => sum + value, 0) / 20 + 'pt' : '100%';
   const padding = table.cellPadding ? `${table.cellPadding.vertical}pt ${table.cellPadding.horizontal}pt` : '0 3pt';
-  const cellStyle = (table.heights ? `padding:${padding};font-size:9pt;line-height:1.15;` : '') +
+  const cellStyle = (table.heights ? `padding:${padding};font-size:${table.fontSize ?? 9}pt;line-height:1.15;` : '') +
     (table.topLeft ? 'text-align:left;vertical-align:top;' : '');
   const headingStyle = table.heights ? `display:block;min-height:${table.headingHeight}pt;font-size:9pt;`
     : `display:block;margin-bottom:${measurementReport.tableHeadingGap}pt;`;
