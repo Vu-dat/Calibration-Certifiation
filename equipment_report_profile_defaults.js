@@ -23,6 +23,9 @@ const defaults = new Map([
     ['leather softness tester', profiles['Leather Softness Tester']],
     ['length counter', profiles['Length Counter']],
     ['eq-000039', profiles['Length Counter']],
+    ['fabric relaxing machine', profiles['Length Counter']],
+    ['eq-000040', profiles['Length Counter']],
+    ['máy xả vải', profiles['Length Counter']],
     ['eq-000046', profiles['Shrinkage Template and Scale']],
     ['shrinkage template and scale', profiles['Shrinkage Template and Scale']]
 ]);
