@@ -297,7 +297,7 @@ const measurementReport = (() => {
   const fields = ['param', 'point', 'stage', 'found', 'refValue', 'unc', 'tol', 'conf'];
   const number = value => {
     const input = String(value ?? '').trim().replace(',', '.');
-    return /^[-+]?\d+(?:\.\d+)?$/.test(input) ? Number(input) : NaN;
+    return /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/.test(input) ? Number(input) : NaN;
   };
   const precision = values => Math.min(12, Math.max(1, ...values.map(value => String(value).split(/[.,]/)[1]?.length || 0)));
   const decimal = (value, digits) => Number(value.toFixed(digits)).toFixed(digits).replace('.', ',');
@@ -752,16 +752,7 @@ const measurementReport = (() => {
   }
 
   function shrinkageConclusion(row, table) {
-    if (table.fabricLighting) {
-      const source = table.lightingCatalog ? lightboxSourceName(table.lightingCatalog, row.point) : '';
-      const nominal = table.lightingCatalog?.entries[source]?.[0];
-      return calibrationConformity(row.refValue, row.unc, nominal, row.tol);
-    }
-    if (table.lengthCount) {
-      const reference = number(row.refValue);
-      const uncertaintyPercent = number(String(row.unc ?? '').replace(/%$/, '').trim());
-      return calibrationConformity(row.found, Math.abs(reference) * uncertaintyPercent / 100, row.refValue, row.tol);
-    }
+    if (table.fabricLighting || table.lengthCount) return fabricInspectionConclusion(row, table);
     const quantity = value => /^([+-]?\d+(?:[.,]\d+)?)\s*(mm|inch|in|%)?$/i.exec(String(value ?? '').trim());
     const measured = quantity(row.found);
     const reference = quantity(table.shrinkageDistance ? row.point : row.refValue);
@@ -869,7 +860,9 @@ const measurementReport = (() => {
           param = pullForce + ' (' + (forceUnit(param) || 'N') + ')';
         } else if (!accepted.includes(normalize(param))) return [];
         const found = averageReadings(row.found);
-        return [{ ...row, param: param.replace(crossheadSpeed, 'Crosshead speed'), point, found, refValue: row.refValue || row[table.legacyReference] || '' }];
+        return [{ ...row, param: param.replace(crossheadSpeed, 'Crosshead speed'), point,
+          found: table.fabricLighting ? '' : found,
+          refValue: table.fabricLighting ? found || row.refValue : row.refValue || row[table.legacyReference] || '' }];
       });
       const savedUnit = rows[0]?.param.match(/\(([^()]+)\)\s*$/)?.[1];
       const unit = table.unit?.options
@@ -1008,6 +1001,22 @@ const measurementReport = (() => {
     const rounding = Number.EPSILON * 4 * Math.max(Math.abs(found), Math.abs(limit), unc, minimum ? 0 : Math.abs(reference));
     if (margin - unc >= -rounding) return 'A';
     return margin + unc < -rounding ? 'B' : 'C';
+  }
+
+  function fabricInspectionConclusion(row, table) {
+    const stripUnit = value => String(value ?? '').trim()
+      .replace(/\s*(?:%|lux|K|yard|yd|m)\s*$/i, '').trim();
+    const tolerance = stripUnit(row.tol);
+    const uncertainty = stripUnit(row.unc);
+    if (table.fabricLighting) {
+      const source = table.lightingCatalog ? lightboxSourceName(table.lightingCatalog, row.point) : '';
+      const nominal = table.lightingCatalog?.entries[source]?.[0];
+      const measured = row.found || row.refValue;
+      return calibrationConformity(stripUnit(measured), uncertainty, nominal, tolerance);
+    }
+    const reference = stripUnit(row.refValue);
+    return calibrationConformity(stripUnit(row.found),
+      Math.abs(number(reference)) * number(uncertainty) / 100, reference, tolerance);
   }
 
   function lightboxConclusion(row) {
@@ -1425,7 +1434,7 @@ const measurementReport = (() => {
     return names.some(name => /^(?:EQ-000035|Heat press(?: machine)?|Máy ép nhiệt)$/i.test(String(name ?? '').trim()));
   }
 
-  return { shrinkageTableName, shrinkageHiddenTable, shrinkageCustomTable, isShrinkageLayoutPoint, configureShrinkageTables, shrinkageConclusion, lightboxSpecParameters, lightboxSpecSourceLines, restoreLightboxPoints, lightboxSelectedSources, lightboxSpecification, lightboxSourceSuggestions, lightboxSourceName, lightboxConclusion, isHeatPress, isScorchTester, isF1WeightSetName, applyBalanceCertificateDefaults, balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders, balanceIndicationRows, balanceReportLoad, isBalanceInstrument, balanceRangeValue, uniqueBalanceSpecLines, isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
+  return { fabricInspectionConclusion, shrinkageTableName, shrinkageHiddenTable, shrinkageCustomTable, isShrinkageLayoutPoint, configureShrinkageTables, shrinkageConclusion, lightboxSpecParameters, lightboxSpecSourceLines, restoreLightboxPoints, lightboxSelectedSources, lightboxSpecification, lightboxSourceSuggestions, lightboxSourceName, lightboxConclusion, isHeatPress, isScorchTester, isF1WeightSetName, applyBalanceCertificateDefaults, balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders, balanceIndicationRows, balanceReportLoad, isBalanceInstrument, balanceRangeValue, uniqueBalanceSpecLines, isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

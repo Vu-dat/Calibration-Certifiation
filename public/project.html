@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=53"></script>
+    <script src="./measurement_report.js?v=54"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -2186,7 +2186,7 @@ async function syncEquipmentDBFromAPI(force) {
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
       if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
-      cacheSet('lm_equipment_templates_v13', templates, 30000);
+      cacheSet('lm_equipment_templates_v14', templates, 30000);
       applyEquipmentCache(templates);
       return true;
     })().catch(error => {
@@ -2196,7 +2196,7 @@ async function syncEquipmentDBFromAPI(force) {
     return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
-  const data = await swrFetch('lm_equipment_templates_v13', async () => {
+  const data = await swrFetch('lm_equipment_templates_v14', async () => {
     const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
     if (!response.ok) throw new Error('API equipment-templates failed');
     const templates = await response.json();
@@ -2293,7 +2293,7 @@ function applyEquipmentCache(templates) {
 
 // Khởi tạo tức thì (0ms) từ bộ nhớ LocalStorage nếu có sẵn
 try {
-  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v13') : null;
+  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v14') : null;
   if (cachedTpl && Array.isArray(cachedTpl) && cachedTpl.length > 0) {
     applyEquipmentCache(cachedTpl);
   }
@@ -2302,7 +2302,7 @@ try {
 // Re-sync từ SQL khi tab được focus lại (SWR: chỉ background refresh nếu stale)
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
-    if (cacheIsStale('lm_equipment_templates_v13')) {
+    if (cacheIsStale('lm_equipment_templates_v14')) {
       // Background refresh - không await, không block UI
       syncEquipmentDBFromAPI().then(() => showDbSyncBadge());
     }
@@ -2488,8 +2488,8 @@ async function initPageData() {
     }, 30000);
     if (initData && Array.isArray(initData.templates)) {
       initProvidedTemplates = true;
-      const oldTtl = cacheIsStale('lm_equipment_templates_v13') ? 0 : 30000;
-      cacheSet('lm_equipment_templates_v13', initData.templates, oldTtl);
+      const oldTtl = cacheIsStale('lm_equipment_templates_v14') ? 0 : 30000;
+      cacheSet('lm_equipment_templates_v14', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
 
@@ -2501,7 +2501,7 @@ async function initPageData() {
   
   // B??c 2: ??m b?o equipment ?ã s?n s?ng (t? cache ho?c fetch)
   if (!initProvidedTemplates && Object.keys(MockDatabaseEquipment).length === 0) {
-    await swrFetch('lm_equipment_templates_v13', async () => {
+    await swrFetch('lm_equipment_templates_v14', async () => {
       const res = await fetch(`${API_BASE_URL}/api/equipment-templates`);
       if (!res.ok) throw new Error('API failed');
       const t = await res.json();
@@ -2527,34 +2527,6 @@ function showDbSyncBadge() {
   setTimeout(() => { b.style.opacity = '0'; }, 3000);
 }
 /* ====== TINH TOAN DO PHU HOP TU DONG ====== */
-function fabricInspectionConclusion(found, uncertainty, reference, tolerance) {
-  const rawTolerance = String(tolerance).trim();
-  if (rawTolerance === '--') return 'D';
-
-  const minimumThreshold = rawTolerance.startsWith('≥') || rawTolerance.startsWith('>=');
-  const toleranceValue = rawTolerance.replace(/^(?:≥|>=|±|\+\s*\/\s*-|\+\s*-)/, '').trim().replace(',', '.');
-  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(toleranceValue)) return '';
-  const toleranceNumber = Number(toleranceValue);
-  if (![found, uncertainty, toleranceNumber].every(Number.isFinite)) return '';
-
-  const uncertaintyMagnitude = Math.abs(uncertainty);
-  if (minimumThreshold) {
-    const margin = found - toleranceNumber;
-    const rounding = Number.EPSILON * 4 * Math.max(Math.abs(found), uncertaintyMagnitude, Math.abs(toleranceNumber));
-    if (margin - uncertaintyMagnitude >= -rounding) return 'A';
-    if (margin + uncertaintyMagnitude < -rounding) return 'B';
-    return 'C';
-  }
-
-  if (!Number.isFinite(reference)) return '';
-  const limit = Math.abs(toleranceNumber);
-  const error = Math.abs(reference - found);
-  const rounding = Number.EPSILON * 4 * Math.max(Math.abs(reference), Math.abs(found), uncertaintyMagnitude, limit);
-  if (error + uncertaintyMagnitude <= limit + rounding) return 'A';
-  if (error - uncertaintyMagnitude > limit + rounding) return 'B';
-  return 'C';
-}
-
 function isFabricInspectionEquipment() {
   const equipmentId = document.getElementById('f-id')?.value?.trim();
   const workingEquipment = window._currentWorkingEquipment || '';
@@ -2641,8 +2613,12 @@ function calculateConformity(row, isFromAvgInput) {
     const isFabricInspection = isFabricInspectionEquipment();
     var computed = '';
     if (isFabricInspection) {
-      // Chưa nhập giá trị đo thì không tự điền kết luận.
-      computed = isNaN(avg) ? '' : fabricInspectionConclusion(avg, uncert, refVal, tolVal);
+      const parameter = row.dataset.parameterName || '';
+      const point = row.querySelector('.cal-point')?.value || '';
+      const lighting = /color temperature|illuminance|nhiệt độ màu|độ rọi/i.test(parameter);
+      computed = measurementReport.fabricInspectionConclusion(
+        { found: Number.isFinite(avg) ? avg : '', point, unc: row.querySelector('.uncertainty')?.value, refValue: row.querySelector('.ref-value')?.value, tol: tolVal },
+        { fabricLighting: lighting, lightingCatalog: MockDatabaseEquipment.Lightbox?.reportProfile?.catalog });
     } else if (isNaN(T)) {
       // Không có dung sai -> D. Chỉ áp dụng khi thực sự có giá trị đo;
       // nếu ô kết luận đã có giá trị lưu/cấu hình thì giữ nguyên.
@@ -2660,13 +2636,13 @@ function calculateConformity(row, isFromAvgInput) {
     }
 
     var conformity = computed;
-    if (!conformity) {
+    if (!conformity && !isFabricInspection) {
       // Người dùng chưa nhập giá trị đo: không tự ghi đè kết luận đã có sẵn.
       var stored = confEl ? String(confEl.value || '').trim() : '';
       if (stored) conformity = stored;
     }
 
-    if (conformity && confEl) confEl.value = conformity;
+    if (confEl && (conformity || isFabricInspection)) confEl.value = conformity;
 
     // Cập nhật ô giá trị trung bình (chỉ cập nhật khi không phải đang gõ trực tiếp vào ô TB)
     var avgEl = row.querySelector('.avg-value');
@@ -7272,6 +7248,9 @@ function readMeasurementRow(row, table, section) {
     result.point = [...section.querySelectorAll('[data-measurement-note]')].map(input =>
       input.value.trim() ? table.annotations.labels[Number(input.dataset.measurementNote)] + ': ' + input.value.trim() : ''
     ).filter(Boolean).join('\n');
+  }
+  if (activeMeasurementProfile?.fabricInspection) {
+    result.conf = measurementReport.fabricInspectionConclusion(result, table);
   }
   return { ...result, foundAvg: result.found };
 }
