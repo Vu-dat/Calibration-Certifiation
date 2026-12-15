@@ -412,12 +412,12 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     pair(labels(VN.sec4, VN.sec4En), eid, labels(VN.sec6, VN.sec6En), serial, false, referenceX, procedureX),
     (top, settings, render, place) => drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, render, place),
     party(labels(VN.sec11, 'Place of Performance')),
-    wideDateLabels ? columns(
-      [LBL_X, 113, labels(VN.sec12, VN.sec12En)],
-      [145, 150, [entry(calDate, true)]],
+    columns(
+      [LBL_X, wideDateLabels ? 113 : leftLabelWidth, labels(VN.sec12, VN.sec12En)],
+      [wideDateLabels ? 145 : VAL_X, 150, [entry(calDate, true, false, 10)]],
       [R_LBL_X - 16, 178, nextDateLabels],
-      [526.4, CONTENT_R - 526.4, [entry(reCal, true)]]
-    ) : pair(labels(VN.sec12, VN.sec12En), calDate, nextDateLabels, reCal, true, 526.4, R_LBL_X - 16),
+      [526.4, CONTENT_R - 526.4, [entry(reCal, true, false, 10)]]
+    ),
     columns([LBL_X, leftLabelWidth, labels('14. Điều kiện môi trường:', VN.sec14En)],
       [VAL_X, 106, labels(VN.temp, VN.tempEn)], [246.8, 105, [entry(normalizeDegree(temp))]],
       [360.4, 88, labels(VN.humi, VN.humiEn)], [452.4, CONTENT_R - 452.4, [entry(humi)]]),

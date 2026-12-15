@@ -1147,6 +1147,7 @@ textarea {
   align-items: start;
 }
 .cert-page-1-body .cert-date-row td { white-space: nowrap; }
+.cert-page-1-body .cert-date-row .val b { font-size: 10pt; }
 .cert-page-1-body .cert-scorch-dates .lbl-en { font-size: inherit; }
 .cert-page-1-body .cert-info-grid .cert-equipment-details {
   grid-template-columns: minmax(0, 2113fr) minmax(0, 4321fr) minmax(0, 2241fr) minmax(0, 2529fr);

@@ -1802,14 +1802,14 @@ async function main(opts) {
                     firstPagePara(dateLabel('Date of performance'), { fontSize: balanceLayout ? 9 : 10, italics: true }),
                 ], 2132, 2, dateCell),
                 bodyCell([
-                    firstPagePara(parseDate(cert.CAL_DATE || ''), { fontSize: 10, bold: true }),
+                    firstPagePara(parseDate(cert.CAL_DATE || ''), { fontSize: 10, fixedFontSize: true, bold: true }),
                 ], 4536, 6, { vAlign: 'top' }),
                 bodyCell([
                     firstPagePara('13. Ngày thực hiện tiếp theo:'.replace(/ /g, '\u00a0'), { fontSize: 10, fixedFontSize: true }),
                     firstPagePara(dateLabel('Date of next performance'), { fontSize: 10, italics: true }),
                 ], 2830, 5, { vAlign: 'top', margins: { top: 0, bottom: 0, left: 120, right: 30 } }),
                 bodyCell([
-                    firstPagePara(parseDate(measurementReport.nextCalibrationDate(cert.CAL_DATE)), { fontSize: balanceLayout || scorchDates ? 10 : 8.5, bold: true }),
+                    firstPagePara(parseDate(measurementReport.nextCalibrationDate(cert.CAL_DATE)), { fontSize: 10, fixedFontSize: true, bold: true }),
                 ], 1706, 2, { vAlign: 'top' }),
             ]
         }));

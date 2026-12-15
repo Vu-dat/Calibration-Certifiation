@@ -24,7 +24,7 @@
     <link rel="dns-prefetch" href="https://fonts.googleapis.com">
     <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="index.css?v=certificate-6">
+    <link rel="stylesheet" href="index.css?v=certificate-7">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <title>Quản lý Dự Án – LabMaster Pro</title>
     <style>
@@ -2186,7 +2186,7 @@ async function syncEquipmentDBFromAPI(force) {
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
       if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
-      cacheSet('lm_equipment_templates_v15', templates, 30000);
+      cacheSet('lm_equipment_templates_v16', templates, 30000);
       applyEquipmentCache(templates);
       return true;
     })().catch(error => {
@@ -2196,7 +2196,7 @@ async function syncEquipmentDBFromAPI(force) {
     return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
-  const data = await swrFetch('lm_equipment_templates_v15', async () => {
+  const data = await swrFetch('lm_equipment_templates_v16', async () => {
     const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
     if (!response.ok) throw new Error('API equipment-templates failed');
     const templates = await response.json();
@@ -2259,6 +2259,15 @@ function applyEquipmentCache(templates) {
       return name;
     })();
 
+    const configuredProfile = measurementReport.profile(t.REPORT_PROFILE ?? t.report_profile);
+    const isLengthProfile = [name, t.NAME_EN, t.EQUIPMENT_ID].some(value =>
+      /^(?:EQ-000039|EQ-000040|Length Counter|Fabric Relaxing Machine)$/i.test(String(value ?? '').trim()));
+    const lengthProfile = isLengthProfile && configuredProfile && !configuredProfile.lengthCounter
+      ? { ...configuredProfile, lengthCounter: true, tables: configuredProfile.tables.map((table, index) => index === 0
+          ? { ...table, heading: table.heading || 'Chiều dài / Length count:', lengthCount: true }
+          : table) }
+      : configuredProfile;
+
     freshDB[t.NAME] = {
       manufacturer: t.MANUFACTURER || '',
       model: t.MODEL || '',
@@ -2274,7 +2283,7 @@ function applyEquipmentCache(templates) {
       standardsUsed: isJis && jis ? jis.standardIds : Array.isArray(stds) ? stds : undefined,
       reportProfile: measurementReport.isPhMeter(t.EQUIPMENT_ID) ? null : [name, t.NAME_EN].some(measurementReport.isTearingTester)
         ? measurementReport.tearingProfile : [name, t.EQUIPMENT_ID].some(measurementReport.isHydraulicTester)
-          ? measurementReport.hydraulicProfile : measurementReport.profile(t.REPORT_PROFILE ?? t.report_profile),
+          ? measurementReport.hydraulicProfile : lengthProfile,
       procedure: t.PROCEDURE || t.procedure || '',
       refStandard: t.REF_STANDARD || t.ref_standard || '',
       specRange: martindale9?.specRange || normalizeWorkspaceSpecRange(t.SPEC_RANGE || t.spec_range),
@@ -2293,7 +2302,7 @@ function applyEquipmentCache(templates) {
 
 // Khởi tạo tức thì (0ms) từ bộ nhớ LocalStorage nếu có sẵn
 try {
-  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v15') : null;
+  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v16') : null;
   if (cachedTpl && Array.isArray(cachedTpl) && cachedTpl.length > 0) {
     applyEquipmentCache(cachedTpl);
   }
@@ -2302,7 +2311,7 @@ try {
 // Re-sync từ SQL khi tab được focus lại (SWR: chỉ background refresh nếu stale)
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
-    if (cacheIsStale('lm_equipment_templates_v15')) {
+    if (cacheIsStale('lm_equipment_templates_v16')) {
       // Background refresh - không await, không block UI
       syncEquipmentDBFromAPI().then(() => showDbSyncBadge());
     }
@@ -2488,8 +2497,8 @@ async function initPageData() {
     }, 30000);
     if (initData && Array.isArray(initData.templates)) {
       initProvidedTemplates = true;
-      const oldTtl = cacheIsStale('lm_equipment_templates_v15') ? 0 : 30000;
-      cacheSet('lm_equipment_templates_v15', initData.templates, oldTtl);
+      const oldTtl = cacheIsStale('lm_equipment_templates_v16') ? 0 : 30000;
+      cacheSet('lm_equipment_templates_v16', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
 
@@ -2501,7 +2510,7 @@ async function initPageData() {
   
   // B??c 2: ??m b?o equipment ?ã s?n s?ng (t? cache ho?c fetch)
   if (!initProvidedTemplates && Object.keys(MockDatabaseEquipment).length === 0) {
-    await swrFetch('lm_equipment_templates_v15', async () => {
+    await swrFetch('lm_equipment_templates_v16', async () => {
       const res = await fetch(`${API_BASE_URL}/api/equipment-templates`);
       if (!res.ok) throw new Error('API failed');
       const t = await res.json();
@@ -6896,6 +6905,10 @@ function renderMeasurementEditor(config, points = []) {
   };
   editor.onchange = event => {
     const target = event.target;
+    if (config.lengthCounter && target.matches('[data-measurement-field]')) {
+      editor.oninput(event);
+      return;
+    }
     if (editableTables && target.matches('[data-shrinkage-title]')) {
       const index = Number(target.closest('[data-measurement-table]').dataset.measurementTable);
       const name = target.value.trim().replace(/^16\.\d+\.?\s*/, '');
