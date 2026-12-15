@@ -1141,13 +1141,13 @@ textarea {
 }
 .cert-page-1-body .cert-info-grid td { width: auto !important; min-width: 0; overflow-wrap: anywhere; }
 .cert-page-1-body .cert-info-grid td[colspan="3"] { grid-column: span 3; }
-.cert-next-date-label { white-space: nowrap; font-size: .85em; }
-.cert-page-1-body .cert-info-grid .cert-scorch-dates {
-  grid-template-columns: 23% 33% 30% 14%;
+.cert-next-date-label { white-space: nowrap; font-size: 10pt; }
+.cert-page-1-body .cert-info-grid .cert-date-row {
+  grid-template-columns: 22% 34% 30% 14%;
   align-items: start;
 }
-.cert-page-1-body .cert-scorch-dates td { white-space: nowrap; }
-.cert-page-1-body .cert-scorch-dates :is(.lbl-en, .cert-next-date-label) { font-size: inherit; }
+.cert-page-1-body .cert-date-row td { white-space: nowrap; }
+.cert-page-1-body .cert-scorch-dates .lbl-en { font-size: inherit; }
 .cert-page-1-body .cert-info-grid .cert-equipment-details {
   grid-template-columns: minmax(0, 2113fr) minmax(0, 4321fr) minmax(0, 2241fr) minmax(0, 2529fr);
   align-items: start;

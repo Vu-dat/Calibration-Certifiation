@@ -214,7 +214,7 @@ let globalT1FontSize = 10;
 
 function txtRun(text, opts = {}) {
     let sizeOpt = opts.fontSize;
-    if (sizeOpt === undefined || sizeOpt === 10) {
+    if (sizeOpt === undefined || (sizeOpt === 10 && !opts.fixedFontSize)) {
         sizeOpt = globalT1FontSize;
     } else if (sizeOpt === 11 && globalT1FontSize === 9) {
         sizeOpt = 10;
@@ -1805,9 +1805,9 @@ async function main(opts) {
                     firstPagePara(parseDate(cert.CAL_DATE || ''), { fontSize: 10, bold: true }),
                 ], 4536, 6, { vAlign: 'top' }),
                 bodyCell([
-                    firstPagePara(dateLabel('13. Ngày thực hiện tiếp theo:'), { fontSize: scorchDates ? 10 : 8.5 }),
+                    firstPagePara('13. Ngày thực hiện tiếp theo:'.replace(/ /g, '\u00a0'), { fontSize: 10, fixedFontSize: true }),
                     firstPagePara(dateLabel('Date of next performance'), { fontSize: 10, italics: true }),
-                ], 2830, 5, dateCell),
+                ], 2830, 5, { vAlign: 'top', margins: { top: 0, bottom: 0, left: 120, right: 30 } }),
                 bodyCell([
                     firstPagePara(parseDate(measurementReport.nextCalibrationDate(cert.CAL_DATE)), { fontSize: balanceLayout || scorchDates ? 10 : 8.5, bold: true }),
                 ], 1706, 2, { vAlign: 'top' }),

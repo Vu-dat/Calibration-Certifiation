@@ -369,20 +369,21 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
   const rightValueX = 481.4;
   const [procedureX, referenceX] = specificationColumns(cert, tpl).positions.slice(-2);
   const leftLabelWidth = VAL_X - LBL_X - 5;
-  const entry = (text, bold = false, italics = false) => ({ text, bold, italics });
+  const entry = (text, bold = false, italics = false, size) => ({ text, bold, italics, size });
   const labels = (vi, en) => [entry(vi), entry(en, false, true)];
+  const nextDateLabels = [entry(VN.sec13.trim(), false, false, 10), entry(VN.sec13En, false, true)];
   const columns = (...cells) => (top, settings, render, place) => {
     const heights = cells.map(([x, width, lines]) => {
-      return lines.reduce((height, { text, bold, italics }) => {
-        sf(doc, bold, italics); doc.fontSize(settings.fontSize);
+      return lines.reduce((height, { text, bold, italics, size }) => {
+        sf(doc, bold, italics); doc.fontSize(size ?? settings.fontSize);
         return height + doc.heightOfString(String(text), { width, lineGap: 0 });
       }, 0);
     });
     top = place(top, Math.max(...heights));
     if (render) cells.forEach(([x, width, lines]) => {
       let y = top;
-      for (const { text, bold, italics } of lines) {
-        sf(doc, bold, italics); doc.fontSize(settings.fontSize).fillColor('#000000');
+      for (const { text, bold, italics, size } of lines) {
+        sf(doc, bold, italics); doc.fontSize(size ?? settings.fontSize).fillColor('#000000');
         const options = { width, lineGap: 0 };
         doc.text(String(text), x, y, options);
         y += doc.heightOfString(String(text), options);
@@ -414,9 +415,9 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     wideDateLabels ? columns(
       [LBL_X, 113, labels(VN.sec12, VN.sec12En)],
       [145, 150, [entry(calDate, true)]],
-      [R_LBL_X - 16, 178, labels(VN.sec13, VN.sec13En)],
+      [R_LBL_X - 16, 178, nextDateLabels],
       [526.4, CONTENT_R - 526.4, [entry(reCal, true)]]
-    ) : pair(labels(VN.sec12, VN.sec12En), calDate, labels(VN.sec13, VN.sec13En), reCal, true, 526.4, R_LBL_X - 16),
+    ) : pair(labels(VN.sec12, VN.sec12En), calDate, nextDateLabels, reCal, true, 526.4, R_LBL_X - 16),
     columns([LBL_X, leftLabelWidth, labels('14. Điều kiện môi trường:', VN.sec14En)],
       [VAL_X, 106, labels(VN.temp, VN.tempEn)], [246.8, 105, [entry(normalizeDegree(temp))]],
       [360.4, 88, labels(VN.humi, VN.humiEn)], [452.4, CONTENT_R - 452.4, [entry(humi)]]),
