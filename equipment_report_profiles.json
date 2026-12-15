@@ -1653,7 +1653,19 @@
             ],
             "width": 13
           }
-        ]
+        ],
+        "heading": "Bảng đánh dấu mẫu / Shrinkage template:",
+        "headerFill": "F2F2F2",
+        "cellPadding": {
+          "vertical": 2,
+          "horizontal": 3
+        },
+        "heights": [
+          760,
+          410
+        ],
+        "boldLastColumn": true,
+        "shrinkageDistance": true
       },
       {
         "parameters": [
@@ -1719,7 +1731,18 @@
             ],
             "width": 15
           }
-        ]
+        ],
+        "heading": "Thước đo độ co (mm) / Shrinkage scale (mm):",
+        "headerFill": "F2F2F2",
+        "cellPadding": {
+          "vertical": 2,
+          "horizontal": 3
+        },
+        "heights": [
+          760,
+          410
+        ],
+        "boldLastColumn": true
       },
       {
         "parameters": [
@@ -1785,9 +1808,21 @@
             ],
             "width": 15
           }
-        ]
+        ],
+        "heading": "Thước đo độ co (inch) / Shrinkage scale (inch):",
+        "headerFill": "F2F2F2",
+        "cellPadding": {
+          "vertical": 2,
+          "horizontal": 3
+        },
+        "heights": [
+          760,
+          410
+        ],
+        "boldLastColumn": true
       }
-    ]
+    ],
+    "shrinkage": true
   },
   "Hydrostatic Test Head": {
     "tables": [

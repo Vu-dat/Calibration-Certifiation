@@ -724,6 +724,56 @@ const measurementReport = (() => {
     }) };
   }
 
+  const shrinkageTableName = 'Shrinkage: table name';
+  const shrinkageHiddenTable = 'Shrinkage: hidden table';
+  const shrinkageCustomTable = 'Shrinkage: custom table: ';
+  const isShrinkageLayoutPoint = point => [shrinkageTableName, shrinkageHiddenTable].includes(read(point).param);
+
+  function configureShrinkageTables(config, points) {
+    if (!config?.shrinkage) return config;
+    const baseTables = config.baseTables || config.tables;
+    const records = points.map(read);
+    const hidden = new Set(records.filter(row => row.param === shrinkageHiddenTable).map(row => row.point));
+    const names = new Map(records.filter(row => row.param === shrinkageTableName).map(row => [row.point, row.refValue]));
+    const columns = [
+      { field: 'point', label: ['Điểm đo', 'Cal. Point'], width: 18 },
+      { ...hydraulicFound, width: 18 }, { ...hydraulicReference, width: 17 },
+      { ...hydraulicUncertainty, width: 16 }, { ...hydraulicTolerance, width: 16 }, { ...hydraulicConclusion, width: 15 }
+    ];
+    const custom = [...names].filter(([id]) => id.startsWith(shrinkageCustomTable)).map(([id]) => ({
+      parameters: [id], heading: names.get(id), columns, shrinkageCustom: true
+    }));
+    const tables = [...baseTables, ...custom].filter(table => !hidden.has(table.parameters[0])).map((table, index) => {
+      const title = names.get(table.parameters[0]) || table.heading;
+      return { ...table, title, heading: `16.${index + 1} ${title}` };
+    });
+    return { ...config, baseTables, tables };
+  }
+
+  function shrinkageConclusion(row, table) {
+    const quantity = value => /^([+-]?\d+(?:[.,]\d+)?)\s*(mm|inch|in|%)?$/i.exec(String(value ?? '').trim());
+    const measured = quantity(row.found);
+    const reference = quantity(table.shrinkageDistance ? row.point : row.refValue);
+    if (!measured || !reference) return '';
+    let actual = number(measured[1]);
+    const nominal = number(reference[1]);
+    if (table.shrinkageDistance && measured[2] && reference[2]) {
+      const inInches = unit => /^in/i.test(unit);
+      if (inInches(measured[2]) !== inInches(reference[2])) actual *= inInches(measured[2]) ? 25.4 : 1 / 25.4;
+    }
+    const uncertainty = String(row.unc ?? '').replace(/%$/, '').trim();
+    const tolerance = String(row.tol ?? '').replace(/%$/, '').trim();
+    if (table.shrinkageDistance && (/%/.test(row.tol) || /%/.test(row.unc))) {
+      if (!nominal) return '';
+      const interval = 100 / Math.abs(nominal);
+      const error = (actual - nominal) * interval;
+      const unc = /%/.test(row.unc) ? uncertainty : number(uncertainty) * interval;
+      const limit = /%/.test(row.tol) ? tolerance : '± ' + number(tolerance.replace(/^±\s*/, '')) * interval;
+      return calibrationConformity(error, unc, 0, limit);
+    }
+    return calibrationConformity(actual, uncertainty, nominal, tolerance);
+  }
+
   function withHydraulicExtraParameters(config, points) {
     if (!config?.hydraulic) return config;
     const base = config.tables.filter(table => !table.hydraulicExtra);
@@ -828,7 +878,8 @@ const measurementReport = (() => {
         return { ...row, point: program, stage: stages.join(' - ') };
       }) : rows;
       const prepared = prepareRows(table, tableRows);
-      const resultRows = config.lightbox ? prepared.filter(row => row.point).map(row => ({ ...row, conf: lightboxConclusion(row) })) : prepared;
+      const resultRows = config.lightbox ? prepared.filter(row => row.point).map(row => ({ ...row, conf: lightboxConclusion(row) }))
+        : config.shrinkage ? prepared.map(row => ({ ...row, conf: shrinkageConclusion(row, table) })) : prepared;
       return { ...table, rows: resultRows, unitValue: unit };
     });
   }
@@ -1001,7 +1052,7 @@ const measurementReport = (() => {
   }
 
   function tables(config, points) {
-    return readTables(configureHydrostaticTables(withHydraulicExtraParameters(config, points), points), points).map(table => {
+    return readTables(configureShrinkageTables(configureHydrostaticTables(withHydraulicExtraParameters(config, points), points), points), points).map(table => {
       const tensile = isTensileTable(table);
       const loadcells = new Map();
       if (tensile) {
@@ -1362,7 +1413,7 @@ const measurementReport = (() => {
     return names.some(name => /^(?:EQ-000035|Heat press(?: machine)?|Máy ép nhiệt)$/i.test(String(name ?? '').trim()));
   }
 
-  return { lightboxSpecParameters, lightboxSpecSourceLines, restoreLightboxPoints, lightboxSelectedSources, lightboxSpecification, lightboxSourceSuggestions, lightboxSourceName, lightboxConclusion, isHeatPress, isScorchTester, isF1WeightSetName, applyBalanceCertificateDefaults, balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders, balanceIndicationRows, balanceReportLoad, isBalanceInstrument, balanceRangeValue, uniqueBalanceSpecLines, isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
+  return { shrinkageTableName, shrinkageHiddenTable, shrinkageCustomTable, isShrinkageLayoutPoint, configureShrinkageTables, shrinkageConclusion, lightboxSpecParameters, lightboxSpecSourceLines, restoreLightboxPoints, lightboxSelectedSources, lightboxSpecification, lightboxSourceSuggestions, lightboxSourceName, lightboxConclusion, isHeatPress, isScorchTester, isF1WeightSetName, applyBalanceCertificateDefaults, balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders, balanceIndicationRows, balanceReportLoad, isBalanceInstrument, balanceRangeValue, uniqueBalanceSpecLines, isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;
