@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=55"></script>
+    <script src="./measurement_report.js?v=56"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 </head>
@@ -6727,7 +6727,7 @@ function renderMeasurementEditor(config, points = []) {
     const title = mullenGauge ? heading.replace(/^.*?\bPressure Gauge\s*/i, 'Đồng hồ ') : heading || 'Thông số khác';
     const expanded = config.mullenInput && (config.openParam ? table.parameters.includes(config.openParam) : index === 0);
     return `<${tag} data-measurement-table="${index}"${expanded ? ' open' : ''}${config.mullenInput ? ' class="mullen-editor-group"' : config.martindale ? ' class="martindale-results"' : ''}
-      style="margin-bottom:16px;${config.shrinkage && index > 0 ? `padding-top:${measurementReport.shrinkageTableGap}pt;` : ''}${sourceWidth ? `width:${sourceWidth / 20}pt;` : ''}">
+      style="margin-bottom:16px;${(config.shrinkage || config.lightbox) && index > 0 ? `padding-top:${measurementReport.extraResultTableGap}pt;` : ''}${sourceWidth ? `width:${sourceWidth / 20}pt;` : ''}">
       ${config.mullenInput ? `<summary>${escHtml(title)} <span>${rows.length} dòng</span></summary>
         <div class="mullen-editor-content">
           <button type="button" class="btn btn-secondary btn-sm mullen-delete-group" data-mullen-group-action="remove">${mullenGauge ? 'Xóa đồng hồ' : 'Xóa mục'}</button>`
