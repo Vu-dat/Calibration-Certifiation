@@ -3931,14 +3931,17 @@ function specRowActions() {
     'Xóa dòng đặc trưng kỹ thuật', 'onclick="this.closest(\'tr\').remove()"');
 }
 
-function balanceCapacityInSpec(value) {
-  return /^\s*(?:\(?0\s*[~÷–-]\s*)?(300|320|300\s*\/\s*320)\s*\)?\s*g\s*$/i.exec(value)?.[1] || '';
+function balanceCapacityOptions(group) {
+  const match = /^(\d+)\s*\/\s*(\d+)\s+g$/i.exec(String(group || '').trim());
+  return match ? match.slice(1) : [];
 }
 
-function balanceRangeSelect(capacity) {
-  return `<select class="lab-input-cell spec-value-input" data-balance-range aria-label="Chọn phạm vi đo" onchange="onBalanceRangeChoice(this)">
-    <option value="" disabled${/^(300|320)$/.test(capacity) ? '' : ' selected'}>Chọn mức Max</option>
-    ${[300, 320].map(max => `<option value="${max}"${capacity === String(max) ? ' selected' : ''}>${max} g</option>`).join('')}
+function balanceRangeSelect(group, selected) {
+  const options = balanceCapacityOptions(group);
+  return `<select class="lab-input-cell spec-value-input" data-balance-range data-capacity-group="${escHtml(group)}"
+    aria-label="Chọn phạm vi đo" onchange="onBalanceRangeChoice(this)">
+    <option value="" disabled${options.includes(selected) ? '' : ' selected'}>Chọn mức Max chính xác</option>
+    ${options.map(max => `<option value="${max}"${selected === max ? ' selected' : ''}>${max} g</option>`).join('')}
   </select>`;
 }
 
@@ -3946,10 +3949,13 @@ function addSpecRangeRow(param = '', value = '', resolution = '', procedure = ''
   const tbody = document.getElementById('spec-range-table-body');
   if (!tbody) return;
   const tr = document.createElement('tr');
-  const capacity = isBalanceEquipment() && /^Phạm vi đo(?:\s*\/.*)?$/i.test(param.trim()) ? balanceCapacityInSpec(value) : '';
+  const capacity = isBalanceEquipment() && /^Phạm vi đo(?:\s*\/.*)?$/i.test(param.trim())
+    ? /^(?:\(?0\s*[~÷–-]\s*)?(\d+(?:\s*\/\s*\d+)?)\s*\)?\s*g$/i.exec(value.trim())?.[1] : '';
+  const group = capacity?.includes('/') ? capacity + ' g'
+    : ['300', '320'].includes(capacity) ? '300/320 g' : '';
   tr.innerHTML = `
     <td><input type="text" class="lab-input-cell spec-param-input" value="${escHtml(param)}" placeholder="VD: Lực tỳ/Downward force" autocomplete="off"></td>
-    <td>${capacity ? balanceRangeSelect(capacity)
+    <td>${group ? balanceRangeSelect(group, capacity)
       : `<input type="text" class="lab-input-cell spec-value-input" value="${escHtml(value)}" placeholder="VD: 9 N" autocomplete="off">`}</td>
     <td><input type="text" class="lab-input-cell spec-res-input" value="${escHtml(resolution)}" placeholder="VD: 0.1 mg" autocomplete="off"></td>
     <td><input type="text" class="lab-input-cell spec-proc-input" value="${escHtml(procedure)}" placeholder="VD: FORCE-02:2026" autocomplete="off"></td>
@@ -4830,18 +4836,12 @@ function balanceParseTolerance(tolerance) {
   return m ? Math.abs(parseFloat(m[0])) : null;
 }
 
-function expandBalanceCapacityOptions(lookup) {
-  return Object.fromEntries(Object.entries(lookup).map(([division, entries]) => [
-    division, Array.isArray(entries) ? entries.flatMap(entry => entry.maxLabel === '300/320 g'
-      ? [300, 320].map(maxNumeric => ({ ...entry, maxNumeric, maxLabel: `${maxNumeric} g`, sharedMaxLabel: entry.maxLabel }))
-      : [entry]) : entries
-  ]));
-}
-
 function requireExactBalanceCapacity() {
+  if (!isBalanceEquipment()) return true;
   const range = document.querySelector('#spec-range-table-body [data-balance-range]');
-  if (!isBalanceEquipment() || (range ? Boolean(range.value) : currentBalanceRawData()?.maxLabel !== '300/320 g')) return true;
-  showToast('Chọn đúng mức cân Max 300 g hoặc 320 g trước khi lưu hoặc xuất báo cáo.', 'warning');
+  if (range ? Boolean(range.value) : !balanceCapacityOptions(currentBalanceRawData()?.maxLabel).length) return true;
+  showToast('Chọn mức cân Max chính xác trong dòng Phạm vi đo trước khi lưu hoặc xuất báo cáo.', 'warning');
+  range?.focus();
   return false;
 }
 
@@ -4857,7 +4857,7 @@ async function fetchBalanceLookup(force = false) {
     if (!lookup || !Object.keys(lookup).some(key => Array.isArray(lookup[key]))) {
       throw new Error('Invalid Balance lookup response');
     }
-    window._balanceLookup = expandBalanceCapacityOptions(lookup);
+    window._balanceLookup = lookup;
     return window._balanceLookup;
   } catch (error) {
     apiError = error;
@@ -4869,7 +4869,7 @@ async function fetchBalanceLookup(force = false) {
   if (!lookup || !Object.keys(lookup).some(key => Array.isArray(lookup[key]))) {
     throw new Error('balance_matrix.json has no valid divisions');
   }
-  window._balanceLookup = expandBalanceCapacityOptions(lookup);
+  window._balanceLookup = lookup;
   return window._balanceLookup;
 }
 
@@ -4878,7 +4878,7 @@ function buildBalanceData(division, entry) {
   return {
     division: division,
     maxLabel: entry.maxLabel,
-    sharedMaxLabel: entry.sharedMaxLabel,
+    sharedMaxLabel: balanceCapacityOptions(entry.maxLabel).length ? entry.maxLabel : undefined,
     maxNumeric: entry.maxNumeric,
     unit: entry.unit || 'g',
     accuracyClass: entry.accuracyClass || '',
@@ -4955,7 +4955,7 @@ function populateBalanceMaxOptions() {
   const division = (divSel && divSel.value) || '';
   const entries = lookup[division] || [];
   const selectedMax = window._balanceData?.division === division
-    ? window._balanceData.maxLabel
+    ? window._balanceData.sharedMaxLabel || window._balanceData.maxLabel
     : maxSel.value;
 
   maxSel.innerHTML = '<option value="">-- Chọn mức cân Max --</option>' + entries.map(entry =>
@@ -5347,13 +5347,14 @@ function onBalanceSpecMaxChange(select) {
 
 function onBalanceRangeChoice(select) {
   const data = window._balanceData;
-  if (!data || !['300', '320'].includes(select.value)) return;
+  const group = select.dataset.capacityGroup;
+  if (!data || !balanceCapacityOptions(group).includes(select.value)) return;
   data.maxNumeric = Number(select.value);
   data.maxLabel = `${select.value} g`;
-  data.sharedMaxLabel = '300/320 g';
+  data.sharedMaxLabel = group;
   populateBalanceSelectors();
   const specMax = document.querySelector('[data-balance-selector] .spec-value-input');
-  if (specMax) specMax.value = data.maxLabel;
+  if (specMax) specMax.value = group;
   const status = document.getElementById('balance-lookup-status');
   if (status) status.textContent = `Phạm vi đo đã chọn: 0–${data.maxNumeric} g.`;
   renderBalanceSummary();
@@ -5383,7 +5384,17 @@ function syncBalanceSpecFields() {
 
   const existingResolution = tbody.querySelector('tr[data-balance-selector="1"] .spec-res-input')?.value || '';
   const division = data?.division || document.getElementById('bal-division')?.value || existingResolution;
-  const maxLabel = data?.maxLabel || '';
+  if (data && !data.sharedMaxLabel) {
+    const entries = window._balanceLookup?.[division] || [];
+    const exactCapacity = /^(\d+)\s+g$/i.exec(data.maxLabel || '')?.[1];
+    const group = exactCapacity && !entries.some(entry => entry.maxLabel === data.maxLabel)
+      ? entries.find(entry => balanceCapacityOptions(entry.maxLabel).includes(exactCapacity)) : null;
+    if (group) {
+      data.sharedMaxLabel = group.maxLabel;
+      populateBalanceSelectors();
+    }
+  }
+  const maxLabel = data?.sharedMaxLabel || data?.maxLabel || '';
   const selectorRow = createBalanceSpecSelectorRow(tbody, division, maxLabel, data ? '' : carriedProc, data ? '' : carriedRef, Boolean(data));
   if (!data) return;
 
@@ -5395,12 +5406,13 @@ function syncBalanceSpecFields() {
     { param: 'Cấp chính xác / Accuracy class', value: data.accuracyClass || '—', resolution: '' }
   ];
 
-  const capacity = balanceCapacityInSpec(data.maxLabel || '');
+  const rangeOptions = balanceCapacityOptions(maxLabel);
+  const capacity = /^(\d+)\s+g$/i.exec(data.maxLabel || '')?.[1];
   rows.slice().reverse().forEach((row, index) => {
     const tr = document.createElement('tr');
     tr.dataset.balanceSpec = '1';
-    const valueControl = capacity && row === rows[0]
-      ? balanceRangeSelect(capacity)
+    const valueControl = rangeOptions.length && row === rows[0]
+      ? balanceRangeSelect(maxLabel, capacity)
       : `<input type="text" class="lab-input-cell spec-value-input" value="${escHtml(row.value)}" autocomplete="off">`;
     tr.innerHTML = `
       <td><input type="text" class="lab-input-cell spec-param-input" value="${escHtml(row.param)}" autocomplete="off"></td>
@@ -5494,7 +5506,11 @@ async function loadBalanceStandardParams() {
 
     // Hai mức Max có cùng dòng Excel dùng chung các điểm và số đo đã nhập.
     if (previous && previous.division === division &&
-        (previous.sharedMaxLabel || previous.maxLabel) === (entry.sharedMaxLabel || entry.maxLabel)) {
+        (previous.sharedMaxLabel || previous.maxLabel) === entry.maxLabel) {
+      if (balanceCapacityOptions(entry.maxLabel).includes(String(previous.maxNumeric)) && previous.maxLabel !== entry.maxLabel) {
+        next.maxNumeric = previous.maxNumeric;
+        next.maxLabel = previous.maxLabel;
+      }
       next.indication.forEach((item, i) => {
         const old = previous.indication[i];
         if (old) item.indicated = old.indicated || '';
