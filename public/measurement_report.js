@@ -1087,6 +1087,7 @@ const measurementReport = (() => {
       const width = widths.reduce((sum, columnWidth) => sum + columnWidth, 0);
       const result = {
         heading: table.heading,
+        ...(table.startOnNewPage ? { startOnNewPage: true } : {}),
         ...((config.shrinkage || config.lightbox) ? { extraTableGap: extraResultTableGap } : {}),
         ...(table.fontSize ? { fontSize: table.fontSize } : {}),
         ...(table.boldLastColumn ? { boldLastColumn: true } : {}),
@@ -1198,6 +1199,7 @@ const measurementReport = (() => {
     const titleGap = resultTables[0]?.topLeft ? martindale9.resultsTitleGap : 0;
     const result = [{ tables: [], end: startY + titleGap }];
     for (const table of resultTables) {
+      if (table.startOnNewPage && result.at(-1).tables.length) result.push({ tables: [], end: startY });
       const rows = table.rows.length ? table.rows : [Array(table.headers.length).fill('')];
       const headerHeight = table.heights ? table.heights[0] / 20 : 43;
       const rowHeight = table.heights ? table.heights[1] / 20 : 32;

@@ -853,6 +853,7 @@
         ],
         "averageLegacyReadings": true,
         "heading": "16.3 Chỉ số hoàn màu / Colour rendering index:",
+        "startOnNewPage": true,
         "legacyPointPrefix": " - ",
         "catalogColumn": 2,
         "defaultUncertainty": "100",
