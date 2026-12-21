@@ -694,7 +694,7 @@ app.use('/api', async (req, res, next) => {
         await ensureDbInitialized();
         if (req.path === '/debug/health') return next();
         if (req.path === '/auth/login' || req.path === '/auth/register' || req.path === '/auth/logout') return next();
-        if (!IS_PRODUCTION) {
+        if (!IS_PRODUCTION && !/^\/projects\/[^/]+\/quotation(?:\/|$)/i.test(req.path)) {
             req.user = { username: 'local-dev', fullName: 'Local Developer', role: 'admin' };
             return next();
         }
@@ -1069,6 +1069,8 @@ app.get('/api/calibrate-method/search', async (req, res) => {
 
 // ================= API QUẢN LÝ DỰ ÁN =================
 
+const quotation = require('./quotation');
+quotation.register(app, sql);
 app.get('/api/projects', async (req, res) => {
     try {
         res.setHeader('Cache-Control', 'private, no-store');
@@ -1160,7 +1162,12 @@ app.delete('/api/projects/:id', async (req, res) => {
         const row = await sql`SELECT TITLE FROM PROJECTS WHERE ID = ${id}`;
         const title = row.length > 0 ? row[0].title : "Không rõ tên";
         
-        await sql`DELETE FROM PROJECTS WHERE ID = ${id}`;
+        await sql.begin(async tx => {
+            await tx`SELECT pg_advisory_xact_lock(hashtext(${id}))`;
+            await tx`DELETE FROM PROJECT_MACHINES WHERE PROJECT_ID = ${id}
+                AND EQUIPMENT_NAME ~ ${' \\[SQ-[0-9]+\\]$'}`;
+            await tx`DELETE FROM PROJECTS WHERE ID = ${id}`;
+        });
         logActivity("Quản trị viên", "DELETE", "PROJECTS", id, `Đã xóa dự án: "${title}"`);
         res.json({ success: true });
     } catch (err) {
@@ -1181,6 +1188,9 @@ app.delete('/api/calibration/:certNo', async (req, res) => {
             sql`DELETE FROM CALIBRATION_POINTS WHERE CERT_NO = ${compositeCertNo} OR (CERT_NO = ${certNo} AND EQUIPMENT_NAME = ${eqName})`,
             sql`DELETE FROM CERTIFICATE_STANDARDS WHERE CERT_NO = ${compositeCertNo}`
         ]);
+        if (/ \[SQ-\d+\]$/.test(eqName)) {
+            await sql`DELETE FROM project_machines WHERE project_id=${'PRJ-'+certNo} AND equipment_name=${eqName}`;
+        }
         logActivity("KTV", "DELETE", "CERTIFICATES", compositeCertNo, `Đã xóa dữ liệu hiệu chuẩn của máy ${eqName} trong chứng nhận ${certNo}`);
         res.json({ success: true, message: "Đã xóa dữ liệu hiệu chuẩn thành công!" });
     } catch (err) {
@@ -2212,7 +2222,7 @@ app.post('/api/auth/users', async (req, res) => {
             return res.status(409).json({ success: false, message: "Tên đăng nhập đã tồn tại!" });
         }
         const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
-        const safeRole = (role === 'admin' || role === 'user') ? role : 'user';
+        const safeRole = ['admin','user','sale'].includes(role) ? role : 'user';
         const displayName = full_name || username;
         const result = await sql`
             INSERT INTO USERS (USERNAME, PASSWORD, FULL_NAME, ROLE)
@@ -2239,7 +2249,7 @@ app.put('/api/auth/users/:id', async (req, res) => {
         }
         const username = target[0].username;
         
-        if (role !== undefined && role !== '' && role !== 'admin' && role !== 'user') {
+        if (role !== undefined && role !== '' && !['admin','user','sale'].includes(role)) {
             return res.status(400).json({ success: false, message: "Role không hợp lệ!" });
         }
         
@@ -2363,6 +2373,18 @@ app.get('/api/projects/:id/machines', async (req, res) => {
             }
         }
         const machineNames = [...machinesByName.values()];
+        if (machineNames.some(m => / \[SQ-\d+\]$/.test(m.name))) {
+            await quotation.ensureSchema(sql);
+            const [approved] = await sql`SELECT payload FROM quotations WHERE project_id=${projectId} AND state='confirmed'`;
+            if (approved) {
+                const q = approved.payload;
+                for (const {name, points, spec} of quotation.expand(q)) {
+                    const machine = machinesByName.get(name);
+                    if (machine) machine.scope = {points, spec, customer:q.customer, address:q.address,
+                        place:q.place, location:q.location, contact:q.localContact};
+                }
+            }
+        }
         res.json({ success: true, machines: machineNames });
     } catch (err) {
         console.error(`Failed to load machines for project ${projectId}:`, err.message);
@@ -2378,11 +2400,19 @@ app.post('/api/projects/:id/machines', async (req, res) => {
         await ensureProjectMachinesSchema();
         await sql.begin(async tx => {
             await tx`SELECT pg_advisory_xact_lock(hashtext(${projectId}))`;
-            await tx`DELETE FROM PROJECT_MACHINES WHERE PROJECT_ID = ${projectId}`;
+            // A stale project tab must not erase newly handed over equipment.
+            // Individual removals go through DELETE /api/calibration/:certNo.
+            await tx`DELETE FROM PROJECT_MACHINES WHERE PROJECT_ID = ${projectId}
+                AND EQUIPMENT_NAME !~ ${' \\[SQ-[0-9]+\\]$'}`;
             for (let i = 0; i < machines.length; i++) {
                 const item = typeof machines[i] === 'string' ? { name: machines[i] } : machines[i];
                 const name = String(item?.name || '').trim();
                 if (!name) continue;
+                if (/ \[SQ-\d+\]$/.test(name)) {
+                    await tx`UPDATE project_machines SET tech=${String(item.tech || '')}, sort_order=${i}
+                        WHERE project_id=${projectId} AND equipment_name=${name}`;
+                    continue;
+                }
                 await tx`INSERT INTO PROJECT_MACHINES (PROJECT_ID, EQUIPMENT_NAME, EQUIPMENT_ID, TECH, SORT_ORDER)
                     VALUES (${projectId}, ${name}, ${String(item.equipmentId || '')}, ${String(item.tech || '')}, ${i})
                     ON CONFLICT (PROJECT_ID, EQUIPMENT_NAME) DO UPDATE SET EQUIPMENT_ID=EXCLUDED.EQUIPMENT_ID, TECH=EXCLUDED.TECH, SORT_ORDER=EXCLUDED.SORT_ORDER`;

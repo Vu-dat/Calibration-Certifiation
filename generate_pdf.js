@@ -2214,6 +2214,9 @@ async function main(opts) {
       stds = Array.isArray(opts.data.standards) ? mapDataToStandards(opts.data.standards) : undefined;
     } else {
       cert = toUpperKeys(await g('SELECT * FROM CERTIFICATES WHERE CERT_NO = ?', [compositeCNo]));
+      if (!cert && / \[SQ-\d+\]$/.test(eqName)) {
+        throw new Error('Chưa có kết quả hiệu chuẩn cho ' + eqName);
+      }
       if (!cert && compositeCNo !== cNo) {
         cert = toUpperKeys(await g('SELECT * FROM CERTIFICATES WHERE CERT_NO = ?', [cNo]));
       }
@@ -2243,7 +2246,7 @@ async function main(opts) {
     }
 
     var qr = dUrl ? await getCachedQR(dUrl) : null;
-    var tpl = await getCachedTemplate(eqName, cert);
+    var tpl = await getCachedTemplate(eqName.replace(/ \[SQ-\d+\]$/, ''), cert);
     cert = measurementReport.applyBalanceCertificateDefaults(cert, eqName, tpl?.NAME);
     var balanceData = parseBalanceRaw(cert, opts && opts.data);
     var ovenData = parseOvenRaw(cert, opts && opts.data);
@@ -2264,7 +2267,7 @@ async function main(opts) {
       if (pts.length === 0) {
         pts = toUpperKeys(await a("SELECT * FROM CALIBRATION_POINTS WHERE CERT_NO = ? ORDER BY ID ASC", [compositeCNo]));
       }
-      if (pts.length === 0 && compositeCNo !== cNo) {
+      if (pts.length === 0 && compositeCNo !== cNo && !/ \[SQ-\d+\]$/.test(eqName)) {
         pts = toUpperKeys(await a("SELECT * FROM CALIBRATION_POINTS WHERE CERT_NO = ? ORDER BY ID ASC", [cNo]));
       }
 

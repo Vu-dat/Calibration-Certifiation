@@ -446,7 +446,8 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="modal-form-group">
                 <label>Vai trò</label>
                 <select id="form-role">
-                    <option value="user">User</option>
+                    <option value="user">Kỹ thuật</option>
+                    <option value="sale">Sale</option>
                     <option value="admin">Admin</option>
                 </select>
             </div>
@@ -614,7 +615,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     <td>
                         <span class="role-badge ${u.ROLE === 'admin' ? 'admin' : 'user'}">
                             <i class="fas ${u.ROLE === 'admin' ? 'fa-shield-halved' : 'fa-user'}"></i>
-                            ${u.ROLE === 'admin' ? 'Admin' : 'User'}
+                            ${u.ROLE === 'admin' ? 'Admin' : u.ROLE === 'sale' ? 'Sale' : 'Kỹ thuật'}
                         </span>
                     </td>
                     <td>

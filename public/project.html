@@ -1060,6 +1060,26 @@
     <script src="./measurement_report.js?v=57"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
+<script defer src="/quotation.js?v=2"></script>
+<style>
+#quote-dialog{margin:auto;width:min(1180px,96vw);max-height:92vh;border:0;border-radius:16px;padding:22px;color:#193238;box-shadow:0 24px 80px #102f3840;font-size:14px}
+#quote-dialog::backdrop{background:#0e273980}
+#quote-dialog fieldset{border:0;min-width:0;padding:0}
+#quote-dialog :is(input,textarea,select){font:inherit;padding:8px;border:1px solid #cad9dd;border-radius:6px;width:100%;background:white;color:#183036;box-sizing:border-box}
+#quote-dialog textarea{resize:vertical;min-height:65px}
+#quote-dialog select{width:auto}
+#quote-dialog .sq-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+#sq-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;background:#f2f7f7;padding:14px;border-radius:10px}
+#sq-fields label,#quote-dialog small{font-size:12px;font-weight:600;color:#45636b}
+#sq-fields input{margin-top:4px;font-size:14px;font-weight:400}
+#quote-dialog table{width:100%;min-width:890px;table-layout:fixed;border-collapse:collapse}
+#quote-dialog th{background:#217977;color:white;padding:10px 4px}
+#quote-dialog td{padding:6px 4px;border-bottom:1px solid #dfebeb}
+#quote-dialog td:last-child,#quote-dialog .sq-price{text-align:right;font-variant-numeric:tabular-nums}
+#sq-total{margin-left:auto;color:#12675e;font-size:16px}
+#sq-status{color:#985320}
+#quote-open[hidden]{display:none}
+</style>
 </head>
 <body>
 
@@ -1303,6 +1323,33 @@ document.addEventListener("DOMContentLoaded", () => {
 
       <div class="section-divider"></div>
       
+      <button type="button" hidden id="quote-open" class="btn btn-teal" style="margin:12px 24px"><i class="fa-solid fa-file-invoice-dollar"></i> Báo giá hiệu chuẩn</button>
+      <dialog id="quote-dialog" aria-labelledby="sq-title">
+        <div class="sq-bar"><h2 id="sq-title" style="margin-right:auto">Báo giá hiệu chuẩn</h2>
+          <select aria-label="Phiên bản" id="sq-history"></select>
+          <button id="sq-close" class="btn btn-secondary">Đóng</button>
+        </div>
+        <form><fieldset>
+          <div id="sq-fields"></div>
+          <div class="sq-bar">
+            <button type="button" class="btn btn-secondary" id="sq-copy">Lấy khách hàng đã chọn</button>
+            <button type="button" class="btn btn-secondary" data-add="machine">+ Thiết bị</button>
+            <button type="button" class="btn btn-secondary" data-add="fee">+ Chi phí khác</button>
+          </div>
+          <datalist id="sq-catalog"></datalist>
+          <div style="overflow:auto"><table><thead><tr>
+            <th style="width:5%"></th><th style="width:22%">Tên thiết bị / dịch vụ</th><th>Thông số</th><th>Điểm hiệu chuẩn</th>
+            <th style="width:8%">SL</th><th style="width:15%">Đơn giá (VND)</th><th style="width:15%">Thành tiền</th>
+          </tr></thead><tbody></tbody></table></div>
+          <div class="sq-bar"><strong id="sq-total"></strong></div>
+          <div class="sq-bar">
+            <button type="button" class="btn btn-secondary" data-save="draft">Lưu nháp</button>
+            <button type="button" class="btn btn-secondary" data-save="sent">Đánh dấu đã gửi</button>
+            <button type="button" class="btn btn-teal" data-save="confirmed">Chốt và bàn giao</button>
+          </div>
+        </fieldset></form>
+        <div class="sq-bar"><button class="btn btn-teal" data-save="pdf">Tải PDF</button><span role="status" id="sq-status"></span></div>
+      </dialog>
       <!-- DANH SÁCH THIẾT BỊ THỰC HIỆN -->
       <div style="padding: 16px 24px 8px; display:flex; justify-content:space-between; align-items:center;">
         <div>
@@ -1354,6 +1401,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   <!-- EDITOR VIEW -->
   <div id="editor-view">
+    <div id="sq-scope" hidden style="padding:12px 22px;background:#e6f5f3;color:#165953;white-space:pre-wrap;overflow-wrap:anywhere"></div>
     <div class="workspace-container">
       <div class="workspace-header">
         <div>
@@ -2297,6 +2345,7 @@ function applyEquipmentCache(templates) {
     freshDB['Crocking meter'].formPoints = freshDB['Auto Crocking Meter'].formPoints;
   }
   MockDatabaseEquipment = freshDB;
+  if (window._currentWorkingEquipment) resolveEquipmentName(window._currentWorkingEquipment);
   window._equipmentById = freshIdMap;
 }
 
@@ -2322,6 +2371,13 @@ document.addEventListener('visibilitychange', function() {
 function resolveEquipmentName(idOrName) {
   if (!idOrName) return null;
   const str = String(idOrName).trim();
+  const template = str.replace(/ \[SQ-\d+\]$/, '');
+  if (template !== str) {
+    if (!Object.hasOwn(MockDatabaseEquipment,str) && Object.hasOwn(MockDatabaseEquipment,template)) {
+      Object.defineProperty(MockDatabaseEquipment,str,{value:MockDatabaseEquipment[template],configurable:true});
+    }
+    return str;
+  }
   if (!str) return null;
 
   // 1. Nếu lookup trực tiếp bằng key trong MockDatabaseEquipment thành công
@@ -2808,6 +2864,7 @@ function showProjectList(fromPopState = false) {
 }
 
 async function viewProjectDetail(id, fromPopState = false) {
+  window._selectedCustomer = null;
   currentProjectId = id;
   const proj = projectsList.find(p => p.ID === id);
   if(!proj) return;
@@ -2899,7 +2956,7 @@ async function viewProjectDetail(id, fromPopState = false) {
     resetMachineList();
     cachedMachines.forEach((machine, idx) => {
       const entry = typeof machine === 'string' ? { name: machine } : machine;
-      addMachineToProjectList(proj, entry.name, idx + 1, entry.tech);
+      addMachineToProjectList(proj, entry.name, idx + 1, entry.tech, entry.scope);
     });
     if (cachedMachines.length === 0) renderMachineListMessage(proj, 'Chưa có thiết bị/task nào trong dự án này.', false);
   } else {
@@ -2992,7 +3049,7 @@ async function loadProjectMachines(proj, showLoading = false) {
       return;
     }
     machineNames.sort((a, b) => String(typeof a === 'string' ? a : a.name).localeCompare(String(typeof b === 'string' ? b : b.name)));
-    machineNames.forEach((machine, idx) => addMachineToProjectList(proj, typeof machine === 'string' ? machine : machine.name, idx + 1, typeof machine === 'string' ? '' : machine.tech));
+    machineNames.forEach((machine, idx) => addMachineToProjectList(proj, typeof machine === 'string' ? machine : machine.name, idx + 1, typeof machine === 'string' ? '' : machine.tech, machine.scope));
   } catch (error) {
     if (currentProjectId !== proj.ID || projectMachineRevisions.get(proj.ID) !== revision) return;
     const message = timedOut ? 'Tải thiết bị quá lâu. Vui lòng thử lại.' : (error.message || 'Không thể tải thiết bị của dự án.');
@@ -3008,7 +3065,7 @@ function resetMachineList() {
   if (tbody) tbody.innerHTML = '';
 }
 
-function addMachineToProjectList(proj = null, equipmentName = null, forcedRowNum = null, savedTech = '') {
+function addMachineToProjectList(proj = null, equipmentName = null, forcedRowNum = null, savedTech = '', scope = null) {
     const tbody = document.getElementById('project-items-body');
     if (!tbody) return;
 
@@ -3069,6 +3126,13 @@ function addMachineToProjectList(proj = null, equipmentName = null, forcedRowNum
       `;
     }
     
+    if (scope) {
+      tr.quoteScope = scope;
+      const note = document.createElement('div');
+      note.style.cssText='font-size:12px;white-space:pre-wrap;color:#217977;overflow-wrap:anywhere';
+      note.textContent = [equipmentName.match(/\[SQ-\d+\]$/)?.[0], scope.spec, scope.points].filter(Boolean).join(' · ');
+      tr.cells[1].append(note);
+    }
     tbody.appendChild(tr);
 }
 
@@ -3091,7 +3155,7 @@ async function persistProjectMachines() {
     const typedName = tr.querySelector('.device-search-input')?.value.trim() || '';
     const name = tr.dataset.equipmentName || resolveEquipmentName(typedName) || typedName;
     return {
-      name, equipmentId: tr.dataset.equipmentId || MockDatabaseEquipment[name]?.equipmentId || '',
+      name, scope: tr.quoteScope, equipmentId: tr.dataset.equipmentId || MockDatabaseEquipment[name]?.equipmentId || '',
       tech: tr.querySelector('td:nth-child(4) input')?.value || ''
     };
   }).filter(machine => machine.name);
@@ -3811,7 +3875,15 @@ async function openCalibrationWorkspace(equipmentNameFromRow, restoring = false)
 
   syncNextCalibrationDate();
   // Sau khi load xong dữ liệu từ DB, nếu có customer đã chọn từ project detail thì áp dụng lại
-  if (!hasData && window._selectedCustomer) {
+  const quoteScope = [...document.querySelectorAll('#project-items-body tr')].find(row => row.dataset.equipmentName === equipmentName)?.quoteScope;
+  const scopeBanner = document.getElementById('sq-scope');
+  scopeBanner.hidden = !quoteScope;
+  scopeBanner.textContent = quoteScope ? [equipmentName,quoteScope.spec,quoteScope.points,
+    quoteScope.place,quoteScope.location,quoteScope.contact].filter(Boolean).join(' · ') : '';
+  if (!hasData && quoteScope) {
+    applyCustomerToWorkspace({NAME:quoteScope.customer, ADDRESS:quoteScope.address});
+    document.getElementById('f-sn').value = '';
+  } else if (!hasData && window._selectedCustomer) {
     applyCustomerToWorkspace(window._selectedCustomer);
   }
 
