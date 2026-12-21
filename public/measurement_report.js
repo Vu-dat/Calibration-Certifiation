@@ -352,9 +352,13 @@ const measurementReport = (() => {
     }
   }
 
+  function singleRange(config) {
+    return config?.calipers || config?.tables?.some(table => table.scale);
+  }
+
   function normalizeSpecRange(config, value) {
-    if (config?.tables?.some(table => table.scale)) {
-      return String(value ?? '').replace(/^[ \t]*Phạm vi đo(?:\s*\/\s*(?:Measurement range|Range))?\s*:\s*/gim, '');
+    if (singleRange(config)) {
+      return String(value ?? '').replace(/^[ \t]*(?:Phạm vi đo|Dải đo)(?:\s*\/\s*(?:Measurement range|Range))?\s*:\s*/gim, '');
     }
     const [label, ...aliases] = config?.blankSpecLabels || [];
     if (!label) return value;
@@ -734,7 +738,7 @@ const measurementReport = (() => {
   const isShrinkageLayoutPoint = point => [shrinkageTableName, shrinkageHiddenTable].includes(read(point).param);
 
   function configureShrinkageTables(config, points) {
-    if (!config?.shrinkage && !config?.lengthCounter && !config?.fabricInspection) return config;
+    if (!config?.shrinkage && !config?.lengthCounter && !config?.fabricInspection && !config?.calipers) return config;
     const baseTables = config.baseTables || config.tables;
     const records = points.map(read);
     const hidden = new Set(records.filter(row => row.param === shrinkageHiddenTable).map(row => row.point));
@@ -745,11 +749,12 @@ const measurementReport = (() => {
       { ...hydraulicUncertainty, width: 16 }, { ...hydraulicTolerance, width: 16 }, { ...hydraulicConclusion, width: 15 }
     ];
     const custom = [...names].filter(([id]) => id.startsWith(shrinkageCustomTable)).map(([id]) => ({
-      ...(baseTables[0].lengthCount ? { ...baseTables[0], defaults: [] } : { columns }),
+      ...(config.calipers ? { columns: baseTables[0].columns, defaults: [{}] }
+        : baseTables[0].lengthCount ? { ...baseTables[0], defaults: [] } : { columns }),
       parameters: [id], heading: names.get(id), shrinkageCustom: true
     }));
     const tables = [...baseTables, ...custom].filter(table => !hidden.has(table.parameters[0])).map((table, index) => {
-      const title = names.get(table.parameters[0]) || table.heading;
+      const title = names.get(table.parameters[0]) || (config.calipers ? table.heading.replace(/^16\.\d+\.?\s*/, '') : table.heading);
       return { ...table, title, heading: `16.${index + 1} ${title}` };
     });
     return { ...config, baseTables, tables };
@@ -834,7 +839,14 @@ const measurementReport = (() => {
   }
 
   function readTables(config, points) {
-    const records = points.map(read);
+    const records = points.map(point => {
+      const row = read(point);
+      // Legacy caliper records may only have a nominal point. Never restore a cleared reference.
+      if (config.calipers && (point.refValue ?? point.REFERENCE_VALUE ?? point.referenceValue) == null) {
+        row.refValue = row.point;
+      }
+      return row;
+    });
     return config.tables.map(table => {
       const removeUnit = name => table.unit ? name.replace(/\s*\([^()]+\)\s*$/, '') : name;
       const normalize = name => (table.hydraulicGrid || table.resultGrid) ? hydraulicParameter(name) : removeUnit(table.tearingSlots ? name.replace(/\/\s*(?=\([a-z]+\)\s*$)/i, '') : name)
@@ -866,7 +878,7 @@ const measurementReport = (() => {
         const found = averageReadings(row.found);
         return [{ ...row, param: param.replace(crossheadSpeed, 'Crosshead speed'), point,
           found: table.fabricLighting ? '' : found,
-          refValue: table.fabricLighting ? found || row.refValue : row.refValue || row[table.legacyReference] || '' }];
+          refValue: table.fabricLighting ? found || row.refValue : config.calipers ? row.refValue : row.refValue || row[table.legacyReference] || '' }];
       });
       const savedUnit = rows[0]?.param.match(/\(([^()]+)\)\s*$/)?.[1];
       const unit = table.unit?.options
@@ -886,7 +898,8 @@ const measurementReport = (() => {
         return { ...row, point: program, stage: stages.join(' - ') };
       }) : rows;
       const prepared = prepareRows(table, tableRows);
-      const resultRows = config.lightbox ? prepared.filter(row => row.point).map(row => ({ ...row, conf: lightboxConclusion(row) }))
+      const resultRows = config.calipers ? prepared.map(row => ({ ...row, conf: scaleConclusion(row) }))
+        : config.lightbox ? prepared.filter(row => row.point).map(row => ({ ...row, conf: lightboxConclusion(row) }))
         : config.shrinkage || config.lengthCounter || config.fabricInspection ? prepared.map(row => ({ ...row, conf: shrinkageConclusion(row, table) })) : prepared;
       return { ...table, rows: resultRows, unitValue: unit };
     });
@@ -923,6 +936,7 @@ const measurementReport = (() => {
     const max = limit.options.includes(Number(match?.[1])) ? Number(match[1]) : limit.default;
     return points.filter(point => {
       const row = read(point);
+      if (config.calipers && (isShrinkageLayoutPoint(point) || row.param.startsWith(shrinkageCustomTable))) return true;
       const position = number(row.point || row.refValue);
       return !Number.isFinite(position) || position <= max;
     });
@@ -1099,6 +1113,7 @@ const measurementReport = (() => {
         ...((config.shrinkage || config.lightbox) ? { extraTableGap: extraResultTableGap } : {}),
         ...(table.fontSize ? { fontSize: table.fontSize } : {}),
         ...(table.scale ? { fontSize: 10, heights: [1000, 720] } : {}),
+        ...(config.calipers ? { fontSize: 10, headingFontSize: 10, heights: [860, 432], wordTableGap: 18 } : {}),
         ...(table.boldLastColumn ? { boldLastColumn: true } : {}),
         ...(table.leftAlignedLabels ? { leftAlignedLabels: true } : {}),
         ...(table.cellPadding ? { cellPadding: table.cellPadding, headerFill: table.headerFill, heights: table.heights } : {}),
@@ -1448,7 +1463,7 @@ const measurementReport = (() => {
     return names.some(name => /^(?:EQ-000035|Heat press(?: machine)?|Máy ép nhiệt)$/i.test(String(name ?? '').trim()));
   }
 
-  return { scaleConclusion, extraResultTableGap, fabricInspectionConclusion, shrinkageTableName, shrinkageHiddenTable, shrinkageCustomTable, isShrinkageLayoutPoint, configureShrinkageTables, shrinkageConclusion, lightboxSpecParameters, lightboxSpecSourceLines, restoreLightboxPoints, lightboxSelectedSources, lightboxSpecification, lightboxSourceSuggestions, lightboxSourceName, lightboxConclusion, isHeatPress, isScorchTester, isF1WeightSetName, applyBalanceCertificateDefaults, balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders, balanceIndicationRows, balanceReportLoad, isBalanceInstrument, balanceRangeValue, uniqueBalanceSpecLines, isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
+  return { singleRange, scaleConclusion, extraResultTableGap, fabricInspectionConclusion, shrinkageTableName, shrinkageHiddenTable, shrinkageCustomTable, isShrinkageLayoutPoint, configureShrinkageTables, shrinkageConclusion, lightboxSpecParameters, lightboxSpecSourceLines, restoreLightboxPoints, lightboxSelectedSources, lightboxSpecification, lightboxSourceSuggestions, lightboxSourceName, lightboxConclusion, isHeatPress, isScorchTester, isF1WeightSetName, applyBalanceCertificateDefaults, balanceDecimals, balanceNumber, formatBalanceNumber, balanceIndicationHeaders, balanceIndicationRows, balanceReportLoad, isBalanceInstrument, balanceRangeValue, uniqueBalanceSpecLines, isPhMeter, phMeterResultsProfile, washCupTemplates, isColorFastnessWasher, washCupVolume, washCupKey, applyWashCupTemplate, averageReadings, averageReportPoints, isHeatingRateLabel, isMieleWasher, mieleWasherName, mieleWasherReference, withMieleWasherReferences, isWascator, withWascatorPoints, hydrostaticHiddenColumn, hydrostaticSection, hydrostaticSectionName, hydrostaticColumnKey, configureHydrostaticTables, isHydrostaticLayoutPoint, hydrostaticHiddenTable, hydrostaticCustomTable, isHydrostaticTester, normalizeReferenceStandard, hydraulicName, hydraulicProfile, isHydraulicTester, hydraulicDiameterLabel, newHydraulicPoint, withHydraulicExtraParameters, mullenResultsProfile, isMullenTester, isMullenPressure, isMullenFoil, pressureError, tearingProfile, isTearingTester, pullForce, forceUnits, forceGroup, forceUnit, isPullForce, isTensileTable, randomTumbleName, randomTumbleSpecLines, nextCalibrationDate, isIciPillingAndSnaggingTester, isBs8479SnaggingTestBox, hasSnagpodDiagrams, hideSnaggingCalibrationPoints, martindale9, isMartindale9, lissajousLabel, templateParameterName, jis, withJisHammer, normalizeBilingualRange, keepCelsiusWithValue, isCelsiusMeasurement, splitRangeLabel, isEnglishLabel, splitLabelTranslation, labelRuns, hasSpecResolution, profile, normalizeSpecRange, parameter, readTables, prepareRows, scaleRows, catalogRows, annotationText, defaultRows, columnValue, headers, tables, martindaleTables, martindalePages, pages, pagesFromTables, cellSpan, ovenGroups, ovenTable, ovenNumber, filterBySpecRange, tableHeadingGap };
 })();
 
 if (typeof module !== 'undefined') module.exports = measurementReport;

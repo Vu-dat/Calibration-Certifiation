@@ -421,7 +421,7 @@ function layoutPage1Body(doc, cert, pts, stds, accM, tpl, compactFirstPage, limi
     columns([LBL_X, leftLabelWidth, labels('14. Điều kiện môi trường:', VN.sec14En)],
       [VAL_X, 106, labels(VN.temp, VN.tempEn)], [246.8, 105, [entry(normalizeDegree(temp))]],
       [360.4, 88, labels(VN.humi, VN.humiEn)], [452.4, CONTENT_R - 452.4, [entry(humi)]]),
-    (top, settings, render, place) => drawStandardsTable(doc, stds, top, settings, render, place, [tpl?.NAME, cert.EQUIPMENT_ID, cert.INSTRUMENT_NAME_EN].some(measurementReport.isMieleWasher), heatPress)
+    (top, settings, render, place) => drawStandardsTable(doc, stds, top, settings, render, place, [tpl?.NAME, cert.EQUIPMENT_ID, cert.INSTRUMENT_NAME_EN].some(measurementReport.isMieleWasher), heatPress, [tpl?.NAME,cert.EQUIPMENT_ID,cert.INSTRUMENT_NAME_EN].some(v=>/^(?:EQ-000043|(?:Digital )?Calipers)$/i.test(v)))
   ];
   const noBreak = (y) => y;
   const measure = settings => blocks.reduce((height, block) => height + block(0, settings, false, noBreak), 0);
@@ -763,8 +763,8 @@ function drawSpecTable(doc, pts, proc, refStd, accM, tpl, cert, top, settings, r
 }
 
 // Standards table (section 15)
-function drawStandardsTable(doc, stds, top, settings, render, place, mieleWasher, heatPress) {
-  var STD_X = [27.0, 133.6, 251.1, 363.1, 475.2];
+function drawStandardsTable(doc, stds, top, settings, render, place, mieleWasher, heatPress, calipers) {
+  var STD_X = calipers ? [27, 163, 263, 372, 481] : [27.0, 133.6, 251.1, 363.1, 475.2];
   sf(doc, false); doc.fontSize(settings.fontSize);
   const lineHeight = doc.currentLineHeight(true);
   const pad = settings.tablePad;
@@ -791,7 +791,7 @@ function drawStandardsTable(doc, stds, top, settings, render, place, mieleWasher
       const { EQ_NAME: name = '', STD_CERT_NO: certNo = '', LINK: trace = '', VALIDITY: due = '' } = s;
       var vs = [name, s.EQ_CODE || '', certNo, trace, displayStandardDueDate(due)];
       sf(doc, false, heatPress); doc.fontSize(settings.fontSize).fillColor('#000000');
-      const oneLineName = measurementReport.isF1WeightSetName(name);
+      const oneLineName = (calipers && !!name?.trim()) || measurementReport.isF1WeightSetName(name);
       if (oneLineName) vs[0] = name.trim().replace(/\s+/g, ' ');
       const nameSize = oneLineName ? Math.min(settings.fontSize, settings.fontSize * (widths[0] - 1) / doc.widthOfString(vs[0]))
         : mieleWasher && s.EQ_CODE === 'LAB-THERMO.03' ? 8.5 : settings.fontSize;

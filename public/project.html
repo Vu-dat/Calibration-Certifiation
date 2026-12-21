@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=58"></script>
+    <script src="./measurement_report.js?v=60"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 <script defer src="/quotation.js?v=2"></script>
@@ -2234,7 +2234,7 @@ async function syncEquipmentDBFromAPI(force) {
       if (!response.ok) throw new Error('API failed');
       const templates = await response.json();
       if (!Array.isArray(templates)) throw new Error('Dữ liệu mẫu thiết bị không hợp lệ');
-      cacheSet('lm_equipment_templates_v17', templates, 30000);
+      cacheSet('lm_equipment_templates_v18', templates, 30000);
       applyEquipmentCache(templates);
       return true;
     })().catch(error => {
@@ -2244,7 +2244,7 @@ async function syncEquipmentDBFromAPI(force) {
     return equipmentRefreshInFlight;
   }
   // SWR: dùng cached data ngay (k? c? stale), refresh background n?u c?n
-  const data = await swrFetch('lm_equipment_templates_v16', async () => {
+  const data = await swrFetch('lm_equipment_templates_v18', async () => {
     const response = await fetch(`${API_BASE_URL}/api/equipment-templates`);
     if (!response.ok) throw new Error('API equipment-templates failed');
     const templates = await response.json();
@@ -2351,7 +2351,7 @@ function applyEquipmentCache(templates) {
 
 // Khởi tạo tức thì (0ms) từ bộ nhớ LocalStorage nếu có sẵn
 try {
-  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v16') : null;
+  const cachedTpl = (typeof cacheGet === 'function') ? cacheGet('lm_equipment_templates_v18') : null;
   if (cachedTpl && Array.isArray(cachedTpl) && cachedTpl.length > 0) {
     applyEquipmentCache(cachedTpl);
   }
@@ -2360,7 +2360,7 @@ try {
 // Re-sync từ SQL khi tab được focus lại (SWR: chỉ background refresh nếu stale)
 document.addEventListener('visibilitychange', function() {
   if (document.visibilityState === 'visible') {
-    if (cacheIsStale('lm_equipment_templates_v16')) {
+    if (cacheIsStale('lm_equipment_templates_v18')) {
       // Background refresh - không await, không block UI
       syncEquipmentDBFromAPI().then(() => showDbSyncBadge());
     }
@@ -2553,8 +2553,8 @@ async function initPageData() {
     }, 30000);
     if (initData && Array.isArray(initData.templates)) {
       initProvidedTemplates = true;
-      const oldTtl = cacheIsStale('lm_equipment_templates_v16') ? 0 : 30000;
-      cacheSet('lm_equipment_templates_v16', initData.templates, oldTtl);
+      const oldTtl = cacheIsStale('lm_equipment_templates_v18') ? 0 : 30000;
+      cacheSet('lm_equipment_templates_v18', initData.templates, oldTtl);
       applyEquipmentCache(initData.templates);
     }
 
@@ -2566,7 +2566,7 @@ async function initPageData() {
   
   // B??c 2: ??m b?o equipment ?ã s?n s?ng (t? cache ho?c fetch)
   if (!initProvidedTemplates && Object.keys(MockDatabaseEquipment).length === 0) {
-    await swrFetch('lm_equipment_templates_v16', async () => {
+    await swrFetch('lm_equipment_templates_v18', async () => {
       const res = await fetch(`${API_BASE_URL}/api/equipment-templates`);
       if (!res.ok) throw new Error('API failed');
       const t = await res.json();
@@ -4052,7 +4052,7 @@ function getSpecRangeTableData() {
     const param = (tr.querySelector('.spec-param-input')?.value || '').trim();
     const value = tr.querySelector('.spec-value-input');
     const val = specRangeInputValue(value);
-    if (!param && val && activeMeasurementProfile?.tables?.some(table => table.scale)) {
+    if (!param && val && measurementReport.singleRange(activeMeasurementProfile)) {
       lines.push(val);
     } else if (param) {
       if (val) {
@@ -4182,7 +4182,7 @@ function setSpecTableFromData(specRange, specResolution, procedure, refStandard)
   for (let r = 0; r < totalRows; r++) {
     const rangeLine = (rangeLines[r] || '').trim();
     let param = '', val = '';
-    if (eqTemplate?.reportProfile?.tables?.some(table => table.scale) && /^0\s*[–~-]\s*\d+\s*mm$/i.test(rangeLine)) {
+    if (measurementReport.singleRange(eqTemplate?.reportProfile) && /^0\s*[–~-]\s*\d+\s*mm$/i.test(rangeLine)) {
       val = rangeLine;
     } else if (rangeLine.includes(':')) {
       const idx = rangeLine.indexOf(':');
@@ -4227,14 +4227,20 @@ function changeCaliperRange(maxRange) {
     return;
   }
   const points = new Map(templateMeasurementPoints(eq.formPoints).map(point => [JSON.stringify([point.param, point.point]), point]));
+  const extra = [];
   for (const point of [...(window._caliperHiddenPoints || []), ...collectMeasurementResults()]) {
+    // Custom rows can share an empty nominal point. Preserve their order and layout metadata.
+    if (measurementReport.isShrinkageLayoutPoint(point) || point.param.startsWith(measurementReport.shrinkageCustomTable)) {
+      extra.push(point);
+      continue;
+    }
     points.set(JSON.stringify([point.param, point.point]), point);
   }
   const inRange = point => Number(String(point.point).replace(',', '.')) <= window._caliperMaxRange;
   window._caliperHiddenPoints = [...points.values()].filter(point => !inRange(point));
   const range = document.querySelector('#spec-range-table-body .spec-value-input');
   if (range) range.value = `0–${window._caliperMaxRange} mm`;
-  renderMeasurementEditor(eq.reportProfile, [...points.values()].filter(inRange));
+  renderMeasurementEditor(eq.reportProfile, [...points.values()].filter(inRange).concat(extra));
   updateRowCount();
 }
 function templateMeasurementPoints(points, includeReadings = false) {
@@ -4288,7 +4294,7 @@ function selectEquipmentTemplate(key) {
     const rangeSelect = document.getElementById('caliper-range-select');
     if (!window._caliperMaxRange) window._caliperMaxRange = 150;
     if (rangeSelect) rangeSelect.value = String(window._caliperMaxRange);
-    setSpecTableFromData(`Phạm vi đo/Measurement range: 0–${window._caliperMaxRange} mm`, eq.specResolution || '', eq.procedure || '', eq.refStandard || '');
+    setSpecTableFromData(`0–${window._caliperMaxRange} mm`, eq.specResolution || '', eq.procedure || '', eq.refStandard || '');
   } else if (eq.reportProfile?.lightbox) {
     setLightboxSpecFields(eq.reportProfile, [], eq.procedure || 'LIGHT-01:2026', eq.refStandard || 'AATCC EP9');
   } else {
@@ -6741,7 +6747,7 @@ function changeMullenGroups(button) {
 function renderMeasurementEditor(config, points = []) {
   config = measurementReport.configureShrinkageTables(
     measurementReport.configureHydrostaticTables(measurementReport.withHydraulicExtraParameters(config, points), points), points);
-  const editableTables = config?.shrinkage || config?.lengthCounter || config?.fabricInspection;
+  const editableTables = config?.shrinkage || config?.lengthCounter || config?.fabricInspection || config?.calipers;
   const hydrostaticLayout = config?.hydrostatic ? points.filter(measurementReport.isHydrostaticLayoutPoint).map(row => ({
     param: row.param ?? row.PARAMETER_NAME ?? row.parameterName,
     point: row.point ?? row.CAL_POINT ?? row.calPoint
@@ -6824,7 +6830,7 @@ function renderMeasurementEditor(config, points = []) {
   </div>` : '';
   const shrinkageToolbar = editableTables ? `<div class="field-row" style="align-items:end;margin-bottom:12px">
     <div class="field"><label for="shrinkage-new-table">Tên bảng kết quả</label>
-      <input id="shrinkage-new-table" class="lab-input-cell" maxlength="120"></div>
+      <input id="shrinkage-new-table" class="lab-input-cell" maxlength="120" placeholder="Nhập tên bảng, không cần số thứ tự"></div>
     <button type="button" class="btn-add-row" data-shrinkage-action="add">+ Thêm bảng</button>
     ${config.baseTables.filter(table => !tables.some(item => item.parameters[0] === table.parameters[0])).map(table =>
       `<button type="button" class="btn-add-row" data-shrinkage-action="restore" data-table-id="${escHtml(table.parameters[0])}">Khôi phục ${escHtml(table.heading)}</button>`).join('')}
@@ -6857,7 +6863,10 @@ function renderMeasurementEditor(config, points = []) {
     </div>`;
     const scaleMax = scale && scale.options.includes(Number(rows.at(-1)?.found)) ? Number(rows.at(-1).found) : '';
     const sourceWidth = table.widths?.reduce((sum, width) => sum + width, 0);
-    const colgroup = config.martindale ? `<colgroup>${table.weights.map(weight => `<col style="width:${weight}%">`).join('')}</colgroup>` : '';
+    const totalWidth = config.calipers && table.columns.reduce((sum, col) => sum + col.width, 0);
+    const weights = config.calipers ? table.columns.map(col => col.width * 100 / totalWidth) : config.martindale && table.weights;
+    const colgroup = weights ? '<colgroup>' + weights.map(weight => '<col style="width:' + weight + '%">').join('') +
+      (config.calipers && table.shrinkageCustom ? '<col style="width:92px">' : '') + '</colgroup>' : '';
     const headerHeight = table.heights ? ` style="height:${table.heights[0] / 20}pt"` : '';
     const mullenGauge = config.mullenInput && measurementReport.isMullenPressure(table.heading);
     const mullenPointTable = mullenGauge || config.mullenInput && (table.mullenFoil || table.mullenCustom);
@@ -6905,7 +6914,7 @@ function renderMeasurementEditor(config, points = []) {
             `<option value="${escHtml(unit)}"${unit === table.unitValue ? ' selected' : ''}>${escHtml(unit)}</option>`).join('')}</select>`
           : `<input id="measurement-unit-${index}" data-measurement-unit value="${escHtml(table.unitValue)}" maxlength="12">`}
       </div>` : ''}
-      <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}${table.topLeft ? ' martindale-top-left' : ''}"><table>
+      <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}${table.topLeft ? ' martindale-top-left' : ''}"><table${config.calipers ? ' style="table-layout:fixed;width:100%;min-width:780px"' : ''}>
         ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col"${table.visibleColumns?.[col] === false ? ' hidden' : ''}>
           ${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
           ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}
@@ -6923,10 +6932,10 @@ function renderMeasurementEditor(config, points = []) {
           </tr>`;
           return `<tr ${attrs}${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
           ${table.columns.map((column, col) => {
-            if (editableTables && column.field === 'conf') {
+            if (editableTables && !config.calipers && column.field === 'conf') {
               return `<td>${input(column, measurementReport.shrinkageConclusion(row, table)).replace('<input ', '<input readonly ')}</td>`;
             }
-            if (scale && column.field === 'conf') {
+            if ((scale || config.calipers) && column.field === 'conf') {
               return `<td>${input(column, measurementReport.scaleConclusion(row)).replace('<input ', '<input readonly ')}</td>`;
             }
             if (config.lightbox && column.field === 'conf') {
@@ -7026,7 +7035,7 @@ function renderMeasurementEditor(config, points = []) {
     }
     if (row) {
       const values = readMeasurementRow(row, table, section);
-      if (editableTables) {
+      if (editableTables && !config.calipers) {
         const affectedRows = table.groupBy && event.target.dataset.measurementField === table.groupBy
           ? row.parentElement.querySelectorAll('[data-measurement-row]') : [row];
         for (const affected of affectedRows) {
@@ -7035,9 +7044,9 @@ function renderMeasurementEditor(config, points = []) {
             affected === row ? values : readMeasurementRow(affected, table, section), table);
         }
       }
-      if (config.lightbox || table.scale) {
+      if (config.lightbox || config.calipers || table.scale) {
         const conclusion = row.querySelector('[data-measurement-field="conf"]');
-        if (conclusion) conclusion.value = table.scale ? values.conf : measurementReport.lightboxConclusion(values);
+        if (conclusion) conclusion.value = (table.scale || config.calipers) ? values.conf : measurementReport.lightboxConclusion(values);
       }
       if (useConformityFormula && ['found', 'refValue', 'unc', 'tol'].includes(event.target.dataset.measurementField) &&
           values.tol && [values.found, values.refValue].every(value => /^[-+]?\d+(?:[.,]\d+)?$/.test(value))) {
@@ -7180,7 +7189,7 @@ function renderMeasurementEditor(config, points = []) {
       if (action === 'add') {
         const input = editor.querySelector('#shrinkage-new-table');
         const name = input.value.trim().replace(/^16\.\d+\.?\s*/, '');
-        if (!name) { input.focus(); return; }
+        if (!name) { showToast('Vui lòng nhập tên bảng kết quả.', 'warning'); input.focus(); return; }
         const id = measurementReport.shrinkageCustomTable + crypto.randomUUID();
         const unit = config.baseTables[0].lengthCount ? editor.querySelector('[data-measurement-unit]')?.value : '';
         const param = unit ? id + ' (' + unit + ')' : id;
@@ -7297,7 +7306,7 @@ function renderMeasurementEditor(config, points = []) {
               : config.mullenInput || editableTables ? '' : point,
             refEq,
             unc: unc || '',
-            refValue: table.referenceField === 'found' ? '' : refValue ?? '',
+            refValue: config.calipers || table.referenceField === 'found' ? '' : refValue ?? '',
             tol: tol || '',
             found: table.referenceField === 'found' ? allRows[index].found ?? '' : '',
             foundAvg: '',
@@ -7410,7 +7419,7 @@ function readMeasurementRow(row, table, section) {
   if (activeMeasurementProfile?.fabricInspection || activeMeasurementProfile?.lengthCounter) {
     result.conf = measurementReport.fabricInspectionConclusion(result, table);
   }
-  if (table.scale) result.conf = measurementReport.scaleConclusion(result);
+  if (table.scale || activeMeasurementProfile?.calipers) result.conf = measurementReport.scaleConclusion(result);
   return { ...result, foundAvg: result.found };
 }
 
@@ -7579,7 +7588,7 @@ function buildSpecTableHtml() {
   const procedures = balance ? measurementReport.uniqueBalanceSpecLines(rows.map(row => row[3])) : rows.map(row => row[3]);
   const references = balance ? measurementReport.uniqueBalanceSpecLines(rows.map(row => row[4])) : rows.map(row => row[4]);
   const cells = rows.map(([param, value, resolution], index) => {
-    const range = activeMeasurementProfile?.tables?.some(table => table.scale)
+    const range = measurementReport.singleRange(activeMeasurementProfile)
       ? measurementReport.normalizeSpecRange(activeMeasurementProfile, param && value ? param + ': ' + value : param || value)
       : balance && measurementReport.balanceRangeValue(param, value);
     return `<tr><td></td>
@@ -7990,7 +7999,7 @@ function renderMeasurementPrintTable(table) {
   const padding = table.cellPadding ? `${table.cellPadding.vertical}pt ${table.cellPadding.horizontal}pt` : '0 3pt';
   const cellStyle = (table.heights ? `padding:${padding};font-size:${table.fontSize ?? 9}pt;line-height:1.15;` : '') +
     (table.topLeft ? 'text-align:left;vertical-align:top;' : '');
-  const headingStyle = table.heights ? `display:block;min-height:${table.headingHeight}pt;font-size:9pt;`
+  const headingStyle = table.heights ? `display:block;min-height:${table.headingHeight}pt;font-size:${table.headingFontSize ?? 9}pt;`
     : `display:block;margin-bottom:${measurementReport.tableHeadingGap}pt;`;
   const headingHtml = table.headingGaps ? table.heading.split('\n').map((line, index) =>
     `<span style="display:block;padding-bottom:${table.headingGaps[index]}pt">${printLabelHtml(line)}</span>`).join('')
@@ -8144,7 +8153,7 @@ function buildPrintTemplateHtml() {
       </table>
       <div class="cert-sec15">
         <div class="cert-sec15-title">15. Chuẩn sử dụng / <i>Standards Used :</i></div>
-        <table class="cert-std-table">
+        <table class="cert-std-table"${printProfile?.calipers ? ' style="table-layout:fixed"' : ''}>${printProfile?.calipers ? '<colgroup><col style="width:25%"><col style="width:18%"><col style="width:20%"><col style="width:20%"><col style="width:17%"></colgroup>' : ''}
           <thead><tr>
             <th>Tên thiết bị<br><span class="lbl-en">Name of Standard</span></th>
             <th>Số quản lý<br><span class="lbl-en">ID</span></th>
@@ -9064,7 +9073,7 @@ function populateCalibrationForm(result) {
     if (caliperRangeControl && eq && isCaliperEquipment(resolvedName, eq)) {
         caliperRangeControl.style.display = 'block';
         const savedRange = String(c.SPEC_RANGE || specRange || '');
-        window._caliperMaxRange = /200\s*mm/i.test(savedRange) ? 200 : 150;
+        window._caliperMaxRange = /200\s*\)?\s*mm/i.test(savedRange) ? 200 : 150;
         const rangeSelect = document.getElementById('caliper-range-select');
         if (rangeSelect) rangeSelect.value = String(window._caliperMaxRange);
     } else if (caliperRangeControl) {

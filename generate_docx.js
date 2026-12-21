@@ -665,7 +665,8 @@ function createResultTables(tables, fixedLayout = false) {
                     ...cellSpacing,
                     ...(table.headingGaps ? { line: line.startsWith('(*') ? 324 : 259, lineRule: 'auto' } : {}),
                     ...((table.topLeft || table.pressureTesterGrid) && tableIndex > 0 && index === 0 && !table.startOnNewPage ? { before: table.pressureTesterGrid ? 100 : 240 } : {}),
-                    ...(table.extraTableGap && tableIndex > 0 && index === 0 && !table.startOnNewPage ? { before: table.extraTableGap * 20 } : {}),
+                    ...((table.wordTableGap || table.extraTableGap) && tableIndex > 0 && index === 0 && !table.startOnNewPage
+                        ? { before: (table.wordTableGap || table.extraTableGap) * 20 } : {}),
                     after: (table.headingGaps?.[index] ?? (index === headingLines.length - 1 ? measurementReport.tableHeadingGap : 0)) * 20
                 }
             })) :
@@ -1656,6 +1657,8 @@ async function main(opts) {
         const balanceLayout = measurementReport.isBalanceInstrument(cert.EQUIPMENT_ID, tpl?.NAME, ...names);
         const specArgs = [specRangeText, martindale9 ? '' : specs.resolution, displayProcedure,
             displayRefStandard, accMethods, Boolean(martindale9), Boolean(randomTumbleName), compactFirstPage, Boolean(reportProfile?.aatccWasher), balanceLayout, Boolean(reportProfile?.lightbox)];
+        const calipers = reportProfile?.calipers;
+        const standardWidths = calipers ? [2800, 2016, 2241, 2241, 1906] : [2132, 2349, 2241, 2241, 2241];
         const stdDataRows = standards.filter(s => s && (s.EQ_NAME || s.EQ_CODE));
         const rowLineCounts = fit => {
             const count = (value, width) => fit.lines(value, width - 240, fit.fontSize);
@@ -1677,7 +1680,7 @@ async function main(opts) {
             const standardsHeight = stdDataRows.reduce((height, std) => {
                 const { EQ_NAME: name, STD_CERT_NO: certNo, LINK: trace, VALIDITY: due } = std;
                 const lines = [name, std.EQ_CODE, certNo, trace, displayStandardDueDate(due)]
-                    .map((value, index) => index === 0 && measurementReport.isF1WeightSetName(name) ? 1 : fit.lines(value, index === 0 ? 1892 : 2001, fit.fontSize));
+                    .map((value, index) => index === 0 && measurementReport.isF1WeightSetName(name) ? 1 : fit.lines(value, calipers ? standardWidths[index] - 240 : index === 0 ? 1892 : 2001, fit.fontSize));
                 return height + fit.tableHeight(Math.max(...lines));
             }, fit.tableHeight(2));
             const height = customerTopPadding + counts.reduce((sum, count) => sum + fit.bodyHeight(count), 0)
@@ -1853,29 +1856,30 @@ async function main(opts) {
             ]
         }));
 
+        const standardRows = calipers ? [] : t1Rows;
         // Row 11: Standards Column Headers
-        t1Rows.push(new TableRow({
+        standardRows.push(new TableRow({
             children: [
                 bodyCell([
                     standardPara('Tên thiết bị', { fontSize: 10 }),
                     standardPara('Name of Standard', { fontSize: 10, italics: true }),
-                ], 2132, 2, { shading: { fill: 'F2F2F2' } }),
+                ], standardWidths[0], calipers ? 1 : 2, { shading: { fill: 'F2F2F2' } }),
                 bodyCell([
                     standardPara('Số quản lý', { fontSize: 10 }),
                     standardPara('ID', { fontSize: 10, italics: true }),
-                ], 2349, 2, { shading: { fill: 'F2F2F2' } }),
+                ], standardWidths[1], calipers ? 1 : 2, { shading: { fill: 'F2F2F2' } }),
                 bodyCell([
                     standardPara('Số chứng nhận', { fontSize: 10 }),
                     standardPara('Certificate No.', { fontSize: 10, italics: true }),
-                ], 2241, 5, { shading: { fill: 'F2F2F2' } }),
+                ], standardWidths[2], calipers ? 1 : 5, { shading: { fill: 'F2F2F2' } }),
                 bodyCell([
                     standardPara('Liên kết chuẩn', { fontSize: 10 }),
                     standardPara('Traceable to', { fontSize: 10, italics: true }),
-                ], 2241, 3, { shading: { fill: 'F2F2F2' } }),
+                ], standardWidths[3], calipers ? 1 : 3, { shading: { fill: 'F2F2F2' } }),
                 bodyCell([
                     standardPara('Hiệu lực', { fontSize: 10 }),
                     standardPara('Due date', { fontSize: 10, italics: true }),
-                ], 2241, 3, { shading: { fill: 'F2F2F2' } }),
+                ], standardWidths[4], calipers ? 1 : 3, { shading: { fill: 'F2F2F2' } }),
             ]
         }));
 
@@ -1884,17 +1888,17 @@ async function main(opts) {
         for (let idx = 0; idx < stdRowCount; idx++) {
             const std = stdDataRows[idx];
             const { EQ_NAME: name = '', STD_CERT_NO: certNo = '', LINK: trace = '', VALIDITY: due = '' } = std || {};
-            t1Rows.push(new TableRow({
+            standardRows.push(new TableRow({
                 children: [
                     bodyCell(std ? standardPara(measurementReport.isF1WeightSetName(name) ? name.trim().replace(/\s+/g, '\u00a0') : name, {
                         italics: heatPress,
                         fontSize: measurementReport.isF1WeightSetName(name) ? 8
                             : reportProfile?.aatccWasher || mieleWasher && std.EQ_CODE === 'LAB-THERMO.03' ? 8.5 : 10
-                    }) : [], 2132, 2),
-                    bodyCell(std ? standardPara(std.EQ_CODE || '', { fontSize: 10 }) : [], 2349, 2),
-                    bodyCell(std ? standardPara(certNo, { fontSize: 10 }) : [], 2241, 5),
-                    bodyCell(std ? standardPara(trace, { fontSize: 10 }) : [], 2241, 3),
-                    bodyCell(std ? standardPara(displayStandardDueDate(due), { fontSize: 10 }) : [], 2241, 3),
+                    }) : [], standardWidths[0], calipers ? 1 : 2),
+                    bodyCell(std ? standardPara(std.EQ_CODE || '', { fontSize: 10 }) : [], standardWidths[1], calipers ? 1 : 2),
+                    bodyCell(std ? standardPara(certNo, { fontSize: 10 }) : [], standardWidths[2], calipers ? 1 : 5),
+                    bodyCell(std ? standardPara(trace, { fontSize: 10 }) : [], standardWidths[3], calipers ? 1 : 3),
+                    bodyCell(std ? standardPara(displayStandardDueDate(due), { fontSize: 10 }) : [], standardWidths[4], calipers ? 1 : 3),
                 ]
             }));
         }
@@ -1911,6 +1915,11 @@ async function main(opts) {
             })
         );
 
+        if (calipers) children.push(new Table({
+            rows: standardRows, columnWidths: standardWidths, layout: TableLayoutType.FIXED,
+            width: { size: 11204, type: WidthType.DXA }, alignment: AlignmentType.CENTER,
+            indent: { size: -289, type: WidthType.DXA }, borders: TABLE_BORDER_NONE
+        }));
         globalT1FontSize = 10;
         const isChamber = [...names, cert.EQUIPMENT_ID].some(chamberReport.matches);
         const firstPageFooter = createFooter([

@@ -15,6 +15,10 @@ const defaults = new Map([
     ['ruler', profiles.Ruler],
     ['thước thẳng', profiles.Ruler],
     ['eq-000042', profiles.Ruler],
+    ['calipers', profiles.Calipers],
+    ['digital calipers', profiles.Calipers],
+    ['thước kẹp điện tử', profiles.Calipers],
+    ['eq-000043', profiles.Calipers],
     ['tủ đèn so màu', profiles.Lightbox],
     ['fabric inspection machine', profiles['Fabric Inspection Machine']],
     ['eq-000038', profiles['Fabric Inspection Machine']],
@@ -53,7 +57,7 @@ function resolveEquipmentReportProfile(configured, ...names) {
         return { ...fallback, tables: fallback.tables.map(table => table.fabricLighting
             ? { ...table, lightingCatalog: profiles.Lightbox.catalog } : table) };
     }
-    if (fallback?.shrinkage || fallback?.lengthCounter) return fallback;
+    if (fallback?.shrinkage || fallback?.lengthCounter || fallback?.calipers) return fallback;
     if (fallback?.tables[0]?.cellPadding && stored?.tables[0]) {
         const { headerFill, heights, cellPadding } = fallback.tables[0];
         return { ...stored, tables: [{ ...stored.tables[0], headerFill, heights, cellPadding }, ...stored.tables.slice(1)] };
