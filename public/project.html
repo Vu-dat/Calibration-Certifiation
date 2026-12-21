@@ -1057,7 +1057,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=57"></script>
+    <script src="./measurement_report.js?v=58"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 <script defer src="/quotation.js?v=2"></script>
@@ -4052,7 +4052,9 @@ function getSpecRangeTableData() {
     const param = (tr.querySelector('.spec-param-input')?.value || '').trim();
     const value = tr.querySelector('.spec-value-input');
     const val = specRangeInputValue(value);
-    if (param) {
+    if (!param && val && activeMeasurementProfile?.tables?.some(table => table.scale)) {
+      lines.push(val);
+    } else if (param) {
       if (val) {
         lines.push(param + ': ' + val);
       } else {
@@ -4180,7 +4182,9 @@ function setSpecTableFromData(specRange, specResolution, procedure, refStandard)
   for (let r = 0; r < totalRows; r++) {
     const rangeLine = (rangeLines[r] || '').trim();
     let param = '', val = '';
-    if (rangeLine.includes(':')) {
+    if (eqTemplate?.reportProfile?.tables?.some(table => table.scale) && /^0\s*[–~-]\s*\d+\s*mm$/i.test(rangeLine)) {
+      val = rangeLine;
+    } else if (rangeLine.includes(':')) {
       const idx = rangeLine.indexOf(':');
       param = rangeLine.substring(0, idx).trim();
       val = rangeLine.substring(idx + 1).trim();
@@ -6922,6 +6926,9 @@ function renderMeasurementEditor(config, points = []) {
             if (editableTables && column.field === 'conf') {
               return `<td>${input(column, measurementReport.shrinkageConclusion(row, table)).replace('<input ', '<input readonly ')}</td>`;
             }
+            if (scale && column.field === 'conf') {
+              return `<td>${input(column, measurementReport.scaleConclusion(row)).replace('<input ', '<input readonly ')}</td>`;
+            }
             if (config.lightbox && column.field === 'conf') {
               return `<td>${input(column, measurementReport.lightboxConclusion(row)).replace('<input ', '<input readonly ')}</td>`;
             }
@@ -7028,9 +7035,9 @@ function renderMeasurementEditor(config, points = []) {
             affected === row ? values : readMeasurementRow(affected, table, section), table);
         }
       }
-      if (config.lightbox) {
+      if (config.lightbox || table.scale) {
         const conclusion = row.querySelector('[data-measurement-field="conf"]');
-        if (conclusion) conclusion.value = measurementReport.lightboxConclusion(values);
+        if (conclusion) conclusion.value = table.scale ? values.conf : measurementReport.lightboxConclusion(values);
       }
       if (useConformityFormula && ['found', 'refValue', 'unc', 'tol'].includes(event.target.dataset.measurementField) &&
           values.tol && [values.found, values.refValue].every(value => /^[-+]?\d+(?:[.,]\d+)?$/.test(value))) {
@@ -7098,7 +7105,7 @@ function renderMeasurementEditor(config, points = []) {
       const spec = document.querySelector('#spec-range-table-body .spec-value-input');
       const label = document.querySelector('#spec-range-table-body .spec-param-input');
       if (spec && label) {
-        label.value = table.scale.specLabel;
+        label.value = '';
         spec.value = `0–${target.value} ${table.scale.specUnit}`;
       }
     }
@@ -7403,6 +7410,7 @@ function readMeasurementRow(row, table, section) {
   if (activeMeasurementProfile?.fabricInspection || activeMeasurementProfile?.lengthCounter) {
     result.conf = measurementReport.fabricInspectionConclusion(result, table);
   }
+  if (table.scale) result.conf = measurementReport.scaleConclusion(result);
   return { ...result, foundAvg: result.found };
 }
 
@@ -7571,7 +7579,9 @@ function buildSpecTableHtml() {
   const procedures = balance ? measurementReport.uniqueBalanceSpecLines(rows.map(row => row[3])) : rows.map(row => row[3]);
   const references = balance ? measurementReport.uniqueBalanceSpecLines(rows.map(row => row[4])) : rows.map(row => row[4]);
   const cells = rows.map(([param, value, resolution], index) => {
-    const range = balance && measurementReport.balanceRangeValue(param, value);
+    const range = activeMeasurementProfile?.tables?.some(table => table.scale)
+      ? measurementReport.normalizeSpecRange(activeMeasurementProfile, param && value ? param + ': ' + value : param || value)
+      : balance && measurementReport.balanceRangeValue(param, value);
     return `<tr><td></td>
     ${range ? `<td colspan="2" style="white-space:nowrap">${escHtml(range)}</td>` : `
     <td>${measurementReport.isHeatingRateLabel(param) ? (() => {
