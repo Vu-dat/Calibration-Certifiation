@@ -8,6 +8,13 @@ const measurementReport = require('./public/measurement_report');
 function createTearingTable(points) {
     const config = measurementReport.tearingProfile;
     const tables = measurementReport.readTables(config, points);
+    // The template has hard-coded and vertically merged labels. Keep values with
+    // their own labels when a user moves a reading out of its original slot.
+    if (tables.some(table => table.customOrder)) {
+        return { customTables: measurementReport.tables(config, points).map(table => ({
+            ...table, heights: [850, 740], fontSize: 9
+        })) };
+    }
     const rows = tables.flatMap(table => table.rows.slice(0, table.tearingSlots.length));
     let rowIndex = 0;
     const tableXml = fs.readFileSync(path.join(__dirname, 'templates', 'tearing-results.xml'), 'utf8')

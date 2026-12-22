@@ -552,6 +552,67 @@
       background: #f8fafc !important;
     }
 
+    /* Use the workspace width for editing, independent of printed column widths. */
+    #measurement-results-editor [data-measurement-table],
+    #measurement-results-editor [data-measurement-table] .cal-table-wrapper,
+    #measurement-results-editor [data-measurement-table] .cal-table-wrapper > table {
+      width:100%;
+      box-sizing:border-box;
+      min-width:0;
+    }
+    #measurement-results-editor [data-measurement-table] .cal-table-wrapper {
+      overflow-x:auto !important;
+    }
+    #measurement-results-editor [data-measurement-table]:not(.hydro-results) .cal-table-wrapper :is(th,td) {
+      padding:8px;
+      vertical-align:middle;
+    }
+    #measurement-results-editor [data-measurement-table] .lab-input-cell {
+      box-sizing:border-box;
+    }
+    #measurement-results-editor .hydro-results {
+      margin-bottom:28px !important;
+    }
+    .hydro-results > h4 { margin:0 0 12px; line-height:1.5; }
+    .hydro-results > .field-row { flex-wrap:wrap; gap:10px !important; }
+    .hydro-results .cal-table-wrapper {
+      margin-top:14px;
+      border-radius:10px;
+    }
+    .hydro-results table { border-collapse:separate; border-spacing:0; }
+    .hydro-results th, .hydro-results td {
+      padding:10px 8px;
+      vertical-align:middle;
+      text-align:center;
+      border-bottom:1px solid #e2e8f0;
+    }
+    .hydro-results th { background:#f3f7f9; line-height:1.55; padding-block:14px; }
+    .hydro-results th i { font-weight:400; color:#526575; }
+    .hydro-results th[scope="rowgroup"] { text-align:left; padding-left:18px; }
+    .hydro-results tbody tr:hover > td { background:#f4faf9; }
+    .hydro-results .lab-input-cell { min-width:94px; min-height:42px; box-sizing:border-box; }
+    .hydro-results .row-actions-cell { min-width:132px; padding-inline:12px; }
+    .hydro-results .split-row-actions button { width:34px; height:32px; }
+    .hydro-results .row-actions-cell [data-hydrostatic-action="add-section"] {
+      display:block;
+      margin:6px auto 0;
+      white-space:nowrap;
+    }
+    @media (min-width:1200px) {
+      .hydro-results .row-actions-cell { white-space:nowrap; }
+      .hydro-results .row-actions-cell [data-hydrostatic-action="add-section"] {
+        display:inline-flex; margin:0 0 0 8px; vertical-align:middle;
+      }
+    }
+    #editor-view .hydro-grip-cell { width:44px; padding:6px; text-align:center; vertical-align:middle; }
+    .hydro-grip {
+      width:32px; min-height:32px; background:transparent; color:#54727c;
+      border:0; border-radius:6px; cursor:grab; touch-action:none; user-select:none;
+    }
+    .hydro-grip:hover, .hydro-grip:focus-visible { color:#076960; background:#dff5f1; }
+    #editor-view .hydro-moving { position:relative; z-index:3; box-shadow:0 5px 15px #173e4c38; }
+    #editor-view .hydro-moving > td { background:#e6f9f5 !important; box-shadow:inset 0 2px #0d9488,inset 0 -2px #0d9488; }
+    .hydro-moving .hydro-grip { cursor:grabbing; color:#076960; }
     #measurement-results-editor .martindale-results {
       max-width: 100%;
       color: #000;
@@ -1057,7 +1118,7 @@
     </style>
     <script src="/auth.js"></script>
     <script src="./standard_report_fields.js?v=8"></script>
-    <script src="./measurement_report.js?v=60"></script>
+    <script src="./measurement_report.js?v=61"></script>
     <script src="./chamber_report.js?v=4"></script>
     <link rel="stylesheet" href="design.css">
 <script defer src="/quotation.js?v=2"></script>
@@ -1720,6 +1781,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <table class="bal-table" id="bal-indication-table">
               <thead>
                 <tr>
+                  <th class="hydro-grip-cell" aria-label="Sắp xếp"></th>
                   <th style="width:12%;">Mức cân<span>Load</span></th>
                   <th style="width:22%;">Chỉ thị đo được<span>Indication value</span></th>
                   <th style="width:17%;">Hiệu chính<span>Correction</span></th>
@@ -1822,6 +1884,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <span class="row-count" id="result-row-count">0</span>
         </div>
         <div id="measurement-results-editor" hidden></div>
+        <script defer src="/hydro-rows.js?v=2"></script>
         <div id="generic-results-editor">
         <div class="field-row" id="wash-cup-template-picker" hidden style="display:none;margin-bottom:12px">
           <div class="field autocomplete-wrapper" style="max-width:460px">
@@ -1836,6 +1899,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <table id="calibration-table">
             <thead>
               <tr>
+                <th class="hydro-grip-cell" aria-label="Sắp xếp"></th>
                 <th style="width:22%">Thông số<br><span style="font-style:italic;font-weight:400;font-size:11px;opacity:.85;">Parameters</span></th>
                 <th style="width:12%">Điểm HC<br><span style="font-style:italic;font-weight:400;font-size:11px;opacity:.85;">Cal. Points</span></th>
                 <th colspan="3" style="width:20%">Giá trị đo được<br><span style="font-style:italic;font-weight:400;font-size:11px;opacity:.85;">As Found Value (lần 1 / 2 / 3)</span></th>
@@ -4226,15 +4290,16 @@ function changeCaliperRange(maxRange) {
     selectEquipmentTemplate(key);
     return;
   }
-  const points = new Map(templateMeasurementPoints(eq.formPoints).map(point => [JSON.stringify([point.param, point.point]), point]));
+  const points = new Map();
   const extra = [];
-  for (const point of [...(window._caliperHiddenPoints || []), ...collectMeasurementResults()]) {
+  for (const point of [...collectMeasurementResults(), ...(window._caliperHiddenPoints || []), ...templateMeasurementPoints(eq.formPoints)]) {
     // Custom rows can share an empty nominal point. Preserve their order and layout metadata.
     if (measurementReport.isShrinkageLayoutPoint(point) || point.param.startsWith(measurementReport.shrinkageCustomTable)) {
       extra.push(point);
       continue;
     }
-    points.set(JSON.stringify([point.param, point.point]), point);
+    const key = JSON.stringify([point.param, point.point]);
+    if (!points.has(key)) points.set(key, point);
   }
   const inRange = point => Number(String(point.point).replace(',', '.')) <= window._caliperMaxRange;
   window._caliperHiddenPoints = [...points.values()].filter(point => !inRange(point));
@@ -4562,9 +4627,12 @@ function renderOvenWorkspace() {
     const card = document.createElement('div');
     card.className = 'oven-raw-table-card';
     card.id = `oven-table-card-${spIdx}`;
+    card.dataset.sortCard = 'oven';
+    card.dataset.tableIndex = spIdx;
 
     let html = `
       <div class="oven-raw-table-header">
+        ${resultGripButton()}
         <div style="font-weight:700; font-size:14px; color:#1e293b; display:flex; align-items:center; gap:8px;">
           <i class="fa-solid fa-table-cells" style="color:#0d9488;"></i>
           <span>BẢNG SỐ LIỆU / DATA TABLE</span>
@@ -4817,7 +4885,7 @@ function syncOvenToCalibrationTable() {
     const sp = tbl.setPoint;
     const paramName = `Nhiệt độ buồng sấy (${sp} °C) / Oven Temperature`;
 
-    for (let pos = 0; pos < 9; pos++) {
+    for (const [displayIndex, pos] of measurementReport.ovenPositions(tbl).entries()) {
       const setting = priorSettings.get(JSON.stringify([sp, String(pos + 1)])) || tbl.pointSettings?.[pos];
       const indication = escHtml(sp);
       const posLabel = `Vị trí ${pos + 1}`;
@@ -4830,7 +4898,7 @@ function syncOvenToCalibrationTable() {
       row.dataset.ovenFluctuation = tbl.fluctuation || '';
 
       let html = '';
-      if (pos === 0) {
+      if (displayIndex === 0) {
         html += renderGroupHeaderCell(paramName, 9);
       }
 
@@ -4846,7 +4914,7 @@ function syncOvenToCalibrationTable() {
         <td><input type="text" class="lab-input-cell conformity" value="" style="font-weight:700;color:var(--accent);"></td>
       `;
 
-      if (pos === 0) {
+      if (displayIndex === 0) {
         html += `<td rowspan="9" class="ref-eq-col">${renderRefEqControl(paramName, 'LAB-THERMO.07')}</td>`;
       }
 
@@ -5196,7 +5264,8 @@ function renderBalanceIndication() {
   const tbody = document.getElementById('bal-indication-body');
   if (!data || !tbody) return;
   tbody.innerHTML = data.indication.map(item => `
-    <tr data-load="${item.load}">
+    <tr data-load="${item.load}" data-sort-row>
+      ${resultGripCell()}
       <td class="bal-load">${escHtml(item.load)}</td>
       <td><input type="text" class="bal-ind" value="${escHtml(item.indicated || '')}" placeholder="VD: ${escHtml(item.load)}" oninput="recalcBalanceIndication()"></td>
       <td class="bal-corr">${item.correction === null || item.correction === '' ? '—' : balanceFmt(item.correction, data.decimals)}</td>
@@ -5593,8 +5662,8 @@ async function loadBalanceStandardParams() {
         next.maxNumeric = previous.maxNumeric;
         next.maxLabel = previous.maxLabel;
       }
-      next.indication.forEach((item, i) => {
-        const old = previous.indication[i];
+      next.indication.forEach(item => {
+        const old = previous.indication.find(entry => Number(entry.load) === Number(item.load));
         if (old) item.indicated = old.indicated || '';
       });
       if (previous.repeatability) next.repeatability = previous.repeatability;
@@ -5889,7 +5958,7 @@ function syncGroupParamName(firstRow, newName) {
   // firstRow is always the group head (.group-name-input only on group-first rows)
   var groupEnd = startIdx + 1;
   while (groupEnd < allRows.length) {
-    var nextCell = allRows[groupEnd].querySelector('td:first-child');
+    var nextCell = allRows[groupEnd].querySelector('td:not(.hydro-grip-cell)');
     if (nextCell && (nextCell.hasAttribute('rowspan') || nextCell.classList.contains('group-header'))) break;
     groupEnd++;
   }
@@ -6453,8 +6522,9 @@ function chamberGroupCard(section, group, groupIndex) {
           <i>${en}</i>
         </label>`).join('');
 
-  return `<div class="oven-raw-table-card" data-chamber-group data-setting="${setting}">
+  return `<div class="oven-raw-table-card" data-sort-card="chamber" data-chamber-group data-setting="${setting}">
         <div class="oven-raw-table-header">
+          ${resultGripButton()}
           <div style="font-weight:700; font-size:14px; color:#1e293b; display:flex; align-items:center; gap:8px;">
             <i class="fa-solid fa-table-cells" style="color:#0d9488;"></i>
             <span>BẢNG SỐ LIỆU / DATA TABLE</span>
@@ -6836,6 +6906,7 @@ function renderMeasurementEditor(config, points = []) {
       `<button type="button" class="btn-add-row" data-shrinkage-action="restore" data-table-id="${escHtml(table.parameters[0])}">Khôi phục ${escHtml(table.heading)}</button>`).join('')}
   </div>` : '';
   if (sourcePicker) sourcePicker.innerHTML = sourceControls;
+  const grip = resultGripCell();
   editor.innerHTML = hydrostaticToolbar + shrinkageToolbar + (config.mullenInput ? mullenEditorToolbar() : '') + visibleTables.map((table, index) => {
     const groups = new Map();
     const tensile = measurementReport.isTensileTable(table);
@@ -6861,11 +6932,11 @@ function renderMeasurementEditor(config, points = []) {
         ${options.map(option => `<option value="${escHtml(option)}" ${String(option) === String(current) ? 'selected' : ''}>${escHtml(option)}</option>`).join('')}
       </select>
     </div>`;
-    const scaleMax = scale && scale.options.includes(Number(rows.at(-1)?.found)) ? Number(rows.at(-1).found) : '';
-    const sourceWidth = table.widths?.reduce((sum, width) => sum + width, 0);
+    const maxReading = scale && Math.max(...rows.map(row => Number(row.found)));
+    const scaleMax = scale && scale.options.includes(maxReading) ? maxReading : '';
     const totalWidth = config.calipers && table.columns.reduce((sum, col) => sum + col.width, 0);
     const weights = config.calipers ? table.columns.map(col => col.width * 100 / totalWidth) : config.martindale && table.weights;
-    const colgroup = weights ? '<colgroup>' + weights.map(weight => '<col style="width:' + weight + '%">').join('') +
+    const colgroup = weights ? '<colgroup><col style="width:44px">' + weights.map(weight => '<col style="width:' + weight + '%">').join('') +
       (config.calipers && table.shrinkageCustom ? '<col style="width:92px">' : '') + '</colgroup>' : '';
     const headerHeight = table.heights ? ` style="height:${table.heights[0] / 20}pt"` : '';
     const mullenGauge = config.mullenInput && measurementReport.isMullenPressure(table.heading);
@@ -6877,8 +6948,8 @@ function renderMeasurementEditor(config, points = []) {
     const tag = config.mullenInput ? 'details' : 'div';
     const title = mullenGauge ? heading.replace(/^.*?\bPressure Gauge\s*/i, 'Đồng hồ ') : heading || 'Thông số khác';
     const expanded = config.mullenInput && (config.openParam ? table.parameters.includes(config.openParam) : index === 0);
-    return `<${tag} data-measurement-table="${index}"${expanded ? ' open' : ''}${config.mullenInput ? ' class="mullen-editor-group"' : config.martindale ? ' class="martindale-results"' : ''}
-      style="margin-bottom:16px;${(config.shrinkage || config.lightbox) && index > 0 ? `padding-top:${measurementReport.extraResultTableGap}pt;` : ''}${sourceWidth ? `width:${sourceWidth / 20}pt;` : ''}">
+    return `<${tag} data-measurement-table="${index}"${expanded ? ' open' : ''}${config.mullenInput ? ' class="mullen-editor-group"' : config.martindale ? ' class="martindale-results"' : config.hydrostatic ? ' class="hydro-results"' : ''}
+      style="margin-bottom:16px;${(config.shrinkage || config.lightbox) && index > 0 ? `padding-top:${measurementReport.extraResultTableGap}pt;` : ''}">
       ${config.mullenInput ? `<summary>${escHtml(title)} <span>${rows.length} dòng</span></summary>
         <div class="mullen-editor-content">
           <button type="button" class="btn btn-secondary btn-sm mullen-delete-group" data-mullen-group-action="remove">${mullenGauge ? 'Xóa đồng hồ' : 'Xóa mục'}</button>`
@@ -6889,6 +6960,7 @@ function renderMeasurementEditor(config, points = []) {
         <button type="button" class="btn btn-secondary btn-sm" data-shrinkage-action="remove">Xóa bảng</button>
       </div>` : ''}
       ${config.hydrostatic ? `<div class="field-row" style="gap:8px;margin:6px 0">
+        <small style="color:var(--text-muted)"><i class="fa-solid fa-grip-vertical"></i> Kéo tay nắm đầu dòng để đổi thứ tự</small>
         <button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="remove-table">Xóa bảng</button>
         <button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="add-section">+ Tên nhóm đầu bảng</button>
         ${table.visibleColumns.includes(false) ? `<button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="restore-columns">Khôi phục cột đã xóa</button>` : ''}
@@ -6915,22 +6987,22 @@ function renderMeasurementEditor(config, points = []) {
           : `<input id="measurement-unit-${index}" data-measurement-unit value="${escHtml(table.unitValue)}" maxlength="12">`}
       </div>` : ''}
       <div class="${config.martindale ? 'martindale-results-grid' : 'cal-table-wrapper'}${table.topLeft ? ' martindale-top-left' : ''}"><table${config.calipers ? ' style="table-layout:fixed;width:100%;min-width:780px"' : ''}>
-        ${colgroup}<thead><tr${headerHeight}>${headers.map(([vi, en, unit], col) => `<th scope="col"${table.visibleColumns?.[col] === false ? ' hidden' : ''}>
+        ${colgroup}<thead><tr${headerHeight}>${grip ? '<th class="hydro-grip-cell" scope="col" aria-label="Sắp xếp"></th>' : ''}${headers.map(([vi, en, unit], col) => `<th scope="col"${table.visibleColumns?.[col] === false ? ' hidden' : ''}>
           ${escHtml(vi)}<br><i>${escHtml(en)}</i>${unit
           ? `<br><span ${table.columns[col].unit === '$unit' ? 'data-measurement-unit-label' : ''}>${escHtml(unit)}</span>` : ''}
           ${config.hydrostatic ? `<button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="hide-column" data-column="${col}"
             aria-label="Xóa cột ${escHtml(vi || en || 'Thông số')}" ${table.visibleColumns.filter(Boolean).length <= 1 ? 'disabled' : ''}>×</button>` : ''}
         </th>`).join('')}${tensile || mullenPointTable || config.hydraulic || config.hydrostatic || table.shrinkageCustom ? '<th scope="col">Thao tác</th>' : ''}</tr></thead>
-        ${Array.from(groups, ([groupLabel, group]) => `<tbody>${table.hydraulicDiameter && groupLabel
-          ? `<tr><th scope="rowgroup" colspan="${(table.visibleColumns?.filter(Boolean).length ?? table.columns.length) + 1}">${printLabelHtml(groupLabel)}</th></tr>` : ''}${group.map((row, rowIndex) => {
+        ${Array.from(groups, ([groupLabel, group]) => `<tbody${table.groupBy && groups.size > 1 && !table.hydraulicDiameter ? ' data-sort-group' : ''}>${table.hydraulicDiameter && groupLabel
+          ? `<tr><th scope="rowgroup" colspan="${(table.visibleColumns?.filter(Boolean).length ?? table.columns.length) + (grip ? 2 : 1)}">${printLabelHtml(groupLabel)}</th></tr>` : ''}${group.map((row, rowIndex) => {
           const attrs = `data-measurement-row data-param="${escHtml(row.param)}" data-point="${escHtml(row.point || '')}" data-ref-eq="${escHtml(row.refEq || '')}"`;
           const title = config.hydrostatic ? measurementReport.hydrostaticSectionName(row.point) : null;
-          if (title !== null) return `<tr ${attrs} data-hydrostatic-section>
+          if (title !== null) return `<tr ${attrs} data-hydrostatic-section>${grip}
             <td colspan="${table.visibleColumns.filter(Boolean).length}" style="background:#f2f2f2">
               <input class="lab-input-cell" data-hydrostatic-section-title aria-label="Tên nhóm" placeholder="Nhập tên nhóm" maxlength="120" value="${escHtml(title)}">
             </td><td class="row-actions-cell"><button type="button" class="btn btn-secondary btn-sm" data-hydrostatic-action="remove-section" aria-label="Xóa tên nhóm">−</button></td>
           </tr>`;
-          return `<tr ${attrs}${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>
+          return `<tr ${attrs}${table.heights ? ` style="height:${(table.heights[rowIndex + 1] || table.heights[1]) / 20}pt"` : ''}>${grip}
           ${table.columns.map((column, col) => {
             if (editableTables && !config.calipers && column.field === 'conf') {
               return `<td>${input(column, measurementReport.shrinkageConclusion(row, table)).replace('<input ', '<input readonly ')}</td>`;
@@ -6949,7 +7021,7 @@ function renderMeasurementEditor(config, points = []) {
                 group.length > 1 && 'param-cell-multi',
                 annotations && row.param === annotations.parameter && 'param-cell-notes'
               ].filter(Boolean).join(' ');
-              return `<td rowspan="${group.length}" class="${cellClass}">${column.field === 'param'
+              return `<td rowspan="${group.length}" class="${cellClass}">${groups.size > 1 && group.length > 1 && !table.hydraulicDiameter ? resultGripButton(true) : ''}${column.field === 'param'
                   ? `<div class="param-display">${formatParamNameHtml(value)}</div>${tensile ? tensileGroupControls(table, group, groups) : ''}`
                   : input(column, value)}
                 ${table.addGroupLabel && table.removeGroupLabel ? rowActionButtons(
@@ -7332,6 +7404,48 @@ function renderMeasurementEditor(config, points = []) {
     updateRowCount();
   };
   return true;
+}
+
+function resultGripButton(group = false) {
+  return `<button type="button" class="hydro-grip" ${group ? 'data-move-group' : ''} aria-label="Di chuyển ${group ? 'nhóm' : 'dòng'}" aria-keyshortcuts="ArrowUp ArrowDown"
+    title="Kéo ${group ? 'cả nhóm' : 'dòng'} lên hoặc xuống, hoặc dùng phím ↑ ↓. Esc để hủy."><i class="fa-solid fa-grip-vertical" aria-hidden="true"></i></button>`;
+}
+
+function resultGripCell() {
+  return '<td class="hydro-grip-cell">' + resultGripButton() + '</td>';
+}
+
+function syncResultOrder(row) {
+  const body = row.parentElement;
+  if (row.dataset.sortCard === 'chamber') {
+    renderChamberEditor(collectChamberSections());
+  } else if (row.dataset.sortCard === 'oven') {
+    const data = window._ovenData;
+    data.tables = [...body.querySelectorAll('[data-sort-card="oven"]')].map(card => data.tables[card.dataset.tableIndex]);
+    data.setPoints = data.tables.map(table => table.setPoint);
+    renderOvenWorkspace();
+    syncOvenToCalibrationTable();
+  } else if (row.dataset.ovenPos) {
+    const table = window._ovenData.tables.find(t => String(t.setPoint) === row.dataset.ovenSetPoint);
+    if (table) table.positionOrder = [...body.rows]
+      .filter(item => item.dataset.ovenSetPoint === row.dataset.ovenSetPoint)
+      .map(item => Number(item.dataset.ovenPos) - 1);
+  } else if (body.id === 'bal-indication-body' || row.dataset.balanceRow) {
+    const data = window._balanceData;
+    const loads = [...body.rows].map(item => item.dataset.balanceLoad ?? item.dataset.load).filter(value => value != null);
+    const remaining = data.indication.slice();
+    const ordered = loads.map(load => {
+      const index = remaining.findIndex(item => Number(item.load) === Number(load));
+      return index < 0 ? null : remaining.splice(index, 1)[0];
+    });
+    if (remaining.length || ordered.includes(null)) return;
+    data.indication = ordered;
+    data.testPoints = ordered.map(item => item.load);
+    data.tolerances = ordered.map(item => item.tolerance);
+    data.uncertainties = ordered.map(item => item.uncertainty);
+    if (body.id === 'bal-indication-body') syncBalanceToCalibrationTable();
+    else renderBalanceIndication();
+  }
 }
 
 function newLoadcellRows(param, point) {
@@ -9152,7 +9266,11 @@ function populateCalibrationForm(result) {
             if (rawObj && Array.isArray(rawObj.tables) && rawObj.tables.length > 0) {
                 window._ovenData = rawObj;
                 measurementReport.ovenGroups(rawObj, result.points || []).forEach(group => {
-                    group.table.pointSettings = group.rows.map(row => ({ unc: row.unc, tol: row.tol }));
+                    group.table.pointSettings = [];
+                    group.positions.forEach((pos, i) => {
+                        const row = group.rows[i];
+                        group.table.pointSettings[pos] = { unc: row.unc, tol: row.tol };
+                    });
                     calculateOvenTable(group.table);
                 });
             } else if (rawObj && rawObj.division && Array.isArray(rawObj.indication)) {
@@ -9212,24 +9330,7 @@ function fillCalibrationTableRows(points) {
     if (!tbody) return;
     tbody.innerHTML = '';
 
-    // Sort points based on template order map if available
-    const resolvedName = window._currentWorkingEquipment;
-    const eq = resolvedName ? MockDatabaseEquipment[resolvedName] : null;
-    if (eq && eq.formPoints) {
-        const templateOrderMap = {};
-        eq.formPoints.forEach((pt, index) => {
-            const key = (pt.paramName || '').trim() + '|' + (pt.point || '').trim();
-            templateOrderMap[key] = index;
-        });
-        
-        points.sort((a, b) => {
-            const keyA = (a.PARAMETER_NAME || '').trim() + '|' + (a.CAL_POINT || '').trim();
-            const keyB = (b.PARAMETER_NAME || '').trim() + '|' + (b.CAL_POINT || '').trim();
-            const idxA = templateOrderMap[keyA] !== undefined ? templateOrderMap[keyA] : 9999;
-            const idxB = templateOrderMap[keyB] !== undefined ? templateOrderMap[keyB] : 9999;
-            return idxA - idxB;
-        });
-    }
+    // Saved point order includes manual row moves.
 
     const groups = [];
     let i = 0;

@@ -592,7 +592,8 @@ function resultParameterLines(value, width, fontSize) {
 
 function createTearingResults(points) {
     const config = measurementReport.tearingProfile;
-    const { table, tables } = createTearingTable(points);
+    const { table, tables, customTables } = createTearingTable(points);
+    if (customTables) return createResultTables(customTables, true);
     const extraTables = measurementReport.tables(config, points).map((extra, index) => ({
         ...extra, rows: extra.rows.slice(tables[index].tearingSlots.length)
     })).filter(extra => extra.rows.length);

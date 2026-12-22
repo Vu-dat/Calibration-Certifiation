@@ -1107,7 +1107,8 @@ function drawTearingGrid(doc, grid, y) {
 }
 
 function tearingResultsPages(points, notesHeight) {
-  const { table, tables } = createTearingTable(points);
+  const { table, tables, customTables } = createTearingTable(points);
+  if (customTables) return measurementReport.pagesFromTables(customTables, notesHeight);
   const grid = tearingGrid(table);
   const end = 160.3 + grid.rows.reduce((sum, row) => sum + row.height, 0);
   const pages = [{ tables: [], grid, end }];
