@@ -8,6 +8,7 @@
       "config": {
         "includeFiles": [
           "fonts/**",
+          "templates/sale.gz",
           "templates/tearing-results.xml",
           "templates/mullen-results.xml",
           "public/img/**",

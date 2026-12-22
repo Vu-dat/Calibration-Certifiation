@@ -1,0 +1,21 @@
+main{font:15px/1.5 system-ui,sans-serif;color:#113f37}
+.card,.foot{background:white;border:1px solid #d7e8e2}
+main{width:min(1380px,95%);margin:auto}.bar,.pics{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+
+main{padding:18px 0 48px}.card,.foot{padding:20px;border-radius:16px;margin-bottom:15px}
+h1,h2,.handle,#total{margin-right:auto}h1{font-size:24px}h2{font-size:20px}
+:is(main,dialog) button,input,textarea,select,.drop label{font:inherit;color:inherit;border:1px solid #c8ded7;background:white;border-radius:9px;padding:10px 12px}
+:is(main,dialog) button,.drop label{cursor:pointer;font-weight:600}:is(main,dialog) button:hover,.drop label:hover,.over{background:#def8ee}.primary{background:#00745e;color:white}.primary:hover{background:#045747}
+:is(main,dialog) button:disabled{opacity:.55;cursor:wait}input:not([hidden]),textarea,label select,output{display:block;width:100%;margin-top:5px}
+input,textarea,select{font-weight:400;min-width:0}textarea{resize:vertical}label{font-size:14px;font-weight:600;position:relative}
+fieldset{border:0;padding:0;margin:0;min-width:0}.grid,.product,.numbers{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.wide{grid-column:span 2}.product{grid-template-columns:1fr 2fr 2fr;margin-top:14px}.numbers{grid-template-columns:repeat(3,minmax(0,1fr))}
+.drop{border:1px dashed #80baab;border-radius:10px;padding:12px;text-align:center;display:grid;place-content:center;gap:8px;background:#f4fcfa}
+.pics{justify-content:center}.pics img{height:58px;width:60px;object-fit:contain;cursor:zoom-in}.pics :is(main,dialog) button{padding:3px 6px;vertical-align:top}
+dialog{border:none;border-radius:10px}dialog img{display:block;max-width:80vw;max-height:75vh}
+.handle{cursor:grab}.remove{color:#ab3c30}.foot{position:sticky;bottom:6px;box-shadow:0 5px 24px #17423914;margin-top:18px}
+#results{position:absolute;z-index:3;left:0;right:0;max-height:250px;overflow:auto}#results :is(main,dialog) button{display:block;text-align:left;width:100%}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;margin-top:16px}td,th{text-align:left;border-bottom:1px solid #e4eeeb;padding:14px}th{background:#f2f8f6;white-space:nowrap}
+[hidden]{display:none!important}output,#total strong{font-size:17px;color:#00745e;overflow-wrap:anywhere}
+@media(max-width:950px){.product,.grid,.numbers{grid-template-columns:repeat(2,minmax(0,1fr))}.numbers{grid-column:1/-1}}
+@media(max-width:580px){.product{display:block}.numbers{margin-top:12px}.card,.foot{padding:12px}.bar{gap:7px}h1{font-size:19px}}

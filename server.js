@@ -694,7 +694,7 @@ app.use('/api', async (req, res, next) => {
         await ensureDbInitialized();
         if (req.path === '/debug/health') return next();
         if (req.path === '/auth/login' || req.path === '/auth/register' || req.path === '/auth/logout') return next();
-        if (!IS_PRODUCTION && !/^\/projects\/[^/]+\/quotation(?:\/|$)/i.test(req.path)) {
+        if (!IS_PRODUCTION && !/^\/(?:projects\/[^/]+\/quotation|sale-quotes)(?:\/|$)/i.test(req.path)) {
             req.user = { username: 'local-dev', fullName: 'Local Developer', role: 'admin' };
             return next();
         }
@@ -1071,6 +1071,7 @@ app.get('/api/calibrate-method/search', async (req, res) => {
 
 const quotation = require('./quotation');
 quotation.register(app, sql);
+require('./sale_quotes').register(app, sql);
 app.get('/api/projects', async (req, res) => {
     try {
         res.setHeader('Cache-Control', 'private, no-store');

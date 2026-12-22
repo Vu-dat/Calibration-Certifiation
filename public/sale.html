@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Báo giá bán hàng · Labmaster</title>
+<script>
+  try {
+    const user = JSON.parse(localStorage.getItem('labmaster_user'))
+    if (user?.username) document.documentElement.classList.add('auth-ok')
+    else location.replace('login.html')
+  } catch {
+    location.replace('login.html')
+  }
+</script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="index.css?v=certificate-7">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="design.css">
+<link rel="stylesheet" href="sale.css?v=header-1"><script src="auth.js"></script><script defer src="sale.js?v=header-1"></script></head>
+<body>
+<header class="header">
+    <div class="logo-wrapper" onclick="location.href='index.html'" title="LabMaster Enterprise">
+        <img src="img/logo_240.png" alt="LabMaster Logo" class="main-logo">
+    </div>
+
+    <button class="hamburger-btn" onclick="toggleMobileMenu()" aria-label="Menu" aria-controls="mobile-menu" aria-expanded="false">
+        <span></span>
+        <span></span>
+        <span></span>
+    </button>
+
+    <div class="nav-container">
+        <nav class="navbar">
+            <a href="index.html" id="nav-home"><i class="fa-solid fa-house"></i> Trang chủ</a>
+            <a href="project.html" id="nav-project"><i class="fa-solid fa-diagram-project"></i> Dự án</a>
+            <a href="sale.html" class="active" aria-current="page"><i class="fa-solid fa-file-invoice-dollar"></i> Báo giá bán hàng</a>
+            <a href="customer.html" id="nav-customer"><i class="fa-solid fa-building-user"></i> Khách hàng</a>
+            <a href="equipment.html" id="nav-equipment"><i class="fa-solid fa-scale-balanced"></i> Thiết bị chuẩn</a>
+            <a href="databasequipment.html" id="nav-databasequipment"><i class="fa-solid fa-boxes-stacked"></i> Mẫu thiết bị</a>
+            <a href="users.html" id="nav-users" style="display:none;"><i class="fa-solid fa-users-gear"></i> Tài khoản</a>
+        </nav>
+        <div class="nav-container-right">
+            <div id="user-badge-container" class="user-profile-badge" style="display:none;">
+                <span class="user-avatar-circle" id="user-avatar-initial">U</span>
+                <span id="navbar-username">User</span>
+            </div>
+            <button class="btn-header-logout" id="btn-logout" style="display:none;" onclick="handleLogout()" title="Đăng xuất khỏi hệ thống">
+                <i class="fa-solid fa-arrow-right-from-bracket"></i> Đăng xuất
+            </button>
+        </div>
+    </div>
+</header>
+
+<!-- Mobile Menu -->
+<div class="mobile-backdrop" id="mobile-backdrop" onclick="closeMobileMenu()"></div>
+<div class="mobile-menu" id="mobile-menu">
+    <div class="mobile-user" id="mobile-username" style="display:none;"></div>
+    <a href="index.html"><i class="fa-solid fa-house"></i> Trang chủ</a>
+    <a href="project.html"><i class="fa-solid fa-diagram-project"></i> Dự án</a>
+    <a href="sale.html" class="active" aria-current="page"><i class="fa-solid fa-file-invoice-dollar"></i> Báo giá bán hàng</a>
+    <a href="customer.html"><i class="fa-solid fa-building-user"></i> Khách hàng</a>
+    <a href="equipment.html"><i class="fa-solid fa-scale-balanced"></i> Thiết bị chuẩn</a>
+    <a href="databasequipment.html"><i class="fa-solid fa-boxes-stacked"></i> Mẫu thiết bị</a>
+    <a href="users.html" id="mobile-nav-users" style="display:none;"><i class="fa-solid fa-users-gear"></i> Tài khoản</a>
+    <div style="flex:1;"></div>
+    <div id="mobile-auth-section">
+        <button class="mobile-auth-btn" id="mobile-btn-logout" style="display:none;" onclick="handleLogout()">
+            <i class="fa-solid fa-arrow-right-from-bracket"></i> Đăng xuất
+        </button>
+    </div>
+</div>
+<main>
+<section id="list">
+<div class="bar"><h1>Báo giá bán hàng</h1><button id="create" class="primary">＋ Tạo báo giá</button></div>
+<div class="card"><input id="filter" placeholder="Tìm số báo giá, khách hàng hoặc người lập" type="search">
+<div class="scroll"><table><thead><tr><th>Số báo giá</th><th>Ngày</th><th>Khách hàng</th><th>Người lập</th><th>Trạng thái</th><th></th></tr></thead><tbody id="records"></tbody></table></div></div>
+</section>
+<form hidden id="editor">
+<div class="bar"><button type="button" id="back">← Danh sách</button><h1 id="title"></h1><select id="versions" aria-label="Lịch sử"></select><button type="button" id="copy">Nhân bản</button></div>
+<fieldset id="fields">
+<div class="card grid">
+<label>Ngày báo giá<input name="date" type="date" required></label>
+<label>Hiệu lực đến<input name="until" type="date" required></label>
+<label>Loại tiền<select name="currency"><option>VND</option><option>USD</option></select></label>
+<label>Trạng thái<select name="state"><option value="draft">Nháp</option><option value="sent">Đã gửi</option><option value="confirmed">Đã xác nhận</option></select></label>
+<label class="wide">Tìm khách hàng có sẵn<input id="lookup" type="search" autocomplete="off" placeholder="Nhập tên hoặc mã số thuế"><span id="results"></span></label>
+<label class="wide">Khách hàng<textarea required name="customer" maxlength="400" rows="2"></textarea></label>
+<label class="wide">Địa chỉ<textarea name="address" maxlength="400" rows="2"></textarea></label>
+<label>Mã số thuế<input name="tax" maxlength="40"></label><label>Liên hệ<input name="contact" maxlength="150"></label>
+<label class="wide">Email<input name="email" maxlength="200"></label>
+<label>Thanh toán<input name="payment" maxlength="300"></label>
+<label>Giao hàng<input name="delivery" maxlength="300"></label>
+<label class="wide">Ghi chú<textarea name="note" maxlength="1200"></textarea></label>
+</div>
+<div class="bar"><h2>Sản phẩm</h2><span>Kéo ⋮⋮ để đổi thứ tự</span></div>
+<div id="items"></div>
+<button type="button" id="add">＋ Thêm sản phẩm</button>
+</fieldset>
+<div class="bar foot"><div id="total"></div><span id="status" role="status"></span><button id="save">Lưu</button><button class="primary" id="pdf">Xuất PDF</button></div>
+</form>
+</main>
+<template id="product">
+<article class="card">
+<div class="bar"><strong draggable="true" class="handle"></strong><button type="button" class="up">↑</button><button type="button" class="down">↓</button><button class="remove" type="button">Xóa dòng</button></div>
+<div class="product">
+<div class="drop" tabindex="0"><div class="pics"></div><label>＋ Chọn ảnh<input hidden multiple type="file" accept="image/jpeg,image/png,image/webp"></label><small>Kéo ảnh vào đây hoặc dán Ctrl+V</small></div>
+<label>Tên và mô tả sản phẩm<textarea data-k="description" required maxlength="6000" rows="6" placeholder="Tên sản phẩm&#10;Thông số, hãng, quy cách…"></textarea></label>
+<div class="numbers">
+<label>Đơn vị<input data-k="unit" maxlength="24" required></label>
+<label>Số lượng<input data-k="qty" type="number" min="0.001" step="0.001" max="1000000" required></label>
+<label>Đơn giá<input data-k="price" type="number" min="0" max="1000000000000" required></label>
+<label>VAT (%)<input data-k="vat" type="number" min="0" max="100" step="0.1" required></label>
+<label>Giao hàng<input data-k="delivery" maxlength="50"></label>
+<label>Thành tiền trước thuế<output></output></label>
+</div></div></article>
+</template>
+<dialog id="zoom"><img alt="Ảnh sản phẩm"><button>Đóng</button></dialog>
+</body></html>
