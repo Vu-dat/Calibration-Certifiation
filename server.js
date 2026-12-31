@@ -218,6 +218,81 @@ function getBaseUrl() {
     return LAN_IP ? `http://${LAN_IP}:${port}` : `http://localhost:${port}`;
 }
 
+const PUB_TOKEN_PATTERN = /^[A-Za-z0-9_-]{22,}$/;
+
+function generatePublicToken() {
+    return crypto.randomBytes(24).toString('base64url');
+}
+
+let publicCertificateSchemaPromise = null;
+function ensurePublicCertificateSchema() {
+    if (!publicCertificateSchemaPromise) {
+        publicCertificateSchemaPromise = sql.unsafe(`
+            ALTER TABLE CERTIFICATES ADD COLUMN IF NOT EXISTS PUBLIC_TOKEN TEXT;
+            ALTER TABLE CERTIFICATES ADD COLUMN IF NOT EXISTS PDF_URL TEXT;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_certificates_public_token ON CERTIFICATES (PUBLIC_TOKEN) WHERE PUBLIC_TOKEN IS NOT NULL;
+        `).catch(error => {
+            publicCertificateSchemaPromise = null;
+            throw error;
+        });
+    }
+    return publicCertificateSchemaPromise;
+}
+
+// Chỉ đọc token hiện có (dùng cho bản xem trước): không ghi DB, không tạo token.
+async function getExistingCertificateToken(compositeCertNo) {
+    if (!compositeCertNo) return null;
+    try {
+        const rows = await sql`SELECT PUBLIC_TOKEN FROM CERTIFICATES WHERE CERT_NO = ${compositeCertNo} LIMIT 1`;
+        return rows[0]?.public_token || null;
+    } catch (error) {
+        if (error.code === '42703' || error.code === '42P01') return null;
+        throw error;
+    }
+}
+
+// Tạo token nếu chưa có; token đã có thì giữ nguyên.
+async function ensureCertificateToken(compositeCertNo) {
+    if (!compositeCertNo) return null;
+    await ensurePublicCertificateSchema();
+    const rows = await sql`SELECT PUBLIC_TOKEN FROM CERTIFICATES WHERE CERT_NO = ${compositeCertNo} LIMIT 1`;
+    if (!rows.length) return null;
+    if (rows[0].public_token) return rows[0].public_token;
+    const token = generatePublicToken();
+    await sql`UPDATE CERTIFICATES SET PUBLIC_TOKEN = ${token} WHERE CERT_NO = ${compositeCertNo} AND (PUBLIC_TOKEN IS NULL OR PUBLIC_TOKEN = '')`;
+    const updated = await sql`SELECT PUBLIC_TOKEN FROM CERTIFICATES WHERE CERT_NO = ${compositeCertNo} LIMIT 1`;
+    return updated[0]?.public_token || null;
+}
+
+async function updateCertificatePdfUrl(compositeCertNo, pdfUrl) {
+    await ensurePublicCertificateSchema();
+    await sql`UPDATE CERTIFICATES SET PDF_URL = ${pdfUrl} WHERE CERT_NO = ${compositeCertNo}`;
+}
+
+function getPublicBaseUrlForQr() {
+    if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.trim().replace(/\/+$/, '');
+    if (IS_PRODUCTION) {
+        throw new Error('Thiếu biến môi trường PUBLIC_URL; không thể tạo liên kết QR công khai.');
+    }
+    return getBaseUrl();
+}
+
+function buildCertificateQrUrl(token) {
+    return `${getPublicBaseUrlForQr()}/gcn/${token}`;
+}
+
+function sendPublicCertificateNotice(res, status, title, message) {
+    res.status(status);
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Cache-Control', 'no-store');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.send(`<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<style>body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#f5f7fa;color:#1f2937;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}main{max-width:520px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:28px;text-align:center;box-shadow:0 4px 18px rgba(0,0,0,.06)}h1{font-size:20px;margin:0 0 12px}p{margin:0;line-height:1.55;color:#4b5563}</style>
+</head><body><main><h1>${title}</h1><p>${message}</p></main></body></html>`);
+}
+
 function createExportFilename(certNo, extension) {
     const safeCertNo = String(certNo || 'certificate').replace(/[^a-zA-Z0-9]/g, '_').slice(0, 100);
     return `GCN_${safeCertNo}_${Date.now()}_${crypto.randomBytes(12).toString('hex')}.${extension}`;
@@ -342,6 +417,50 @@ app.use((req, res, next) => {
 
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'login.html'));
+});
+
+// Route công khai theo token — không cần đăng nhập, nằm ngoài /api.
+app.get('/gcn/:token', async (req, res) => {
+    const token = String(req.params.token || '').trim();
+    if (!PUB_TOKEN_PATTERN.test(token)) {
+        return sendPublicCertificateNotice(res, 404, 'Không tìm thấy giấy chứng nhận',
+            'Liên kết không hợp lệ hoặc giấy chứng nhận không tồn tại. Vui lòng kiểm tra lại mã QR.');
+    }
+    try {
+        await ensureDbInitialized();
+        await ensurePublicCertificateSchema();
+        const rows = await sql`SELECT CERT_NO, PDF_URL FROM CERTIFICATES WHERE PUBLIC_TOKEN = ${token} LIMIT 1`;
+        if (!rows.length) {
+            return sendPublicCertificateNotice(res, 404, 'Không tìm thấy giấy chứng nhận',
+                'Không tìm thấy giấy chứng nhận theo mã QR này. Vui lòng liên hệ đơn vị hiệu chuẩn để được hỗ trợ.');
+        }
+        const pdfUrlRaw = String(rows[0].pdf_url || '').trim();
+        if (!pdfUrlRaw) {
+            return sendPublicCertificateNotice(res, 404, 'Giấy chứng nhận chưa phát hành',
+                'Giấy chứng nhận này chưa có bản PDF chính thức. Vui lòng liên hệ đơn vị hiệu chuẩn.');
+        }
+        let target;
+        try {
+            target = new URL(pdfUrlRaw);
+            if (!/^https?:$/i.test(target.protocol)) throw new Error('unsupported protocol');
+        } catch (_) {
+            return sendPublicCertificateNotice(res, 404, 'Giấy chứng nhận chưa phát hành',
+                'Giấy chứng nhận này chưa có bản PDF chính thức. Vui lòng liên hệ đơn vị hiệu chuẩn.');
+        }
+        let downloadName = '';
+        try {
+            downloadName = decodeURIComponent(path.posix.basename(target.pathname));
+        } catch (_) { downloadName = ''; }
+        if (!downloadName || !/\.pdf$/i.test(downloadName)) {
+            downloadName = `GCN_${String(rows[0].cert_no || 'chung_nhan').replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+        }
+        target.searchParams.set('download', downloadName);
+        return res.redirect(302, target.toString());
+    } catch (err) {
+        console.error('Public /gcn route error:', err.message);
+        return sendPublicCertificateNotice(res, 503, 'Tạm thời không thể tải giấy chứng nhận',
+            'Hệ thống đang bận. Vui lòng thử lại sau ít phút.');
+    }
 });
 
 // Hàm khởi tạo và di chuyển cấu trúc bảng (Migration dữ liệu ban đầu)
@@ -566,6 +685,9 @@ async function runColumnMigrations() {
             ALTER TABLE CERTIFICATES ADD COLUMN IF NOT EXISTS MODEL_SERIAL TEXT;
             ALTER TABLE CERTIFICATES ADD COLUMN IF NOT EXISTS SPEC_RANGE TEXT;
             ALTER TABLE CERTIFICATES ADD COLUMN IF NOT EXISTS SPEC_RESOLUTION TEXT;
+            ALTER TABLE CERTIFICATES ADD COLUMN IF NOT EXISTS PUBLIC_TOKEN TEXT;
+            ALTER TABLE CERTIFICATES ADD COLUMN IF NOT EXISTS PDF_URL TEXT;
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_certificates_public_token ON CERTIFICATES (PUBLIC_TOKEN) WHERE PUBLIC_TOKEN IS NOT NULL;
             ALTER TABLE IF EXISTS EQUIPMENT_TEMPLATES ADD COLUMN IF NOT EXISTS REPORT_PROFILE JSONB;
             
             CREATE TABLE IF NOT EXISTS CALIBRATE_METHOD (
@@ -1868,14 +1990,14 @@ app.post('/api/calibration/export-pdf', async (req, res) => {
         if (!isPreview && !requireProductionStorage(res)) return;
         const fileName = isConfigured() ? createExportFilename(compositeCertNo, 'pdf') : `GCN_${compositeCertNo.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`;
         
-        // Ưu tiên Supabase Storage URL cho QR code (nếu đã cấu hình)
-        const supabaseUrl = getPublicUrl(fileName);
-        const publicBaseUrl = getBaseUrl();
-        const localUrl = `${publicBaseUrl}${process.env.VERCEL ? '/api/static/' : '/static/'}${fileName}`;
-        const downloadUrl = supabaseUrl || localUrl;
-
-        // Nếu là xuất file chính thức thì mới lưu DB & upload Supabase, xem trước thì không cần block DB
+        // Bản chính thức: lưu dữ liệu rồi tạo token nếu chưa có (token cũ không đổi).
+        // Bản xem trước: không ghi DB, không tạo token; chỉ đọc token hiện có để in QR.
         if (!isPreview) await saveCalibrationDataToDBHelper(data, cert_no);
+        const publicToken = isPreview
+            ? await getExistingCertificateToken(compositeCertNo)
+            : await ensureCertificateToken(compositeCertNo);
+        if (!isPreview && !publicToken) throw new Error('Không thể tạo mã công khai cho giấy chứng nhận.');
+        const downloadUrl = publicToken ? buildCertificateQrUrl(publicToken) : '';
 
         const generatePDF = getGeneratePDF();
         const pdfBuffer = await generatePDF({ 
@@ -1888,7 +2010,11 @@ app.post('/api/calibration/export-pdf', async (req, res) => {
         });
 
         let fileUrl = null;
-        if (!isPreview && isConfigured()) fileUrl = await persistExport(pdfBuffer, fileName, 'application/pdf');
+        if (!isPreview && isConfigured()) {
+            fileUrl = await persistExport(pdfBuffer, fileName, 'application/pdf');
+            // Chỉ cập nhật PDF_URL sau khi upload thành công.
+            await updateCertificatePdfUrl(compositeCertNo, fileUrl);
+        }
 
         // Hỗ trợ trả về nhị phân trực tiếp (Blob Stream) cho browser - cực nhanh, không qua Base64
         if (req.headers.accept === 'application/pdf' || req.query.format === 'blob') {
@@ -1932,15 +2058,16 @@ app.get('/api/calibration/export-pdf/:certNo', async (req, res) => {
     const fileName = isConfigured() ? createExportFilename(compositeCertNo, 'pdf') : `GCN_${compositeCertNo.replace(/[^a-zA-Z0-9]/g, "_")}.pdf`;
 
     try {
-        const supabaseUrl = getPublicUrl(fileName);
-        const publicBaseUrl = getBaseUrl();
-        const localUrl = `${publicBaseUrl}${process.env.VERCEL ? '/api/static/' : '/static/'}${fileName}`;
-        const downloadUrl = supabaseUrl || localUrl;
+        const publicToken = await ensureCertificateToken(compositeCertNo);
+        if (!publicToken) throw new Error('Không tìm thấy dữ liệu chứng nhận để tạo mã công khai.');
+        const downloadUrl = buildCertificateQrUrl(publicToken);
 
         const generatePDF = getGeneratePDF();
         const pdfBuffer = await generatePDF({ certNo: compositeCertNo, downloadUrl, equipmentName: eqName });
         const base64 = pdfBuffer.toString('base64');
         let fileUrl = isConfigured() ? await persistExport(pdfBuffer, fileName, 'application/pdf') : null;
+        // Chỉ cập nhật PDF_URL sau khi upload thành công.
+        if (fileUrl) await updateCertificatePdfUrl(compositeCertNo, fileUrl);
         if (!fileUrl) {
             const requestBaseUrl = req.protocol + '://' + req.get('host');
             const fileUrlPath = process.env.VERCEL ? `/api/static/${fileName}` : `/static/${fileName}`;
@@ -2032,14 +2159,13 @@ app.post('/api/calibration/export-docx', async (req, res) => {
         const fileName = data.wordArtifactId ? `GCN_${safeCert}_${version}.docx` :
             isConfigured() ? createExportFilename(compositeCertNo, 'docx') : `GCN_${safeCert}.docx`;
 
-        // Ưu tiên Supabase Storage URL cho QR code (nếu đã cấu hình)
-        // Vì QR in trên giấy, khách hàng quét từ bất kỳ đâu (khác mạng, ngoài LAN)
-        const supabaseUrl = getPublicUrl(fileName);
-        const publicBaseUrl = getBaseUrl();
-        const localUrl = `${publicBaseUrl}${process.env.VERCEL ? '/api/static/' : '/static/'}${fileName}`;
-        const downloadUrl = supabaseUrl || localUrl;
-
+        // Bản xem trước: không ghi DB, không tạo token; chỉ đọc token hiện có.
+        // Bản chính thức: lưu dữ liệu rồi tạo token nếu chưa có. Xuất Word không ghi đè PDF_URL.
         if (!preview) await saveCalibrationDataToDBHelper(data, cert_no);
+        const publicToken = preview
+            ? await getExistingCertificateToken(compositeCertNo)
+            : await ensureCertificateToken(compositeCertNo);
+        const downloadUrl = publicToken ? buildCertificateQrUrl(publicToken) : '';
 
         const generateDocx = getGenerateDocx();
         const docxBuffer = await generateDocx({ certNo: compositeCertNo, filename: fileName, downloadUrl, equipmentName: eqName, accreditedMethods: data.accreditedMethods || [], data, bufferOnly: preview });

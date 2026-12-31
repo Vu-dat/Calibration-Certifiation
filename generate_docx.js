@@ -1257,18 +1257,9 @@ async function main(opts) {
             cNo = cNo.substring(0, cNo.length - eqName.length - 1);
         }
         
-        let finalDUrl = dUrl;
-        if (!finalDUrl) {
-            const baseUrl = getPublicBaseUrl();
-            if (baseUrl) {
-                const safeName = compositeCNo.replace(/[^a-zA-Z0-9]/g, '_');
-                finalDUrl = baseUrl + (process.env.VERCEL ? '/api/static/' : '/static/') + 'GCN_' + safeName + '.docx';
-            } else {
-                const errMsg = 'Thiếu downloadUrl và PUBLIC_URL — không thể tạo QR download hợp lệ. Vui lòng set biến môi trường PUBLIC_URL hoặc truyền downloadUrl.';
-                if (require.main === module) { console.error('LỖI: ' + errMsg); process.exit(1); }
-                else throw new Error(errMsg);
-            }
-        }
+        // Không tự dựng URL /static: QR chỉ dùng URL công khai /gcn/<token> do server truyền vào.
+        // Thiếu URL thì không in QR.
+        const finalDUrl = dUrl || '';
         
         const STATIC_DIR = process.env.VERCEL ? require('os').tmpdir() : path.join(BASE_DIR, 'static');
         if (!fs.existsSync(STATIC_DIR)) fs.mkdirSync(STATIC_DIR, { recursive: true });
